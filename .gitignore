@@ -15,3 +15,13 @@ Thumbs.db
 .env.local
 
 ref/
+
+# Flutter App
+app/.dart_tool/
+app/.packages
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/build/
+app/linux/flutter/ephemeral/
+app/.pub-cache/
+app/.pub/
