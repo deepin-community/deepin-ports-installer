@@ -1,0 +1,100 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/device.dart';
+import '../models/flash_state.dart';
+import '../models/target.dart';
+import '../repository/installer_core.dart';
+import '../repository/mock_installer_core.dart';
+
+const Object _unset = Object();
+
+/// Active backend implementation provider. Swap via `ProviderScope(overrides:)`
+/// or by returning a Rust-backed [InstallerCore] once integrated.
+final installerCoreProvider = Provider<InstallerCore>(
+  (ref) => const MockInstallerCore(),
+);
+
+final deviceGroupsProvider = FutureProvider<List<DeviceGroup>>(
+  (ref) => ref.watch(installerCoreProvider).listDeviceGroups(),
+);
+
+final targetsProvider = FutureProvider<List<TargetDevice>>(
+  (ref) => ref.watch(installerCoreProvider).listTargets(),
+);
+
+@immutable
+class InstallerState {
+  const InstallerState({
+    this.selectedSource,
+    this.selectedTarget,
+    this.lastFlashStatus,
+  });
+
+  final ImageSource? selectedSource;
+  final TargetDevice? selectedTarget;
+  final FlashStatus? lastFlashStatus;
+
+  SelectedDevice? get selectedDevice {
+    final source = selectedSource;
+    return source is CatalogDeviceSource ? source.device : null;
+  }
+
+  bool get canFlash => selectedSource != null && selectedTarget != null;
+
+  InstallerState copyWith({
+    Object? selectedSource = _unset,
+    Object? selectedTarget = _unset,
+    Object? lastFlashStatus = _unset,
+  }) {
+    return InstallerState(
+      selectedSource: identical(selectedSource, _unset)
+          ? this.selectedSource
+          : selectedSource as ImageSource?,
+      selectedTarget: identical(selectedTarget, _unset)
+          ? this.selectedTarget
+          : selectedTarget as TargetDevice?,
+      lastFlashStatus: identical(lastFlashStatus, _unset)
+          ? this.lastFlashStatus
+          : lastFlashStatus as FlashStatus?,
+    );
+  }
+}
+
+class InstallerNotifier extends Notifier<InstallerState> {
+  @override
+  InstallerState build() => const InstallerState();
+
+  void selectDevice(SelectedDevice device) {
+    state = state.copyWith(selectedSource: CatalogDeviceSource(device));
+  }
+
+  void selectLocalFile(String path, {String? displayName}) {
+    state = state.copyWith(
+      selectedSource: LocalFileSource(path, displayName: displayName),
+    );
+  }
+
+  void selectTarget(TargetDevice target) {
+    state = state.copyWith(selectedTarget: target);
+  }
+
+  void clearSelection() {
+    state = const InstallerState();
+  }
+
+  Future<FlashStatus?> startFlashPreview() async {
+    final source = state.selectedSource;
+    final target = state.selectedTarget;
+    if (source == null || target == null) return null;
+
+    final core = ref.read(installerCoreProvider);
+    await for (final status in core.flash(source: source, target: target)) {
+      state = state.copyWith(lastFlashStatus: status);
+    }
+    return state.lastFlashStatus;
+  }
+}
+
+final installerStateProvider =
+    NotifierProvider<InstallerNotifier, InstallerState>(InstallerNotifier.new);
