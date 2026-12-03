@@ -184,14 +184,44 @@ impl SseDecode for crate::api::DeviceGroupDto {
         let mut var_soc = <String>::sse_decode(deserializer);
         let mut var_devices = <Vec<String>>::sse_decode(deserializer);
         let mut var_links = <Vec<String>>::sse_decode(deserializer);
-        let mut var_flashVia = <Vec<String>>::sse_decode(deserializer);
+        let mut var_flashMethods = <Vec<crate::api::FlashMethodDto>>::sse_decode(deserializer);
         return crate::api::DeviceGroupDto {
             arch: var_arch,
             platform: var_platform,
             soc: var_soc,
             devices: var_devices,
             links: var_links,
-            flash_via: var_flashVia,
+            flash_methods: var_flashMethods,
+        };
+    }
+}
+
+impl SseDecode for crate::api::ExtraFileSpecDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_role = <String>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_hint = <String>::sse_decode(deserializer);
+        return crate::api::ExtraFileSpecDto {
+            role: var_role,
+            label: var_label,
+            hint: var_hint,
+        };
+    }
+}
+
+impl SseDecode for crate::api::FlashMethodDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_description = <String>::sse_decode(deserializer);
+        let mut var_needsImage = <bool>::sse_decode(deserializer);
+        let mut var_extraFiles = <Vec<crate::api::ExtraFileSpecDto>>::sse_decode(deserializer);
+        return crate::api::FlashMethodDto {
+            id: var_id,
+            description: var_description,
+            needs_image: var_needsImage,
+            extra_files: var_extraFiles,
         };
     }
 }
@@ -222,6 +252,30 @@ impl SseDecode for Vec<crate::api::DeviceGroupDto> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::DeviceGroupDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::ExtraFileSpecDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::ExtraFileSpecDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::FlashMethodDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::FlashMethodDto>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -377,7 +431,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::DeviceGroupDto {
             self.soc.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
             self.links.into_into_dart().into_dart(),
-            self.flash_via.into_into_dart().into_dart(),
+            self.flash_methods.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -385,6 +439,43 @@ impl flutter_rust_bridge::IntoDart for crate::api::DeviceGroupDto {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::DeviceGroupDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::DeviceGroupDto> for crate::api::DeviceGroupDto {
     fn into_into_dart(self) -> crate::api::DeviceGroupDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::ExtraFileSpecDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.role.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
+            self.hint.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::ExtraFileSpecDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::ExtraFileSpecDto>
+    for crate::api::ExtraFileSpecDto
+{
+    fn into_into_dart(self) -> crate::api::ExtraFileSpecDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::FlashMethodDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+            self.needs_image.into_into_dart().into_dart(),
+            self.extra_files.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::FlashMethodDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::FlashMethodDto> for crate::api::FlashMethodDto {
+    fn into_into_dart(self) -> crate::api::FlashMethodDto {
         self
     }
 }
@@ -470,7 +561,26 @@ impl SseEncode for crate::api::DeviceGroupDto {
         <String>::sse_encode(self.soc, serializer);
         <Vec<String>>::sse_encode(self.devices, serializer);
         <Vec<String>>::sse_encode(self.links, serializer);
-        <Vec<String>>::sse_encode(self.flash_via, serializer);
+        <Vec<crate::api::FlashMethodDto>>::sse_encode(self.flash_methods, serializer);
+    }
+}
+
+impl SseEncode for crate::api::ExtraFileSpecDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.role, serializer);
+        <String>::sse_encode(self.label, serializer);
+        <String>::sse_encode(self.hint, serializer);
+    }
+}
+
+impl SseEncode for crate::api::FlashMethodDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.description, serializer);
+        <bool>::sse_encode(self.needs_image, serializer);
+        <Vec<crate::api::ExtraFileSpecDto>>::sse_encode(self.extra_files, serializer);
     }
 }
 
@@ -497,6 +607,26 @@ impl SseEncode for Vec<crate::api::DeviceGroupDto> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::DeviceGroupDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::ExtraFileSpecDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::ExtraFileSpecDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::FlashMethodDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::FlashMethodDto>::sse_encode(item, serializer);
         }
     }
 }

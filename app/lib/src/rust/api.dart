@@ -7,7 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `extra_file_spec`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 Future<List<DeviceGroupDto>> listDeviceGroups() =>
     RustLib.instance.api.crateApiListDeviceGroups();
@@ -23,7 +24,7 @@ class DeviceGroupDto {
   final String soc;
   final List<String> devices;
   final List<String> links;
-  final List<String> flashVia;
+  final List<FlashMethodDto> flashMethods;
 
   const DeviceGroupDto({
     required this.arch,
@@ -31,7 +32,7 @@ class DeviceGroupDto {
     required this.soc,
     required this.devices,
     required this.links,
-    required this.flashVia,
+    required this.flashMethods,
   });
 
   @override
@@ -41,7 +42,7 @@ class DeviceGroupDto {
       soc.hashCode ^
       devices.hashCode ^
       links.hashCode ^
-      flashVia.hashCode;
+      flashMethods.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -53,7 +54,62 @@ class DeviceGroupDto {
           soc == other.soc &&
           devices == other.devices &&
           links == other.links &&
-          flashVia == other.flashVia;
+          flashMethods == other.flashMethods;
+}
+
+class ExtraFileSpecDto {
+  final String role;
+  final String label;
+  final String hint;
+
+  const ExtraFileSpecDto({
+    required this.role,
+    required this.label,
+    required this.hint,
+  });
+
+  @override
+  int get hashCode => role.hashCode ^ label.hashCode ^ hint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExtraFileSpecDto &&
+          runtimeType == other.runtimeType &&
+          role == other.role &&
+          label == other.label &&
+          hint == other.hint;
+}
+
+class FlashMethodDto {
+  final String id;
+  final String description;
+  final bool needsImage;
+  final List<ExtraFileSpecDto> extraFiles;
+
+  const FlashMethodDto({
+    required this.id,
+    required this.description,
+    required this.needsImage,
+    required this.extraFiles,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      description.hashCode ^
+      needsImage.hashCode ^
+      extraFiles.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlashMethodDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          description == other.description &&
+          needsImage == other.needsImage &&
+          extraFiles == other.extraFiles;
 }
 
 class TargetDeviceDto {

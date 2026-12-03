@@ -50,7 +50,26 @@ class RustInstallerCore implements InstallerCore {
       soc: dto.soc,
       devices: List<String>.unmodifiable(dto.devices),
       links: List<String>.unmodifiable(dto.links),
-      flashVia: List<String>.unmodifiable(dto.flashVia),
+      flashMethods: List<FlashMethod>.unmodifiable(
+        dto.flashMethods.map(_mapFlashMethod),
+      ),
+    );
+  }
+
+  static FlashMethod _mapFlashMethod(rust_api.FlashMethodDto dto) {
+    return FlashMethod(
+      id: dto.id,
+      description: dto.description,
+      needsImage: dto.needsImage,
+      extraFiles: List<ExtraFileSpec>.unmodifiable(
+        dto.extraFiles.map(
+          (extra) => ExtraFileSpec(
+            role: extra.role,
+            label: extra.label,
+            hint: extra.hint,
+          ),
+        ),
+      ),
     );
   }
 

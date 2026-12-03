@@ -216,7 +216,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       soc: dco_decode_String(arr[2]),
       devices: dco_decode_list_String(arr[3]),
       links: dco_decode_list_String(arr[4]),
-      flashVia: dco_decode_list_String(arr[5]),
+      flashMethods: dco_decode_list_flash_method_dto(arr[5]),
+    );
+  }
+
+  @protected
+  ExtraFileSpecDto dco_decode_extra_file_spec_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ExtraFileSpecDto(
+      role: dco_decode_String(arr[0]),
+      label: dco_decode_String(arr[1]),
+      hint: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  FlashMethodDto dco_decode_flash_method_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return FlashMethodDto(
+      id: dco_decode_String(arr[0]),
+      description: dco_decode_String(arr[1]),
+      needsImage: dco_decode_bool(arr[2]),
+      extraFiles: dco_decode_list_extra_file_spec_dto(arr[3]),
     );
   }
 
@@ -236,6 +263,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<DeviceGroupDto> dco_decode_list_device_group_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_device_group_dto).toList();
+  }
+
+  @protected
+  List<ExtraFileSpecDto> dco_decode_list_extra_file_spec_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_extra_file_spec_dto).toList();
+  }
+
+  @protected
+  List<FlashMethodDto> dco_decode_list_flash_method_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_flash_method_dto).toList();
   }
 
   @protected
@@ -334,14 +373,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_soc = sse_decode_String(deserializer);
     var var_devices = sse_decode_list_String(deserializer);
     var var_links = sse_decode_list_String(deserializer);
-    var var_flashVia = sse_decode_list_String(deserializer);
+    var var_flashMethods = sse_decode_list_flash_method_dto(deserializer);
     return DeviceGroupDto(
       arch: var_arch,
       platform: var_platform,
       soc: var_soc,
       devices: var_devices,
       links: var_links,
-      flashVia: var_flashVia,
+      flashMethods: var_flashMethods,
+    );
+  }
+
+  @protected
+  ExtraFileSpecDto sse_decode_extra_file_spec_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_role = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    var var_hint = sse_decode_String(deserializer);
+    return ExtraFileSpecDto(role: var_role, label: var_label, hint: var_hint);
+  }
+
+  @protected
+  FlashMethodDto sse_decode_flash_method_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    var var_needsImage = sse_decode_bool(deserializer);
+    var var_extraFiles = sse_decode_list_extra_file_spec_dto(deserializer);
+    return FlashMethodDto(
+      id: var_id,
+      description: var_description,
+      needsImage: var_needsImage,
+      extraFiles: var_extraFiles,
     );
   }
 
@@ -373,6 +438,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <DeviceGroupDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_device_group_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ExtraFileSpecDto> sse_decode_list_extra_file_spec_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ExtraFileSpecDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_extra_file_spec_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FlashMethodDto> sse_decode_list_flash_method_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FlashMethodDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_flash_method_dto(deserializer));
     }
     return ans_;
   }
@@ -498,7 +591,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.soc, serializer);
     sse_encode_list_String(self.devices, serializer);
     sse_encode_list_String(self.links, serializer);
-    sse_encode_list_String(self.flashVia, serializer);
+    sse_encode_list_flash_method_dto(self.flashMethods, serializer);
+  }
+
+  @protected
+  void sse_encode_extra_file_spec_dto(
+    ExtraFileSpecDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.role, serializer);
+    sse_encode_String(self.label, serializer);
+    sse_encode_String(self.hint, serializer);
+  }
+
+  @protected
+  void sse_encode_flash_method_dto(
+    FlashMethodDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.description, serializer);
+    sse_encode_bool(self.needsImage, serializer);
+    sse_encode_list_extra_file_spec_dto(self.extraFiles, serializer);
   }
 
   @protected
@@ -525,6 +641,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_device_group_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_extra_file_spec_dto(
+    List<ExtraFileSpecDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_extra_file_spec_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_flash_method_dto(
+    List<FlashMethodDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_flash_method_dto(item, serializer);
     }
   }
 

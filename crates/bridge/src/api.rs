@@ -1,4 +1,4 @@
-use shared::catalog::{Arch, DeviceGroup, DeviceIndex};
+use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Role};
 use shared::targets::{Enumerator, Target, TargetList};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,13 +17,93 @@ impl From<Arch> for DeviceArchDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtraFileSpecDto {
+    pub role: String,
+    pub label: String,
+    pub hint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlashMethodDto {
+    pub id: String,
+    pub description: String,
+    pub needs_image: bool,
+    pub extra_files: Vec<ExtraFileSpecDto>,
+}
+
+impl From<FlashVia> for FlashMethodDto {
+    fn from(via: FlashVia) -> Self {
+        let description = match via {
+            FlashVia::DdWhole => "Write a single whole-disk image",
+            FlashVia::IsoWrite => "Write a bootable ISO image to removable media",
+            FlashVia::DdBootRoot => "Partition media (boot + root) and write partition images",
+            FlashVia::DdEfiRoot => "Partition media (EFI + root) and write partition images",
+            FlashVia::DdRoot => "Create a single root partition and write the root image",
+            FlashVia::DdTh1520 => "Partition TF card (boot + swap + root) and write images",
+            FlashVia::DdA733 => "Partition media and write boot0, U-Boot, and root image",
+            FlashVia::Fastboot => "Flash boot and root partitions via Fastboot",
+            FlashVia::FastbootTh1520 => "Flash U-Boot, boot, and root via Fastboot",
+            FlashVia::FastbootSpacemit => "Flash factory bootloader, boot, and root via Fastboot",
+            FlashVia::RkLoader => "Load MaskROM SPL loader over RockUSB",
+            FlashVia::RkRoot => "Write root partition image over RockUSB",
+            FlashVia::RkSpi => "Write SPI bootloader over RockUSB",
+            FlashVia::RkIdbloaderUboot => "Write IDBLoader and U-Boot over RockUSB",
+        };
+
+        let extra_files = via
+            .required_roles()
+            .iter()
+            .copied()
+            .filter(|role| role.is_extra())
+            .map(|role| extra_file_spec(via, role))
+            .collect();
+
+        Self {
+            id: via.as_str().to_owned(),
+            description: description.to_owned(),
+            needs_image: via.needs_image(),
+            extra_files,
+        }
+    }
+}
+
+fn extra_file_spec(via: FlashVia, role: Role) -> ExtraFileSpecDto {
+    let (label, hint) = match role {
+        Role::Loader => ("SPL Loader", "rk35XX_spl_loader_*.bin"),
+        Role::Bootinfo => ("Bootinfo", "bootinfo_spinor.bin"),
+        Role::Fsbl => ("FSBL", "FSBL.bin"),
+        Role::Env => ("U-Boot Env", "env.bin"),
+        Role::Opensbi => ("OpenSBI", "fw_dynamic.itb"),
+        Role::Boot0 => ("Boot0", "boot0_sdcard.bin"),
+        Role::Idbloader => ("IDBLoader", "idbloader.img"),
+        Role::Uboot => (
+            "U-Boot",
+            match via {
+                FlashVia::FastbootTh1520 => "u-boot-with-spl.bin",
+                FlashVia::RkSpi => "u-boot-rockchip-spi.bin",
+                FlashVia::RkIdbloaderUboot | FlashVia::FastbootSpacemit => "u-boot.itb",
+                FlashVia::DdA733 => "u-boot.bin",
+                _ => "u-boot.bin",
+            },
+        ),
+        other => (other.as_str(), other.as_str()),
+    };
+
+    ExtraFileSpecDto {
+        role: role.as_str().to_owned(),
+        label: label.to_owned(),
+        hint: hint.to_owned(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceGroupDto {
     pub arch: DeviceArchDto,
     pub platform: String,
     pub soc: String,
     pub devices: Vec<String>,
     pub links: Vec<String>,
-    pub flash_via: Vec<String>,
+    pub flash_methods: Vec<FlashMethodDto>,
 }
 
 impl From<&DeviceGroup> for DeviceGroupDto {
@@ -34,10 +114,11 @@ impl From<&DeviceGroup> for DeviceGroupDto {
             soc: group.soc.clone(),
             devices: group.devices.clone(),
             links: group.links.clone(),
-            flash_via: group
+            flash_methods: group
                 .flash_via
                 .iter()
-                .map(|via| via.as_str().to_owned())
+                .copied()
+                .map(FlashMethodDto::from)
                 .collect(),
         }
     }
@@ -154,7 +235,47 @@ mod tests {
             .expect("jh7110 group should exist");
         assert_eq!(jh7110.arch, DeviceArchDto::Riscv);
         assert!(jh7110.devices.contains(&"visionfive-2".to_owned()));
-        assert_eq!(jh7110.flash_via, vec!["dd-whole".to_owned()]);
+        assert_eq!(jh7110.flash_methods.len(), 1);
+        assert_eq!(jh7110.flash_methods[0].id, "dd-whole");
+        assert!(jh7110.flash_methods[0].needs_image);
+        assert!(jh7110.flash_methods[0].extra_files.is_empty());
+
+        let k1 = groups
+            .iter()
+            .find(|group| group.soc == "k1")
+            .expect("k1 group should exist");
+        assert_eq!(k1.flash_methods.len(), 1);
+        assert_eq!(k1.flash_methods[0].id, "fastboot-spacemit");
+        assert!(k1.flash_methods[0].needs_image);
+        assert_eq!(
+            k1.flash_methods[0]
+                .extra_files
+                .iter()
+                .map(|file| file.role.as_str())
+                .collect::<Vec<_>>(),
+            vec!["bootinfo", "fsbl", "env", "opensbi", "uboot"]
+        );
+
+        let th1520 = groups
+            .iter()
+            .find(|group| group.soc == "th1520")
+            .expect("th1520 group should exist");
+        let fastboot_th1520 = th1520
+            .flash_methods
+            .iter()
+            .find(|method| method.id == "fastboot-th1520")
+            .expect("fastboot-th1520 should exist");
+        assert!(fastboot_th1520.needs_image);
+        assert_eq!(fastboot_th1520.extra_files.len(), 1);
+        assert_eq!(fastboot_th1520.extra_files[0].role, "uboot");
+        assert_eq!(fastboot_th1520.extra_files[0].hint, "u-boot-with-spl.bin");
+        let dd_th1520 = th1520
+            .flash_methods
+            .iter()
+            .find(|method| method.id == "dd-th1520")
+            .expect("dd-th1520 should exist");
+        assert!(dd_th1520.needs_image);
+        assert!(dd_th1520.extra_files.is_empty());
 
         let rockchip = groups
             .iter()
@@ -162,6 +283,54 @@ mod tests {
             .expect("rockchip group should exist");
         assert_eq!(rockchip.arch, DeviceArchDto::Arm64);
         assert!(rockchip.devices.contains(&"radxa-rock-5".to_owned()));
+
+        let rk_root = rockchip
+            .flash_methods
+            .iter()
+            .find(|method| method.id == "rk-root")
+            .expect("rk-root should exist");
+        assert!(rk_root.needs_image);
+        assert!(rk_root.extra_files.is_empty());
+
+        let rk_loader = rockchip
+            .flash_methods
+            .iter()
+            .find(|method| method.id == "rk-loader")
+            .expect("rk-loader should exist");
+        assert!(!rk_loader.needs_image);
+        assert_eq!(
+            rk_loader
+                .extra_files
+                .iter()
+                .map(|file| file.role.as_str())
+                .collect::<Vec<_>>(),
+            vec!["loader"]
+        );
+
+        let rk_spi = rockchip
+            .flash_methods
+            .iter()
+            .find(|method| method.id == "rk-spi")
+            .expect("rk-spi should exist");
+        assert!(!rk_spi.needs_image);
+        assert_eq!(rk_spi.extra_files.len(), 1);
+        assert_eq!(rk_spi.extra_files[0].role, "uboot");
+        assert_eq!(rk_spi.extra_files[0].hint, "u-boot-rockchip-spi.bin");
+
+        let rk_idbloader_uboot = rockchip
+            .flash_methods
+            .iter()
+            .find(|method| method.id == "rk-idbloader-uboot")
+            .expect("rk-idbloader-uboot should exist");
+        assert!(!rk_idbloader_uboot.needs_image);
+        assert_eq!(
+            rk_idbloader_uboot
+                .extra_files
+                .iter()
+                .map(|file| (file.role.as_str(), file.hint.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("idbloader", "idbloader.img"), ("uboot", "u-boot.itb")]
+        );
     }
 
     #[test]

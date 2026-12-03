@@ -17,10 +17,37 @@ void main() {
     expect(jh7110.arch, DeviceArch.riscv);
     expect(jh7110.devices, contains('visionfive-2'));
     expect(jh7110.flashVia, ['dd-whole']);
+    expect(jh7110.flashMethods, hasLength(1));
+    expect(jh7110.flashMethods.single.id, 'dd-whole');
+    expect(jh7110.flashMethods.single.needsImage, isTrue);
+    expect(jh7110.flashMethods.single.extraFiles, isEmpty);
+
+    final k1 = groups.firstWhere((g) => g.soc == 'k1');
+    expect(k1.flashMethods, hasLength(1));
+    expect(k1.flashMethods.single.id, 'fastboot-spacemit');
+    expect(k1.flashMethods.single.needsImage, isTrue);
+    expect(
+      k1.flashMethods.single.extraFiles.map((e) => e.role).toList(),
+      ['bootinfo', 'fsbl', 'env', 'opensbi', 'uboot'],
+    );
 
     final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
     expect(rockchip.arch, DeviceArch.arm64);
     expect(rockchip.devices, contains('radxa-rock-5'));
+    final rkLoader = rockchip.flashMethods.firstWhere(
+      (m) => m.id == 'rk-loader',
+    );
+    expect(rkLoader.needsImage, isFalse);
+    expect(rkLoader.extraFiles.map((e) => e.role).toList(), ['loader']);
+
+    final rkIdbloaderUboot = rockchip.flashMethods.firstWhere(
+      (m) => m.id == 'rk-idbloader-uboot',
+    );
+    expect(rkIdbloaderUboot.needsImage, isFalse);
+    expect(
+      rkIdbloaderUboot.extraFiles.map((e) => e.role).toList(),
+      ['idbloader', 'uboot'],
+    );
   });
 
   test('listTargets scans real local block and USB targets via FFI', () async {

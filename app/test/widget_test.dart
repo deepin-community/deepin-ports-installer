@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
@@ -11,7 +12,9 @@ import 'package:deepin_ports_installer/features/device_identify/device_identify_
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
+import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -111,6 +114,13 @@ void main() {
     expect(find.text('RISC-V'), findsOneWidget);
     expect(find.text('ARM64'), findsOneWidget);
     expect(find.text('Select a device to continue'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DeviceIdentifyContent),
+        matching: find.byType(SvgPicture),
+      ),
+      findsOneWidget,
+    );
 
     // Confirm button is disabled until a device is picked.
     final confirmButton = tester.widget<FilledButton>(
@@ -142,13 +152,329 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('sifive-u74'), findsOneWidget);
-    expect(find.text('dd-whole'), findsOneWidget);
+    // Old device metadata, watermark, and single-method selector must not be shown.
+    expect(
+      find.descendant(
+        of: find.byType(DeviceIdentifyContent),
+        matching: find.byType(SvgPicture),
+      ),
+      findsNothing,
+    );
+    expect(find.text('sifive-u74'), findsNothing);
+    expect(find.text('Platform'), findsNothing);
+    expect(find.text('SoC'), findsNothing);
+    expect(find.text('Flash method'), findsNothing);
+    expect(find.text('dd-whole'), findsNothing);
+    expect(find.text('Online'), findsOneWidget);
+    expect(find.text('Local'), findsOneWidget);
+    expect(find.text('Latest online image will be used.'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.byType(TextField)).dy,
+      tester
+          .getBottomLeft(
+            find.ancestor(
+              of: find.text('Online'),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .dy,
+    );
 
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
 
     expect(find.text('visionfive-2'), findsOneWidget);
+  });
+
+  testWidgets(
+      'device dialog supports switching flash methods and picking required files',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final pickedTitles = <String?>[];
+    final scriptedPaths = <String?>[
+      '/tmp/rk3588_spl_loader_v1.15.bin',
+      '/tmp/idbloader.img',
+      '/tmp/u-boot.itb',
+    ];
+    SelectedDevice? confirmed;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+          filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
+            pickedTitles.add(dialogTitle);
+            return scriptedPaths.removeAt(0);
+          }),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (device) => confirmed = device,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Search for radxa-rock-5 so it is scrolled into view in the device list.
+    await tester.enterText(find.byType(TextField), 'radxa-rock-5');
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('radxa-rock-5'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Default method is rk-root (needsImage = true, no extra files).
+    expect(find.text('Flash method'), findsOneWidget);
+    expect(find.text('rk-root'), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
+    expect(find.text('Local'), findsOneWidget);
+    expect(find.text('Required files'), findsNothing);
+    expect(find.text('Write root partition image over RockUSB'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNotNull,
+    );
+
+    // Hovering the Flash method ? icon shows its speech-bubble description.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(HelpBubbleIcon).first));
+    await tester.pumpAndSettle();
+    expect(find.text('Write root partition image over RockUSB'), findsOneWidget);
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(find.text('Write root partition image over RockUSB'), findsNothing);
+
+    // Switch to rk-loader (needsImage = false, requires SPL Loader).
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rk-loader').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Online'), findsNothing);
+    expect(find.text('Local'), findsNothing);
+    expect(find.text('Required files'), findsOneWidget);
+    expect(find.text('SPL Loader'), findsOneWidget);
+    expect(find.text('rk35XX_spl_loader_*.bin'), findsNothing);
+    expect(find.text('Select required files to continue'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNull,
+    );
+
+    // Hovering the SPL Loader ? icon shows its filename pattern bubble.
+    await mouse.moveTo(tester.getCenter(find.byType(HelpBubbleIcon).last));
+    await tester.pumpAndSettle();
+    expect(find.text('rk35XX_spl_loader_*.bin'), findsOneWidget);
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(find.text('rk35XX_spl_loader_*.bin'), findsNothing);
+
+    expect(find.text('Browse'), findsNothing);
+
+    // Pick SPL Loader file by tapping the file picker field directly.
+    await tester.tap(find.text('Select rk35XX_spl_loader_*.bin'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('rk3588_spl_loader_v1.15.bin'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNotNull,
+    );
+
+    // Clear the picked file disables Confirm again.
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+    expect(find.text('rk3588_spl_loader_v1.15.bin'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNull,
+    );
+
+    // Switch to rk-idbloader-uboot (requires idbloader + uboot).
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rk-idbloader-uboot').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('IDBLoader'), findsOneWidget);
+    expect(find.text('U-Boot'), findsOneWidget);
+
+    await tester.tap(find.text('Select idbloader.img'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('Select u-boot.itb'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(confirmed?.model, 'radxa-rock-5');
+    expect(confirmed?.flashVia, 'rk-idbloader-uboot');
+    expect(confirmed?.localImagePath, isNull);
+    expect(confirmed?.extraFiles, {
+      'idbloader': '/tmp/idbloader.img',
+      'uboot': '/tmp/u-boot.itb',
+    });
+    expect(pickedTitles, hasLength(3));
+  });
+
+  testWidgets(
+      'device dialog supports local image picking and scrollable 5-file k1 list',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    SelectedDevice? confirmed;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+          filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
+            return '/tmp/deepin-jh7110.img';
+          }),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (device) => confirmed = device,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Selecting k1 (muse-pi) renders all 5 extra file slots in scrollable pane without overflow.
+    await tester.enterText(find.byType(TextField), 'muse-pi');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('muse-pi'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Flash method'), findsNothing);
+    expect(find.text('fastboot-spacemit'), findsNothing);
+    expect(find.text('Bootinfo'), findsOneWidget);
+    expect(find.text('FSBL'), findsOneWidget);
+    expect(find.text('U-Boot Env'), findsOneWidget);
+    expect(find.text('OpenSBI'), findsOneWidget);
+    expect(find.text('U-Boot'), findsOneWidget);
+    final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+    expect(
+      find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: confirmFinder,
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(confirmFinder);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Switch to visionfive-2 and choose Local tab.
+    await tester.enterText(find.byType(TextField), 'visionfive-2');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Local'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local image'), findsNothing);
+    expect(find.text('Select local image...'), findsOneWidget);
+    expect(find.text('Select a local image to continue'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('Select local image...'));
+    await tester.pumpAndSettle();
+    expect(find.text('deepin-jh7110.img'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(confirmed?.model, 'visionfive-2');
+    expect(confirmed?.flashVia, 'dd-whole');
+    expect(confirmed?.localImagePath, '/tmp/deepin-jh7110.img');
+  });
+
+  testWidgets('device dialog restores flashVia, localImagePath, and extraFiles from initialSelection',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final groups = await const MockInstallerCore().listDeviceGroups();
+    final th1520 = groups.firstWhere((g) => g.soc == 'th1520');
+    final restored = SelectedDevice(
+      group: th1520,
+      model: 'licheepi-4a',
+      flashVia: 'fastboot-th1520',
+      localImagePath: '/tmp/th1520.tar.xz',
+      extraFiles: const {'uboot': '/tmp/custom-uboot.bin'},
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                initialSelection: restored,
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('fastboot-th1520'), findsOneWidget);
+    expect(find.text('th1520.tar.xz'), findsOneWidget);
+    expect(find.text('custom-uboot.bin'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('th1520.tar.xz')).dy,
+      lessThan(tester.getTopLeft(find.text('Flash method')).dy),
+    );
   });
 
   testWidgets('target selection and flash preview flow show status feedback', (

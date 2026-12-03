@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,16 @@ import '../repository/installer_core.dart';
 import '../repository/rust_installer_core.dart';
 
 const Object _unset = Object();
+
+/// Injectable native file picker callback; overridden in widget tests.
+typedef FilePickerFn = Future<String?> Function({String? dialogTitle});
+
+Future<String?> defaultPickFile({String? dialogTitle}) async {
+  final picked = await FilePicker.pickFile(dialogTitle: dialogTitle);
+  return picked?.path;
+}
+
+final filePickerProvider = Provider<FilePickerFn>((ref) => defaultPickFile);
 
 /// Active backend implementation provider. Defaults to [RustInstallerCore]
 /// (backed by `crates/shared` via `flutter_rust_bridge`); tests can override

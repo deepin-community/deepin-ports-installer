@@ -8,6 +8,113 @@ import 'installer_core.dart';
 class MockInstallerCore implements InstallerCore {
   const MockInstallerCore();
 
+  static const _ddWhole = FlashMethod(
+    id: 'dd-whole',
+    description: 'Write a single whole-disk image',
+    needsImage: true,
+  );
+  static const _isoWrite = FlashMethod(
+    id: 'iso-write',
+    description: 'Write a bootable ISO image to removable media',
+    needsImage: true,
+  );
+  static const _ddBootRoot = FlashMethod(
+    id: 'dd-boot-root',
+    description: 'Partition media (boot + root) and write partition images',
+    needsImage: true,
+  );
+  static const _ddEfiRoot = FlashMethod(
+    id: 'dd-efi-root',
+    description: 'Partition media (EFI + root) and write partition images',
+    needsImage: true,
+  );
+  static const _ddRoot = FlashMethod(
+    id: 'dd-root',
+    description: 'Create a single root partition and write the root image',
+    needsImage: true,
+  );
+  static const _ddTh1520 = FlashMethod(
+    id: 'dd-th1520',
+    description: 'Partition TF card (boot + swap + root) and write images',
+    needsImage: true,
+  );
+  static const _ddA733 = FlashMethod(
+    id: 'dd-a733',
+    description: 'Partition media and write boot0, U-Boot, and root image',
+    needsImage: true,
+    extraFiles: [
+      ExtraFileSpec(role: 'boot0', label: 'Boot0', hint: 'boot0_sdcard.bin'),
+      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot.bin'),
+    ],
+  );
+  static const _fastboot = FlashMethod(
+    id: 'fastboot',
+    description: 'Flash boot and root partitions via Fastboot',
+    needsImage: true,
+  );
+  static const _fastbootTh1520 = FlashMethod(
+    id: 'fastboot-th1520',
+    description: 'Flash U-Boot, boot, and root via Fastboot',
+    needsImage: true,
+    extraFiles: [
+      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot-with-spl.bin'),
+    ],
+  );
+  static const _fastbootSpacemit = FlashMethod(
+    id: 'fastboot-spacemit',
+    description: 'Flash factory bootloader, boot, and root via Fastboot',
+    needsImage: true,
+    extraFiles: [
+      ExtraFileSpec(
+        role: 'bootinfo',
+        label: 'Bootinfo',
+        hint: 'bootinfo_spinor.bin',
+      ),
+      ExtraFileSpec(role: 'fsbl', label: 'FSBL', hint: 'FSBL.bin'),
+      ExtraFileSpec(role: 'env', label: 'U-Boot Env', hint: 'env.bin'),
+      ExtraFileSpec(role: 'opensbi', label: 'OpenSBI', hint: 'fw_dynamic.itb'),
+      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot.itb'),
+    ],
+  );
+  static const _rkRoot = FlashMethod(
+    id: 'rk-root',
+    description: 'Write root partition image over RockUSB',
+    needsImage: true,
+  );
+  static const _rkLoader = FlashMethod(
+    id: 'rk-loader',
+    description: 'Load MaskROM SPL loader over RockUSB',
+    needsImage: false,
+    extraFiles: [
+      ExtraFileSpec(
+        role: 'loader',
+        label: 'SPL Loader',
+        hint: 'rk35XX_spl_loader_*.bin',
+      ),
+    ],
+  );
+  static const _rkSpi = FlashMethod(
+    id: 'rk-spi',
+    description: 'Write SPI bootloader over RockUSB',
+    needsImage: false,
+    extraFiles: [
+      ExtraFileSpec(
+        role: 'uboot',
+        label: 'U-Boot',
+        hint: 'u-boot-rockchip-spi.bin',
+      ),
+    ],
+  );
+  static const _rkIdbloaderUboot = FlashMethod(
+    id: 'rk-idbloader-uboot',
+    description: 'Write IDBLoader and U-Boot over RockUSB',
+    needsImage: false,
+    extraFiles: [
+      ExtraFileSpec(role: 'idbloader', label: 'IDBLoader', hint: 'idbloader.img'),
+      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot.itb'),
+    ],
+  );
+
   static const List<DeviceGroup> _groups = [
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -17,7 +124,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/jh7110',
       ],
-      flashVia: ['dd-whole'],
+      flashMethods: [_ddWhole],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -33,7 +140,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/eic7700',
       ],
-      flashVia: ['dd-boot-root', 'fastboot'],
+      flashMethods: [_ddBootRoot, _fastboot],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -43,7 +150,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/sg2042',
       ],
-      flashVia: ['dd-root'],
+      flashMethods: [_ddRoot],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -53,7 +160,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/sg2044',
       ],
-      flashVia: ['dd-root'],
+      flashMethods: [_ddRoot],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -63,7 +170,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/th1520',
       ],
-      flashVia: ['fastboot-th1520', 'dd-th1520'],
+      flashMethods: [_fastbootTh1520, _ddTh1520],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -81,7 +188,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/k1',
       ],
-      flashVia: ['fastboot-spacemit'],
+      flashMethods: [_fastbootSpacemit],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -91,7 +198,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/k3',
       ],
-      flashVia: ['fastboot-spacemit'],
+      flashMethods: [_fastbootSpacemit],
     ),
     DeviceGroup(
       arch: DeviceArch.riscv,
@@ -106,7 +213,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/generic',
       ],
-      flashVia: ['iso-write'],
+      flashMethods: [_isoWrite],
     ),
     DeviceGroup(
       arch: DeviceArch.arm64,
@@ -116,7 +223,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://cdimage.deepin.com/arm64/phytiumpi/README.md',
       ],
-      flashVia: ['dd-whole'],
+      flashMethods: [_ddWhole],
     ),
     DeviceGroup(
       arch: DeviceArch.arm64,
@@ -126,7 +233,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/q6a',
       ],
-      flashVia: ['dd-efi-root'],
+      flashMethods: [_ddEfiRoot],
     ),
     DeviceGroup(
       arch: DeviceArch.arm64,
@@ -141,12 +248,12 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/rockchip',
       ],
-      flashVia: [
-        'rk-root',
-        'dd-root',
-        'rk-loader',
-        'rk-spi',
-        'rk-idbloader-uboot',
+      flashMethods: [
+        _rkRoot,
+        _ddRoot,
+        _rkLoader,
+        _rkSpi,
+        _rkIdbloaderUboot,
       ],
     ),
     DeviceGroup(
@@ -157,7 +264,7 @@ class MockInstallerCore implements InstallerCore {
       links: [
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/a733',
       ],
-      flashVia: ['dd-a733'],
+      flashMethods: [_ddA733],
     ),
   ];
 

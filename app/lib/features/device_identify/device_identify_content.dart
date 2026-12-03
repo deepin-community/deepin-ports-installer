@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/help_bubble_icon.dart';
+
+const double _paneHeaderHeight = 38;
 
 const String _devicesWatermarkSvg =
     '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'
@@ -21,6 +24,14 @@ enum _ArchTab {
   arm64('ARM64');
 
   const _ArchTab(this.label);
+  final String label;
+}
+
+enum _ImageSourceTab {
+  online('Online'),
+  local('Local');
+
+  const _ImageSourceTab(this.label);
   final String label;
 }
 
@@ -47,19 +58,215 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   final TextEditingController _searchController = TextEditingController();
   _ArchTab _activeTab = _ArchTab.all;
   String _query = '';
-  SelectedDevice? _selected;
+  DeviceGroup? _selectedGroup;
+  String? _selectedModel;
+  String? _selectedFlashVia;
+  bool _useLocalImage = false;
+  String? _localImagePath;
+  final Map<String, Map<String, String>> _extraFilesByVia = {};
+  bool _isPickingFile = false;
 
   @override
   void initState() {
     super.initState();
-    _selected =
+    final initial =
         widget.initialSelection ?? ref.read(installerStateProvider).selectedDevice;
+    if (initial != null) {
+      _selectedGroup = initial.group;
+      _selectedModel = initial.model;
+      final defaultVia = initial.group.flashMethods.isNotEmpty
+          ? initial.group.flashMethods.first.id
+          : null;
+      final via = initial.flashVia ?? defaultVia;
+      _selectedFlashVia = via;
+      if (initial.localImagePath != null && initial.localImagePath!.isNotEmpty) {
+        _useLocalImage = true;
+        _localImagePath = initial.localImagePath;
+      }
+      if (via != null && initial.extraFiles.isNotEmpty) {
+        _extraFilesByVia[via] = Map<String, String>.from(initial.extraFiles);
+      }
+    }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  FlashMethod? get _activeMethod {
+    final group = _selectedGroup;
+    if (group == null || group.flashMethods.isEmpty) return null;
+    for (final method in group.flashMethods) {
+      if (method.id == _selectedFlashVia) {
+        return method;
+      }
+    }
+    return group.flashMethods.first;
+  }
+
+  Map<String, String> get _currentExtraFiles {
+    final method = _activeMethod;
+    if (method == null) return const {};
+    return _extraFilesByVia[method.id] ?? const {};
+  }
+
+  bool get _hasMissingLocalImage {
+    final method = _activeMethod;
+    if (method == null || !method.needsImage || !_useLocalImage) return false;
+    return _localImagePath == null || _localImagePath!.isEmpty;
+  }
+
+  bool get _hasMissingExtraFiles {
+    final method = _activeMethod;
+    if (method == null) return false;
+    final extras = _currentExtraFiles;
+    for (final spec in method.extraFiles) {
+      final path = extras[spec.role];
+      if (path == null || path.isEmpty) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool get _canConfirm {
+    if (_selectedGroup == null || _selectedModel == null) return false;
+    return !_hasMissingLocalImage && !_hasMissingExtraFiles;
+  }
+
+  void _selectDevice(DeviceGroup group, String model) {
+    final sameGroup = _selectedGroup != null &&
+        _selectedGroup!.arch == group.arch &&
+        _selectedGroup!.soc == group.soc;
+    if (sameGroup && _selectedModel == model) {
+      return;
+    }
+
+    setState(() {
+      _selectedGroup = group;
+      _selectedModel = model;
+      if (!sameGroup) {
+        _selectedFlashVia =
+            group.flashMethods.isNotEmpty ? group.flashMethods.first.id : null;
+        _useLocalImage = false;
+        _localImagePath = null;
+        _extraFilesByVia.clear();
+      }
+    });
+  }
+
+  void _selectFlashMethod(String methodId) {
+    if (_selectedFlashVia == methodId) return;
+    setState(() {
+      _selectedFlashVia = methodId;
+    });
+  }
+
+  Future<void> _pickExtraFile(FlashMethod method, ExtraFileSpec spec) async {
+    if (_isPickingFile) return;
+    final group = _selectedGroup;
+    if (group == null) return;
+    final expectedArch = group.arch;
+    final expectedSoc = group.soc;
+
+    setState(() => _isPickingFile = true);
+    try {
+      final path = await ref.read(filePickerProvider)(
+        dialogTitle: 'Select ${spec.label} (${spec.hint})',
+      );
+      if (!mounted || path == null || path.isEmpty) return;
+      if (_selectedGroup?.arch != expectedArch ||
+          _selectedGroup?.soc != expectedSoc) {
+        return;
+      }
+      setState(() {
+        _extraFilesByVia.putIfAbsent(method.id, () => {})[spec.role] = path;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingFile = false);
+      }
+    }
+  }
+
+  void _clearExtraFile(FlashMethod method, ExtraFileSpec spec) {
+    setState(() {
+      _extraFilesByVia[method.id]?.remove(spec.role);
+    });
+  }
+
+  Future<void> _pickLocalImage() async {
+    if (_isPickingFile) return;
+    final group = _selectedGroup;
+    if (group == null) return;
+    final expectedArch = group.arch;
+    final expectedSoc = group.soc;
+
+    setState(() => _isPickingFile = true);
+    try {
+      final path = await ref.read(filePickerProvider)(
+        dialogTitle: 'Select local image file',
+      );
+      if (!mounted || path == null || path.isEmpty) return;
+      if (_selectedGroup?.arch != expectedArch ||
+          _selectedGroup?.soc != expectedSoc) {
+        return;
+      }
+      setState(() {
+        _localImagePath = path;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingFile = false);
+      }
+    }
+  }
+
+  void _handleConfirm() {
+    final group = _selectedGroup;
+    final model = _selectedModel;
+    if (group == null || model == null || !_canConfirm) return;
+
+    final method = _activeMethod;
+    final extras = <String, String>{};
+    if (method != null) {
+      final map = _currentExtraFiles;
+      for (final spec in method.extraFiles) {
+        final path = map[spec.role];
+        if (path != null && path.isNotEmpty) {
+          extras[spec.role] = path;
+        }
+      }
+    }
+
+    widget.onConfirm(
+      SelectedDevice(
+        group: group,
+        model: model,
+        flashVia: method?.id,
+        localImagePath:
+            method != null && method.needsImage && _useLocalImage
+                ? _localImagePath
+                : null,
+        extraFiles: Map<String, String>.unmodifiable(extras),
+      ),
+    );
+  }
+
+  Widget _buildConfirmButton() {
+    return FilledButton(
+      onPressed: _canConfirm ? _handleConfirm : null,
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 10,
+        ),
+        shape: const RoundedRectangleBorder(),
+      ),
+      child: const Text('Confirm'),
+    );
   }
 
   List<DeviceGroup> _filterGroups(List<DeviceGroup> allGroups) {
@@ -94,7 +301,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
             soc: group.soc,
             devices: matchingDevices,
             links: group.links,
-            flashVia: group.flashVia,
+            flashMethods: group.flashMethods,
           ),
         );
       }
@@ -113,6 +320,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       data: _filterGroups,
       orElse: () => const <DeviceGroup>[],
     );
+    final hasDevice = _selectedGroup != null && _selectedModel != null;
+    final activeMethod = _activeMethod;
+    final currentExtras = _currentExtraFiles;
 
     return Row(
       children: [
@@ -128,7 +338,10 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                   setState(() => _query = '');
                 },
               ),
-              _ArchTabBar(
+              _UnderlineTabBar<_ArchTab>(
+                tabs: [
+                  for (final tab in _ArchTab.values) (value: tab, label: tab.label),
+                ],
                 activeTab: _activeTab,
                 onSelect: (tab) => setState(() => _activeTab = tab),
               ),
@@ -193,18 +406,17 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                                     delegate: SliverChildBuilderDelegate(
                                       (context, index) {
                                         final model = group.devices[index];
-                                        final candidate = SelectedDevice(
-                                          group: group,
-                                          model: model,
-                                        );
                                         final isSelected =
-                                            _selected == candidate;
+                                            _selectedGroup?.arch ==
+                                                    group.arch &&
+                                                _selectedGroup?.soc ==
+                                                    group.soc &&
+                                                _selectedModel == model;
                                         return _DeviceListTile(
                                           label: model,
                                           isSelected: isSelected,
-                                          onTap: () => setState(
-                                            () => _selected = candidate,
-                                          ),
+                                          onTap: () =>
+                                              _selectDevice(group, model),
                                         );
                                       },
                                       childCount: group.devices.length,
@@ -224,61 +436,96 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
           child: ClipRect(
             child: Stack(
               children: [
-                Positioned(
-                  right: -16,
-                  top: -24,
-                  child: IgnorePointer(
-                    child: Transform.rotate(
-                      angle: 12 * math.pi / 180,
-                      child: SvgPicture.string(
-                        _devicesWatermarkSvg,
-                        width: 140,
-                        height: 140,
-                        colorFilter: ColorFilter.mode(
-                          palette.textFaint.withValues(alpha: 0.2),
-                          BlendMode.srcIn,
+                if (!hasDevice)
+                  Positioned(
+                    right: -16,
+                    top: -24,
+                    child: IgnorePointer(
+                      child: Transform.rotate(
+                        angle: 12 * math.pi / 180,
+                        child: SvgPicture.string(
+                          _devicesWatermarkSvg,
+                          width: 140,
+                          height: 140,
+                          colorFilter: ColorFilter.mode(
+                            palette.textFaint.withValues(alpha: 0.2),
+                            BlendMode.srcIn,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _selected == null
-                            ? Center(
-                                child: Text(
-                                  'Select a device to continue',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: palette.textFaint,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (hasDevice && activeMethod != null && activeMethod.needsImage)
+                      _UnderlineTabBar<_ImageSourceTab>(
+                        tabs: [
+                          for (final tab in _ImageSourceTab.values)
+                            (value: tab, label: tab.label),
+                        ],
+                        activeTab: _useLocalImage
+                            ? _ImageSourceTab.local
+                            : _ImageSourceTab.online,
+                        onSelect: (tab) {
+                          setState(
+                            () => _useLocalImage = tab == _ImageSourceTab.local,
+                          );
+                        },
+                      ),
+                    Expanded(
+                      child: !hasDevice
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: Center(
+                                      child: Text(
+                                        'Select a device to continue',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: palette.textFaint,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              )
-                            : _SelectedDeviceDetail(device: _selected!),
-                      ),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: FilledButton(
-                          onPressed: _selected == null
-                              ? null
-                              : () => widget.onConfirm(_selected!),
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 10,
+                                  const SizedBox(height: 12),
+                                  Align(
+                                    alignment: Alignment.bottomRight,
+                                    child: _buildConfirmButton(),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : _DeviceOptionsPane(
+                              methods: _selectedGroup!.flashMethods,
+                              activeMethod: activeMethod,
+                              useLocalImage: _useLocalImage,
+                              localImagePath: _localImagePath,
+                              extraFiles: currentExtras,
+                              isPickingFile: _isPickingFile,
+                              onSelectMethod: _selectFlashMethod,
+                              onPickLocalImage: _pickLocalImage,
+                              onClearLocalImage: () {
+                                setState(() => _localImagePath = null);
+                              },
+                              onPickExtraFile: (spec) {
+                                if (activeMethod != null) {
+                                  _pickExtraFile(activeMethod, spec);
+                                }
+                              },
+                              onClearExtraFile: (spec) {
+                                if (activeMethod != null) {
+                                  _clearExtraFile(activeMethod, spec);
+                                }
+                              },
+                              confirmButton: _buildConfirmButton(),
                             ),
-                            shape: const RoundedRectangleBorder(),
-                          ),
-                          child: const Text('Confirm'),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -306,61 +553,67 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      textAlignVertical: TextAlignVertical.center,
-      style: TextStyle(fontSize: 13.5, color: palette.textSecondary),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: 'Search devices, e.g. visionfive-2, radxa-rock-5',
-        hintStyle: TextStyle(fontSize: 13.5, color: palette.textFaint),
-        prefixIcon: Icon(Icons.search, size: 16, color: palette.textFaint),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 36,
-          minHeight: 36,
-        ),
-        suffixIconConstraints: const BoxConstraints(
-          minWidth: 32,
-          minHeight: 36,
-        ),
-        suffixIcon: query.isEmpty
-            ? null
-            : IconButton(
-                onPressed: onClear,
-                icon: Icon(Icons.close, size: 15, color: palette.textSoft),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 32,
-                  minHeight: 32,
+    return SizedBox(
+      height: _paneHeaderHeight,
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        textAlignVertical: TextAlignVertical.center,
+        style: TextStyle(fontSize: 13.5, color: palette.textSecondary),
+        decoration: InputDecoration(
+          isDense: true,
+          constraints: const BoxConstraints.tightFor(height: _paneHeaderHeight),
+          hintText: 'Search devices, e.g. visionfive-2, radxa-rock-5',
+          hintStyle: TextStyle(fontSize: 13.5, color: palette.textFaint),
+          prefixIcon: Icon(Icons.search, size: 16, color: palette.textFaint),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 36,
+            minHeight: _paneHeaderHeight,
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 32,
+            minHeight: _paneHeaderHeight,
+          ),
+          suffixIcon: query.isEmpty
+              ? null
+              : IconButton(
+                  onPressed: onClear,
+                  icon: Icon(Icons.close, size: 15, color: palette.textSoft),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                 ),
-              ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 8,
-        ),
-        border: UnderlineInputBorder(
-          borderSide: BorderSide(color: palette.border),
-        ),
-        enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: palette.border),
-        ),
-        focusedBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: palette.primaryBorder),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          border: UnderlineInputBorder(
+            borderRadius: BorderRadius.zero,
+            borderSide: BorderSide(color: palette.border),
+          ),
+          enabledBorder: UnderlineInputBorder(
+            borderRadius: BorderRadius.zero,
+            borderSide: BorderSide(color: palette.border),
+          ),
+          focusedBorder: UnderlineInputBorder(
+            borderRadius: BorderRadius.zero,
+            borderSide: BorderSide(color: palette.primaryBorder),
+          ),
         ),
       ),
     );
   }
 }
 
-class _ArchTabBar extends StatelessWidget {
-  const _ArchTabBar({
+class _UnderlineTabBar<T> extends StatelessWidget {
+  const _UnderlineTabBar({
+    required this.tabs,
     required this.activeTab,
     required this.onSelect,
   });
 
-  final _ArchTab activeTab;
-  final ValueChanged<_ArchTab> onSelect;
+  final List<({T value, String label})> tabs;
+  final T activeTab;
+  final ValueChanged<T> onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -368,18 +621,20 @@ class _ArchTabBar extends StatelessWidget {
 
     return Row(
       children: [
-        for (final tab in _ArchTab.values)
+        for (final tab in tabs)
           Expanded(
             child: InkWell(
-              onTap: () => onSelect(tab),
+              onTap: () => onSelect(tab.value),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                height: _paneHeaderHeight,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      width: tab == activeTab ? 2 : 1,
-                      color:
-                          tab == activeTab ? palette.primary : palette.border,
+                      width: tab.value == activeTab ? 2 : 1,
+                      color: tab.value == activeTab
+                          ? palette.primary
+                          : palette.border,
                     ),
                   ),
                 ),
@@ -388,9 +643,10 @@ class _ArchTabBar extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
-                    fontWeight:
-                        tab == activeTab ? FontWeight.w500 : FontWeight.w400,
-                    color: tab == activeTab
+                    fontWeight: tab.value == activeTab
+                        ? FontWeight.w500
+                        : FontWeight.w400,
+                    color: tab.value == activeTab
                         ? palette.primaryText
                         : palette.textSoft,
                   ),
@@ -505,123 +761,324 @@ class _DeviceListTile extends StatelessWidget {
   }
 }
 
-class _SelectedDeviceDetail extends StatelessWidget {
-  const _SelectedDeviceDetail({required this.device});
+class _DeviceOptionsPane extends StatelessWidget {
+  const _DeviceOptionsPane({
+    required this.methods,
+    required this.activeMethod,
+    required this.useLocalImage,
+    required this.localImagePath,
+    required this.extraFiles,
+    required this.isPickingFile,
+    required this.onSelectMethod,
+    required this.onPickLocalImage,
+    required this.onClearLocalImage,
+    required this.onPickExtraFile,
+    required this.onClearExtraFile,
+    required this.confirmButton,
+  });
 
-  final SelectedDevice device;
+  final List<FlashMethod> methods;
+  final FlashMethod? activeMethod;
+  final bool useLocalImage;
+  final String? localImagePath;
+  final Map<String, String> extraFiles;
+  final bool isPickingFile;
+  final ValueChanged<String> onSelectMethod;
+  final VoidCallback onPickLocalImage;
+  final VoidCallback onClearLocalImage;
+  final ValueChanged<ExtraFileSpec> onPickExtraFile;
+  final ValueChanged<ExtraFileSpec> onClearExtraFile;
+  final Widget confirmButton;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final group = device.group;
+    final method = activeMethod;
+    final showMethodSelector = methods.length > 1;
+    final showLocalImagePicker =
+        method != null && method.needsImage && useLocalImage;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: palette.primarySoft,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: palette.primaryBorder.withValues(alpha: 0.45),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0.0, constraints.maxHeight - 32),
             ),
-          ),
-          child: Text(
-            group.arch.label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: palette.primaryText,
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          device.model,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: palette.textStrong,
-          ),
-        ),
-        const SizedBox(height: 14),
-        _MetadataRow(label: 'Platform', value: group.platform),
-        const SizedBox(height: 6),
-        _MetadataRow(label: 'SoC', value: group.soc),
-        if (group.flashVia.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(
-            'Flash methods',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: palette.textSoft,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final method in group.flashVia)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Text(
-                    method,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: palette.textSecondary,
-                    ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (method != null) ...[
+                      if (showLocalImagePicker) ...[
+                        _FilePickerField(
+                          placeholder: 'Select local image...',
+                          selectedPath: localImagePath,
+                          disabled: isPickingFile,
+                          onPick: onPickLocalImage,
+                          onClear: onClearLocalImage,
+                        ),
+                      ] else if (method.needsImage &&
+                          !useLocalImage &&
+                          !showMethodSelector &&
+                          method.extraFiles.isEmpty) ...[
+                        Text(
+                          'Latest online image will be used.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.textSoft,
+                          ),
+                        ),
+                      ],
+                      if (showMethodSelector) ...[
+                        if (showLocalImagePicker) const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Text(
+                              'Flash method',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            HelpBubbleIcon(message: method.description),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            border: Border.all(color: palette.borderStrong),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: method.id,
+                              isExpanded: true,
+                              isDense: true,
+                              dropdownColor: palette.canvas,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: palette.textStrong,
+                              ),
+                              icon: Icon(
+                                Icons.expand_more,
+                                size: 18,
+                                color: palette.textSoft,
+                              ),
+                              items: [
+                                for (final item in methods)
+                                  DropdownMenuItem<String>(
+                                    value: item.id,
+                                    child: Text(
+                                      item.id,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  onSelectMethod(value);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (method.extraFiles.isNotEmpty) ...[
+                        if (showLocalImagePicker || showMethodSelector)
+                          const SizedBox(height: 14),
+                        Text(
+                          'Required files',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        for (int i = 0; i < method.extraFiles.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          _ExtraFileRow(
+                            spec: method.extraFiles[i],
+                            selectedPath:
+                                extraFiles[method.extraFiles[i].role],
+                            disabled: isPickingFile,
+                            onPick: () => onPickExtraFile(method.extraFiles[i]),
+                            onClear: () =>
+                                onClearExtraFile(method.extraFiles[i]),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: confirmButton,
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ],
+        );
+      },
+    );
+  }
+}
+
+class _ExtraFileRow extends StatelessWidget {
+  const _ExtraFileRow({
+    required this.spec,
+    required this.selectedPath,
+    required this.disabled,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final ExtraFileSpec spec;
+  final String? selectedPath;
+  final bool disabled;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              spec.label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            HelpBubbleIcon(message: spec.hint),
+          ],
+        ),
+        const SizedBox(height: 4),
+        _FilePickerField(
+          placeholder: 'Select ${spec.hint}',
+          selectedPath: selectedPath,
+          disabled: disabled,
+          onPick: onPick,
+          onClear: onClear,
+        ),
       ],
     );
   }
 }
 
-class _MetadataRow extends StatelessWidget {
-  const _MetadataRow({required this.label, required this.value});
+class _FilePickerField extends StatelessWidget {
+  const _FilePickerField({
+    required this.placeholder,
+    required this.selectedPath,
+    required this.disabled,
+    required this.onPick,
+    required this.onClear,
+  });
 
-  final String label;
-  final String value;
+  final String placeholder;
+  final String? selectedPath;
+  final bool disabled;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final hasFile = selectedPath != null && selectedPath!.isNotEmpty;
+    final displayText = hasFile ? fileBasename(selectedPath!) : placeholder;
 
-    return Row(
-      children: [
-        SizedBox(
-          width: 72,
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 12.5, color: palette.textSoft),
-          ),
+    final fileTextWidget = Text(
+      displayText,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: hasFile ? FontWeight.w500 : FontWeight.w400,
+        color: hasFile ? palette.textStrong : palette.textFaint,
+      ),
+    );
+
+    return Container(
+      height: 34,
+      decoration: BoxDecoration(
+        color: hasFile ? palette.primarySoft.withValues(alpha: 0.45) : palette.canvas,
+        border: Border.all(
+          color: hasFile ? palette.primaryBorder : palette.borderStrong,
         ),
-        Expanded(
-          child: Text(
-            value,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: palette.textSecondary,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: disabled ? null : onPick,
+                hoverColor: hasFile ? palette.primarySoft : palette.surface,
+                child: Container(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.insert_drive_file_outlined,
+                        size: 14,
+                        color: hasFile ? palette.primaryText : palette.textFaint,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: hasFile
+                            ? Tooltip(
+                                message: selectedPath!,
+                                child: fileTextWidget,
+                              )
+                            : fileTextWidget,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ],
+          if (hasFile)
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: disabled ? null : onClear,
+                child: SizedBox(
+                  width: 26,
+                  height: double.infinity,
+                  child: Icon(
+                    Icons.close,
+                    size: 14,
+                    color: palette.textSoft,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
