@@ -1,6 +1,14 @@
+import 'dart:async';
+
 import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/repository/installer_core.dart';
+import 'package:deepin_ports_installer/core/repository/mock_installer_core.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
+import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +34,29 @@ class _FakeWindow extends Window {
   void startDragging() => calls.add('startDragging');
 }
 
+class _ScriptedTargetsCore implements InstallerCore {
+  _ScriptedTargetsCore(this._results);
+
+  final List<Future<List<TargetDevice>> Function()> _results;
+  int calls = 0;
+
+  @override
+  Future<List<DeviceGroup>> listDeviceGroups() async => const [];
+
+  @override
+  Future<List<TargetDevice>> listTargets() {
+    final index = calls < _results.length ? calls : _results.length - 1;
+    calls++;
+    return _results[index]();
+  }
+
+  @override
+  Stream<FlashStatus> flash({
+    required ImageSource source,
+    required TargetDevice target,
+  }) async* {}
+}
+
 void main() {
   void setDesktopWindowSize(WidgetTester tester) {
     tester.view.physicalSize = const Size(800, 480);
@@ -40,7 +71,12 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      ProviderScope(child: DeepinPortsInstallerApp()),
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -57,7 +93,12 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      ProviderScope(child: DeepinPortsInstallerApp()),
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -116,7 +157,12 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      ProviderScope(child: DeepinPortsInstallerApp()),
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -180,7 +226,12 @@ void main() {
     final fakeWindow = _FakeWindow();
 
     await tester.pumpWidget(
-      ProviderScope(child: DeepinPortsInstallerApp(window: fakeWindow)),
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: DeepinPortsInstallerApp(window: fakeWindow),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -203,6 +254,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
         child: MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(
@@ -228,5 +282,95 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(confirmed?.model, 'visionfive-2');
+  });
+
+  testWidgets('TargetSelectContent handles loading, error, retry, and refresh', (
+    tester,
+  ) async {
+    setDesktopWindowSize(tester);
+    final firstLoad = Completer<List<TargetDevice>>();
+    final core = _ScriptedTargetsCore([
+      () => firstLoad.future,
+      () async => Future<List<TargetDevice>>.error('lsblk unavailable'),
+      () async => const [
+        TargetDevice(
+          id: '/dev/bus/usb/001/004',
+          name: 'T-Head Fastboot (1234:5678)',
+          description: 'Fastboot · /dev/bus/usb/001/004',
+          sizeBytes: null,
+          busType: 'USB',
+          kind: TargetKind.fastboot,
+        ),
+      ],
+    ]);
+
+    TargetDevice? confirmed;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(core),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 320,
+              child: TargetSelectContent(
+                onCancel: () {},
+                onConfirm: (target) => confirmed = target,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Loading state shows spinner while Refresh is disabled.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    // First load completes with empty list, then Refresh hits error state.
+    firstLoad.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('No target drives detected.'), findsOneWidget);
+
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('lsblk unavailable'), findsOneWidget);
+
+    // Retry loads Fastboot target without "Unknown size".
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('T-Head Fastboot (1234:5678)'), findsOneWidget);
+    expect(find.text('Fastboot · /dev/bus/usb/001/004'), findsOneWidget);
+    expect(find.textContaining('Unknown size'), findsNothing);
+
+    await tester.tap(find.text('T-Head Fastboot (1234:5678)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(confirmed?.id, '/dev/bus/usb/001/004');
+    expect(core.calls, 3);
+  });
+
+  test('TargetDevice.subtitle omits Unknown size when sizeBytes is null', () {
+    const fastboot = TargetDevice(
+      id: '/dev/bus/usb/001/004',
+      name: 'Fastboot Device',
+      description: 'Fastboot · /dev/bus/usb/001/004',
+      sizeBytes: null,
+      busType: 'USB',
+      kind: TargetKind.fastboot,
+    );
+    expect(fastboot.subtitle, 'Fastboot · /dev/bus/usb/001/004');
+
+    const block = TargetDevice(
+      id: '/dev/sdb',
+      name: 'SanDisk Ultra',
+      description: '/dev/sdb',
+      sizeBytes: 32000000000,
+      busType: 'USB',
+    );
+    expect(block.subtitle, '/dev/sdb · 32.0 GB');
   });
 }

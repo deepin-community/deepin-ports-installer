@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_header_bar.dart';
@@ -80,7 +81,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         ? Icons.storage_rounded
         : (target.busType == 'MMC'
             ? Icons.sd_storage_rounded
-            : Icons.usb_rounded);
+            : (target.kind != TargetKind.block || target.busType == 'USB'
+                ? Icons.usb_rounded
+                : Icons.storage_rounded));
 
     return Scaffold(
       body: DecoratedBox(

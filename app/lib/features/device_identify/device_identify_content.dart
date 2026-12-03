@@ -106,12 +106,13 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final allGroups = widget.groups ??
-        switch (ref.watch(deviceGroupsProvider)) {
-          AsyncData(:final value) => value,
-          _ => const <DeviceGroup>[],
-        };
-    final visibleGroups = _filterGroups(allGroups);
+    final asyncGroups = widget.groups != null
+        ? AsyncData(widget.groups!)
+        : ref.watch(deviceGroupsProvider);
+    final visibleGroups = asyncGroups.maybeWhen(
+      data: _filterGroups,
+      orElse: () => const <DeviceGroup>[],
+    );
 
     return Row(
       children: [
@@ -132,54 +133,88 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                 onSelect: (tab) => setState(() => _activeTab = tab),
               ),
               Expanded(
-                child: visibleGroups.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No matching devices.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: palette.textFaint,
-                          ),
-                        ),
-                      )
-                    : CustomScrollView(
-                        slivers: [
-                          for (final group in visibleGroups)
-                            SliverMainAxisGroup(
-                              slivers: [
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: _SocHeaderDelegate(
-                                    title: group.soc,
-                                    backgroundColor: palette.surface,
-                                    textColor: palette.textSecondary,
-                                    borderColor: palette.border,
-                                  ),
-                                ),
-                                SliverList(
-                                  delegate: SliverChildBuilderDelegate(
-                                    (context, index) {
-                                      final model = group.devices[index];
-                                      final candidate = SelectedDevice(
-                                        group: group,
-                                        model: model,
-                                      );
-                                      final isSelected = _selected == candidate;
-                                      return _DeviceListTile(
-                                        label: model,
-                                        isSelected: isSelected,
-                                        onTap: () => setState(
-                                          () => _selected = candidate,
-                                        ),
-                                      );
-                                    },
-                                    childCount: group.devices.length,
-                                  ),
-                                ),
-                              ],
+                child: asyncGroups.when(
+                  loading: () => const Center(
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                  error: (error, _) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Failed to load devices: $error',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textSoft,
                             ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () =>
+                                ref.invalidate(deviceGroupsProvider),
+                            child: const Text('Retry'),
+                          ),
                         ],
                       ),
+                    ),
+                  ),
+                  data: (_) => visibleGroups.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No matching devices.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textFaint,
+                            ),
+                          ),
+                        )
+                      : CustomScrollView(
+                          slivers: [
+                            for (final group in visibleGroups)
+                              SliverMainAxisGroup(
+                                slivers: [
+                                  SliverPersistentHeader(
+                                    pinned: true,
+                                    delegate: _SocHeaderDelegate(
+                                      title: group.soc,
+                                      backgroundColor: palette.surface,
+                                      textColor: palette.textSecondary,
+                                      borderColor: palette.border,
+                                    ),
+                                  ),
+                                  SliverList(
+                                    delegate: SliverChildBuilderDelegate(
+                                      (context, index) {
+                                        final model = group.devices[index];
+                                        final candidate = SelectedDevice(
+                                          group: group,
+                                          model: model,
+                                        );
+                                        final isSelected =
+                                            _selected == candidate;
+                                        return _DeviceListTile(
+                                          label: model,
+                                          isSelected: isSelected,
+                                          onTap: () => setState(
+                                            () => _selected = candidate,
+                                          ),
+                                        );
+                                      },
+                                      childCount: group.devices.length,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                ),
               ),
             ],
           ),

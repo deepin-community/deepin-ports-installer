@@ -39,11 +39,14 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final targets = widget.targets ??
-        switch (ref.watch(targetsProvider)) {
-          AsyncData(:final value) => value,
-          _ => const <TargetDevice>[],
-        };
+    final asyncTargets = widget.targets != null
+        ? AsyncData(widget.targets!)
+        : ref.watch(targetsProvider);
+    final targets = asyncTargets.maybeWhen(
+      data: (value) => value,
+      orElse: () => const <TargetDevice>[],
+    );
+    final canConfirm = _selected != null && targets.contains(_selected);
 
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -51,34 +54,81 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: targets.isEmpty
-                ? Center(
-                    child: Text(
-                      'No target drives detected.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: palette.textFaint,
+            child: asyncTargets.when(
+              loading: () => const Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              error: (error, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Failed to scan targets: $error',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSoft,
+                        ),
                       ),
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: targets.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final target = targets[index];
-                      final isSelected = _selected == target;
-                      return _TargetOptionTile(
-                        target: target,
-                        isSelected: isSelected,
-                        onTap: () => setState(() => _selected = target),
-                      );
-                    },
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => ref.invalidate(targetsProvider),
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
+                ),
+              ),
+              data: (value) => value.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No target drives detected.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: palette.textFaint,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: value.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final target = value[index];
+                        final isSelected = _selected == target;
+                        return _TargetOptionTile(
+                          target: target,
+                          isSelected: isSelected,
+                          onTap: () => setState(() => _selected = target),
+                        );
+                      },
+                    ),
+            ),
           ),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              if (widget.targets == null)
+                TextButton.icon(
+                  onPressed: asyncTargets.isLoading
+                      ? null
+                      : () => ref.invalidate(targetsProvider),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Refresh'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(),
+                  ),
+                ),
+              const Spacer(),
               TextButton(
                 onPressed: widget.onCancel,
                 style: TextButton.styleFrom(
@@ -92,9 +142,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
               ),
               const SizedBox(width: 8),
               FilledButton(
-                onPressed: _selected == null
-                    ? null
-                    : () => widget.onConfirm(_selected!),
+                onPressed: canConfirm ? () => widget.onConfirm(_selected!) : null,
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 18,
@@ -123,6 +171,16 @@ class _TargetOptionTile extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
+  IconData _targetIcon() {
+    if (target.busType == 'MMC') {
+      return Icons.sd_storage_outlined;
+    }
+    if (target.kind != TargetKind.block || target.busType == 'USB') {
+      return Icons.usb_rounded;
+    }
+    return Icons.storage_outlined;
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -141,9 +199,7 @@ class _TargetOptionTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                target.busType == 'MMC'
-                    ? Icons.sd_storage_outlined
-                    : Icons.usb_rounded,
+                _targetIcon(),
                 size: 20,
                 color: isSelected ? palette.primaryText : palette.textMuted,
               ),
@@ -164,7 +220,7 @@ class _TargetOptionTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${target.description} · ${target.formattedSize}',
+                      target.subtitle,
                       style: TextStyle(fontSize: 12, color: palette.textSoft),
                     ),
                   ],

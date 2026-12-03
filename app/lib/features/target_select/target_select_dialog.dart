@@ -7,7 +7,8 @@ import 'target_select_content.dart';
 const double _targetDialogWidth = 480;
 const double _targetDialogHeight = 320;
 
-/// Opens a target selection dialog for choosing a mock removable drive.
+/// Opens a target selection dialog for choosing a removable drive or USB
+/// flashing target.
 Future<TargetDevice?> showTargetSelectDialog(BuildContext context) {
   return showAppDialog<TargetDevice>(
     context: context,

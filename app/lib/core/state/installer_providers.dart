@@ -5,22 +5,27 @@ import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
 import '../repository/installer_core.dart';
-import '../repository/mock_installer_core.dart';
+import '../repository/rust_installer_core.dart';
 
 const Object _unset = Object();
 
-/// Active backend implementation provider. Swap via `ProviderScope(overrides:)`
-/// or by returning a Rust-backed [InstallerCore] once integrated.
+/// Active backend implementation provider. Defaults to [RustInstallerCore]
+/// (backed by `crates/shared` via `flutter_rust_bridge`); tests can override
+/// via `ProviderScope(overrides:)` with `MockInstallerCore`.
 final installerCoreProvider = Provider<InstallerCore>(
-  (ref) => const MockInstallerCore(),
+  (ref) => const RustInstallerCore(),
 );
+
+Duration? _noRetry(int retryCount, Object error) => null;
 
 final deviceGroupsProvider = FutureProvider<List<DeviceGroup>>(
   (ref) => ref.watch(installerCoreProvider).listDeviceGroups(),
+  retry: _noRetry,
 );
 
-final targetsProvider = FutureProvider<List<TargetDevice>>(
+final targetsProvider = FutureProvider.autoDispose<List<TargetDevice>>(
   (ref) => ref.watch(installerCoreProvider).listTargets(),
+  retry: _noRetry,
 );
 
 @immutable

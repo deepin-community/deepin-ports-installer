@@ -23,6 +23,7 @@
           rustc
           cargo
           gcc
+          flutter_rust_bridge_codegen
 
           # linter and formatter
           rustfmt
