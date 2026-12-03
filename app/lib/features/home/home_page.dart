@@ -10,63 +10,77 @@ import '../target_select/target_select_dialog.dart';
 import 'widgets/dashed_pill_button.dart';
 
 /// Main three-step flashing wizard replicating `origin/legacy` Home.tsx.
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerStatefulWidget {
   // Non-const: holds an optional `ffi.Finalizable` Window override.
   // ignore: prefer_const_constructors_in_immutables
   HomePage({super.key, this.window});
 
   final Window? window;
 
-  Future<void> _openDeviceDialog(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  final _targetShakeKey = GlobalKey<_ShakeBoxState>();
+  final _flashShakeKey = GlobalKey<_ShakeBoxState>();
+
+  Future<void> _openDeviceDialog() async {
     final selected = await showDeviceIdentifyDialog(context);
     if (selected != null) {
       ref.read(installerStateProvider.notifier).selectDevice(selected);
     }
   }
 
-  Future<void> _openTargetDialog(BuildContext context, WidgetRef ref) async {
+  Future<void> _openTargetDialog() async {
+    final state = ref.read(installerStateProvider);
+    if (state.selectedSource == null) {
+      _targetShakeKey.currentState?.shake();
+      _showMessage('Please select a device first.');
+      return;
+    }
     final selected = await showTargetSelectDialog(context);
     if (selected != null) {
       ref.read(installerStateProvider.notifier).selectTarget(selected);
     }
   }
 
-  void _handleLocalFileTap(BuildContext context) {
-    _showMessage(
-      context,
-      'Local image file selection will be enabled after core integration.',
-    );
-  }
-
-  Future<void> _handleFlashTap(BuildContext context, WidgetRef ref) async {
+  Future<void> _handleFlashTap() async {
     final state = ref.read(installerStateProvider);
     if (state.selectedSource == null) {
-      _showMessage(context, 'Please select a device or local image first.');
+      _flashShakeKey.currentState?.shake();
+      _showMessage('Please select a device first.');
       return;
     }
     if (state.selectedTarget == null) {
-      _showMessage(context, 'Please select a target drive first.');
+      _flashShakeKey.currentState?.shake();
+      _showMessage('Please select a target drive first.');
       return;
     }
     final status =
         await ref.read(installerStateProvider.notifier).startFlashPreview();
-    if (context.mounted && status != null) {
-      _showMessage(context, status.message);
+    if (mounted && status != null) {
+      _showMessage(status.message);
     }
   }
 
-  void _showMessage(BuildContext context, String message) {
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = context.palette;
     final state = ref.watch(installerStateProvider);
     final source = state.selectedSource;
     final target = state.selectedTarget;
+    final targetIcon = target == null
+        ? Icons.storage_rounded
+        : (target.busType == 'MMC'
+            ? Icons.sd_storage_rounded
+            : Icons.usb_rounded);
 
     return Scaffold(
       body: DecoratedBox(
@@ -75,7 +89,7 @@ class HomePage extends ConsumerWidget {
         ),
         child: Column(
           children: [
-            AppHeaderBar(window: window),
+            AppHeaderBar(window: widget.window),
             Expanded(
               child: Center(
                 child: Padding(
@@ -120,87 +134,37 @@ class HomePage extends ConsumerWidget {
                                         ? palette.primary
                                         : palette.textMuted,
                                     semanticsLabel: 'Select device type',
-                                    child: SizedBox(
-                                      width: 172,
-                                      child: Column(
-                                        children: [
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 40,
-                                            child: OutlinedButton.icon(
-                                              onPressed: () =>
-                                                  _openDeviceDialog(
-                                                context,
-                                                ref,
-                                              ),
-                                              icon: Icon(
-                                                Icons.link_rounded,
-                                                size: 16,
-                                                color: source != null
-                                                    ? palette.primaryText
-                                                    : palette.textFaint,
-                                              ),
-                                              label: Text(
-                                                source?.displayLabel ??
-                                                    'Select device',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              style: OutlinedButton.styleFrom(
-                                                backgroundColor: source != null
-                                                    ? palette.primarySoft
-                                                    : palette.canvas,
-                                                foregroundColor: source != null
-                                                    ? palette.primaryText
-                                                    : palette.textMuted,
-                                                side: BorderSide(
-                                                  color: source != null
-                                                      ? palette.primaryBorder
-                                                      : palette.borderStrong,
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 14,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 38,
-                                            child: TextButton.icon(
-                                              onPressed: () =>
-                                                  _handleLocalFileTap(context),
-                                              icon: Icon(
-                                                Icons.description_outlined,
-                                                size: 16,
-                                                color: palette.textFaint,
-                                              ),
-                                              label: const Text(
-                                                'Select local file',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                    child: _StepSelectButton(
+                                      label: source?.displayLabel ??
+                                          'Select device',
+                                      isSelected: source != null,
+                                      onPressed: _openDeviceDialog,
                                     ),
                                   ),
                                 ),
                                 Expanded(
                                   child: _WizardStep(
-                                    icon: Icons.storage_rounded,
+                                    icon: targetIcon,
                                     iconColor: target != null
-                                        ? palette.textMuted
-                                        : palette.textFaint,
+                                        ? palette.primary
+                                        : (source != null
+                                            ? palette.textMuted
+                                            : palette.surfaceStrong),
                                     semanticsLabel: 'Select target device',
-                                    child: DashedPillButton(
-                                      label: target?.name ?? 'Select target',
-                                      isSelected: target != null,
-                                      onPressed: () =>
-                                          _openTargetDialog(context, ref),
+                                    child: _ShakeBox(
+                                      key: _targetShakeKey,
+                                      child: source == null
+                                          ? DashedPillButton(
+                                              label: 'Select target',
+                                              isDisabled: true,
+                                              onPressed: _openTargetDialog,
+                                            )
+                                          : _StepSelectButton(
+                                              label: target?.name ??
+                                                  'Select target',
+                                              isSelected: target != null,
+                                              onPressed: _openTargetDialog,
+                                            ),
                                     ),
                                   ),
                                 ),
@@ -209,20 +173,22 @@ class HomePage extends ConsumerWidget {
                                     icon: Icons.bolt_rounded,
                                     iconColor: palette.warning,
                                     semanticsLabel: 'Start flashing',
-                                    child: SizedBox(
-                                      width: 172,
-                                      height: 40,
-                                      child: FilledButton.icon(
-                                        onPressed: () =>
-                                            _handleFlashTap(context, ref),
-                                        icon: const Icon(
-                                          Icons.bolt_rounded,
-                                          size: 16,
-                                        ),
-                                        label: const Text('Flash!'),
-                                        style: FilledButton.styleFrom(
-                                          shape: const StadiumBorder(),
-                                          elevation: 2,
+                                    child: _ShakeBox(
+                                      key: _flashShakeKey,
+                                      child: SizedBox(
+                                        width: 172,
+                                        height: 40,
+                                        child: FilledButton.icon(
+                                          onPressed: _handleFlashTap,
+                                          icon: const Icon(
+                                            Icons.bolt_rounded,
+                                            size: 16,
+                                          ),
+                                          label: const Text('Flash!'),
+                                          style: FilledButton.styleFrom(
+                                            shape: const StadiumBorder(),
+                                            elevation: 2,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -239,6 +205,100 @@ class HomePage extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShakeBox extends StatefulWidget {
+  const _ShakeBox({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ShakeBox> createState() => _ShakeBoxState();
+}
+
+class _ShakeBoxState extends State<_ShakeBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _offset;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+    _offset = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0, end: -8), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -8, end: 8), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: 8, end: -6), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: -6, end: 6), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: 6, end: -3), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: -3, end: 0), weight: 1),
+    ]).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void shake() {
+    _controller.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _offset,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(_offset.value, 0),
+        child: child,
+      ),
+      child: widget.child,
+    );
+  }
+}
+
+class _StepSelectButton extends StatelessWidget {
+  const _StepSelectButton({
+    required this.label,
+    required this.isSelected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return SizedBox(
+      width: 172,
+      height: 40,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: isSelected ? palette.primarySoft : palette.canvas,
+          foregroundColor: isSelected ? palette.primaryText : palette.textMuted,
+          side: BorderSide(
+            color: isSelected ? palette.primaryBorder : palette.borderStrong,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );

@@ -237,9 +237,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                               horizontal: 18,
                               vertical: 10,
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
+                            shape: const RoundedRectangleBorder(),
                           ),
                           child: const Text('Confirm'),
                         ),

@@ -46,7 +46,7 @@ void main() {
 
     expect(find.text('Deepin Ports Installer'), findsOneWidget);
     expect(find.text('Select device'), findsOneWidget);
-    expect(find.text('Select local file'), findsOneWidget);
+    expect(find.text('Select local file'), findsNothing);
     expect(find.text('Select target'), findsOneWidget);
     expect(find.text('Flash!'), findsOneWidget);
   });
@@ -120,11 +120,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Tapping Select target before selecting a device prompts user without opening dialog.
+    await tester.tap(find.text('Select target'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.text('Please select a device first.'), findsOneWidget);
+    await tester.pumpAndSettle();
+
     // Tapping Flash! before selecting source prompts user.
     await tester.tap(find.text('Flash!'));
     await tester.pump();
     expect(
-      find.text('Please select a device or local image first.'),
+      find.text('Please select a device first.'),
       findsOneWidget,
     );
 
@@ -144,7 +152,8 @@ void main() {
     // Pick a mock target.
     await tester.tap(find.text('Select target'));
     await tester.pumpAndSettle();
-    expect(find.text('Preview mode — mock removable drives'), findsOneWidget);
+    expect(find.text('Select target device'), findsNothing);
+    expect(find.text('Preview mode — mock removable drives'), findsNothing);
 
     await tester.tap(find.text('Mock USB Drive'));
     await tester.pumpAndSettle();
@@ -152,6 +161,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Mock USB Drive'), findsOneWidget);
+    expect(find.byIcon(Icons.usb_rounded), findsOneWidget);
 
     // Trigger Flash! in preview mode.
     await tester.tap(find.text('Flash!'));

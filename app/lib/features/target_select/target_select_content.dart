@@ -50,20 +50,6 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Select target device',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: palette.textStrong,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Preview mode — mock removable drives',
-            style: TextStyle(fontSize: 12.5, color: palette.textSoft),
-          ),
-          const SizedBox(height: 14),
           Expanded(
             child: targets.isEmpty
                 ? Center(
@@ -95,6 +81,13 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
             children: [
               TextButton(
                 onPressed: widget.onCancel,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
+                  shape: const RoundedRectangleBorder(),
+                ),
                 child: const Text('Cancel'),
               ),
               const SizedBox(width: 8),
@@ -107,9 +100,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                     horizontal: 18,
                     vertical: 10,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                  shape: const RoundedRectangleBorder(),
                 ),
                 child: const Text('Confirm'),
               ),
@@ -138,14 +129,11 @@ class _TargetOptionTile extends StatelessWidget {
 
     return Material(
       color: isSelected ? palette.primarySoft : palette.surface,
-      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isSelected ? palette.primaryBorder : palette.border,
             ),
