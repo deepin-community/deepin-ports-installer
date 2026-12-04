@@ -1,0 +1,434 @@
+import 'dart:math' as math;
+
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/models/device.dart';
+import '../../../l10n/flash_l10n.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/help_bubble_icon.dart';
+import 'file_picker_field.dart';
+import 'underline_tab_bar.dart';
+
+const String _devicesWatermarkSvg =
+    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'
+    '<path d="M4,6H22V4H4C2.9,4 2,4.9 2,6V17H0V20H14V17H4V6M23,8H17C16.45,8 '
+    '16,8.45 16,9V19C16,19.55 16.45,20 17,20H23C23.55,20 24,19.55 24,19V9C24,'
+    '8.45 23.55,8 23,8M22,17H18V10H22V17Z"/>'
+    '</svg>';
+
+enum _ImageSourceTab {
+  online('Online'),
+  local('Local');
+
+  const _ImageSourceTab(this.label);
+  final String label;
+}
+
+/// Right-hand split-pane configuration view for selecting online/local image
+/// source, flash method, required extra files, and confirming selection.
+class DeviceOptionsPane extends StatelessWidget {
+  const DeviceOptionsPane({
+    super.key,
+    required this.hasDevice,
+    required this.methods,
+    required this.activeMethod,
+    required this.useLocalImage,
+    required this.localImagePath,
+    required this.extraFiles,
+    required this.isPickingFile,
+    required this.canConfirm,
+    required this.onToggleLocalImage,
+    required this.onSelectMethod,
+    required this.onPickLocalImage,
+    required this.onClearLocalImage,
+    required this.onPickExtraFile,
+    required this.onClearExtraFile,
+    required this.onConfirm,
+  });
+
+  final bool hasDevice;
+  final List<FlashMethod> methods;
+  final FlashMethod? activeMethod;
+  final bool useLocalImage;
+  final String? localImagePath;
+  final Map<String, String> extraFiles;
+  final bool isPickingFile;
+  final bool canConfirm;
+  final ValueChanged<bool> onToggleLocalImage;
+  final ValueChanged<String> onSelectMethod;
+  final VoidCallback onPickLocalImage;
+  final VoidCallback onClearLocalImage;
+  final ValueChanged<ExtraFileRole> onPickExtraFile;
+  final ValueChanged<ExtraFileRole> onClearExtraFile;
+  final VoidCallback onConfirm;
+
+  Widget _buildConfirmButton() {
+    return FilledButton(
+      onPressed: canConfirm ? onConfirm : null,
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 10,
+        ),
+        shape: const RoundedRectangleBorder(),
+      ),
+      child: const Text('Confirm'),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return ClipRect(
+      child: Stack(
+        children: [
+          if (!hasDevice)
+            Positioned(
+              right: -16,
+              top: -24,
+              child: IgnorePointer(
+                child: Transform.rotate(
+                  angle: 12 * math.pi / 180,
+                  child: SvgPicture.string(
+                    _devicesWatermarkSvg,
+                    width: 140,
+                    height: 140,
+                    colorFilter: ColorFilter.mode(
+                      palette.textFaint.withValues(alpha: 0.2),
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (hasDevice && activeMethod != null && activeMethod!.needsImage)
+                UnderlineTabBar<_ImageSourceTab>(
+                  tabs: [
+                    for (final tab in _ImageSourceTab.values)
+                      (value: tab, label: tab.label),
+                  ],
+                  activeTab: useLocalImage
+                      ? _ImageSourceTab.local
+                      : _ImageSourceTab.online,
+                  onSelect: (tab) =>
+                      onToggleLocalImage(tab == _ImageSourceTab.local),
+                ),
+              Expanded(
+                child: !hasDevice
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: Text(
+                                  'Select a device to continue',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: palette.textFaint,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Align(
+                              alignment: Alignment.bottomRight,
+                              child: _buildConfirmButton(),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _DeviceOptionsBody(
+                        methods: methods,
+                        activeMethod: activeMethod,
+                        useLocalImage: useLocalImage,
+                        localImagePath: localImagePath,
+                        extraFiles: extraFiles,
+                        isPickingFile: isPickingFile,
+                        onSelectMethod: onSelectMethod,
+                        onPickLocalImage: onPickLocalImage,
+                        onClearLocalImage: onClearLocalImage,
+                        onPickExtraFile: onPickExtraFile,
+                        onClearExtraFile: onClearExtraFile,
+                        confirmButton: _buildConfirmButton(),
+                      ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceOptionsBody extends StatelessWidget {
+  const _DeviceOptionsBody({
+    required this.methods,
+    required this.activeMethod,
+    required this.useLocalImage,
+    required this.localImagePath,
+    required this.extraFiles,
+    required this.isPickingFile,
+    required this.onSelectMethod,
+    required this.onPickLocalImage,
+    required this.onClearLocalImage,
+    required this.onPickExtraFile,
+    required this.onClearExtraFile,
+    required this.confirmButton,
+  });
+
+  final List<FlashMethod> methods;
+  final FlashMethod? activeMethod;
+  final bool useLocalImage;
+  final String? localImagePath;
+  final Map<String, String> extraFiles;
+  final bool isPickingFile;
+  final ValueChanged<String> onSelectMethod;
+  final VoidCallback onPickLocalImage;
+  final VoidCallback onClearLocalImage;
+  final ValueChanged<ExtraFileRole> onPickExtraFile;
+  final ValueChanged<ExtraFileRole> onClearExtraFile;
+  final Widget confirmButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final method = activeMethod;
+    final showMethodSelector = methods.length > 1;
+    final showLocalImagePicker =
+        method != null && method.needsImage && useLocalImage;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0.0, constraints.maxHeight - 32),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (method != null) ...[
+                      if (showLocalImagePicker) ...[
+                        FilePickerField(
+                          placeholder: l10n.selectLocalImagePlaceholder,
+                          selectedPath: localImagePath,
+                          disabled: isPickingFile,
+                          onPick: onPickLocalImage,
+                          onClear: onClearLocalImage,
+                        ),
+                      ] else if (method.needsImage &&
+                          !useLocalImage &&
+                          !showMethodSelector &&
+                          method.extraRoles.isEmpty) ...[
+                        Text(
+                          l10n.latestOnlineImageHint,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.textSoft,
+                          ),
+                        ),
+                      ],
+                      if (showMethodSelector) ...[
+                        if (showLocalImagePicker) const SizedBox(height: 14),
+                        Text(
+                          'Flash method',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        for (int i = 0; i < methods.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 6),
+                          _FlashMethodOptionTile(
+                            method: methods[i],
+                            isSelected: methods[i].id == method.id,
+                            onTap: () => onSelectMethod(methods[i].id),
+                          ),
+                        ],
+                      ],
+                      if (method.extraRoles.isNotEmpty) ...[
+                        if (showLocalImagePicker || showMethodSelector)
+                          const SizedBox(height: 14),
+                        Text(
+                          'Required files',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        for (int i = 0; i < method.extraRoles.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          _ExtraFileRow(
+                            via: method.via,
+                            role: method.extraRoles[i],
+                            selectedPath:
+                                extraFiles[method.extraRoles[i].slug],
+                            disabled: isPickingFile,
+                            onPick: () =>
+                                onPickExtraFile(method.extraRoles[i]),
+                            onClear: () =>
+                                onClearExtraFile(method.extraRoles[i]),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: confirmButton,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FlashMethodOptionTile extends StatelessWidget {
+  const _FlashMethodOptionTile({
+    required this.method,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final FlashMethod method;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  IconData _methodIcon() {
+    if (method.id.startsWith('fastboot') || method.id.startsWith('rk-')) {
+      return Icons.usb_rounded;
+    }
+    return Icons.storage_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+
+    return Material(
+      color: isSelected ? palette.primarySoft : palette.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: isSelected ? palette.primaryBorder : palette.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _methodIcon(),
+                size: 18,
+                color: isSelected ? palette.primaryText : palette.textMuted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        method.via.label(l10n),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: isSelected
+                              ? palette.primaryText
+                              : palette.textStrong,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    HelpBubbleIcon(message: method.via.description(l10n)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExtraFileRow extends StatelessWidget {
+  const _ExtraFileRow({
+    required this.via,
+    required this.role,
+    required this.selectedPath,
+    required this.disabled,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final FlashViaKind via;
+  final ExtraFileRole role;
+  final String? selectedPath;
+  final bool disabled;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final hint = role.hintFor(via);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              role.label(l10n),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            HelpBubbleIcon(message: hint),
+          ],
+        ),
+        const SizedBox(height: 4),
+        FilePickerField(
+          placeholder: l10n.selectFilePlaceholder(hint),
+          selectedPath: selectedPath,
+          disabled: disabled,
+          onPick: onPick,
+          onClear: onClear,
+        ),
+      ],
+    );
+  }
+}
