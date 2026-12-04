@@ -1,0 +1,61 @@
+{
+  "@@locale": "en",
+  "flashMethodDdWholeLabel": "Whole-Disk Write",
+  "flashMethodIsoWriteLabel": "ISO Image Write",
+  "flashMethodDdBootRootLabel": "Disk Write (Boot + Root)",
+  "flashMethodDdEfiRootLabel": "Disk Write (EFI + Root)",
+  "flashMethodDdRootLabel": "Disk Write (Root)",
+  "flashMethodDdTh1520Label": "TF Card Write",
+  "flashMethodDdA733Label": "Disk Write (A733)",
+  "flashMethodFastbootLabel": "Fastboot",
+  "flashMethodFastbootTh1520Label": "Fastboot",
+  "flashMethodFastbootSpacemitLabel": "Fastboot (SpacemiT)",
+  "flashMethodRkLoaderLabel": "RockUSB SPL Loader",
+  "flashMethodRkRootLabel": "RockUSB Root Image",
+  "flashMethodRkSpiLabel": "RockUSB SPI Bootloader",
+  "flashMethodRkIdbloaderUbootLabel": "RockUSB IDBLoader & U-Boot",
+  "flashMethodDdWholeDesc": "Write a single whole-disk image",
+  "flashMethodIsoWriteDesc": "Write a bootable ISO image to removable media",
+  "flashMethodDdBootRootDesc": "Partition media (boot + root) and write partition images",
+  "flashMethodDdEfiRootDesc": "Partition media (EFI + root) and write partition images",
+  "flashMethodDdRootDesc": "Create a single root partition and write the root image",
+  "flashMethodDdTh1520Desc": "Partition TF card (boot + swap + root) and write images",
+  "flashMethodDdA733Desc": "Partition media and write boot0, U-Boot, and root image",
+  "flashMethodFastbootDesc": "Flash boot and root partitions via Fastboot",
+  "flashMethodFastbootTh1520Desc": "Flash U-Boot, boot, and root via Fastboot",
+  "flashMethodFastbootSpacemitDesc": "Flash factory bootloader, boot, and root via Fastboot",
+  "flashMethodRkLoaderDesc": "Load MaskROM SPL loader over RockUSB",
+  "flashMethodRkRootDesc": "Write root partition image over RockUSB",
+  "flashMethodRkSpiDesc": "Write SPI bootloader over RockUSB",
+  "flashMethodRkIdbloaderUbootDesc": "Write IDBLoader and U-Boot over RockUSB",
+  "extraRoleLoaderLabel": "SPL Loader",
+  "extraRoleBootinfoLabel": "Bootinfo",
+  "extraRoleFsblLabel": "FSBL",
+  "extraRoleEnvLabel": "U-Boot Env",
+  "extraRoleOpensbiLabel": "OpenSBI",
+  "extraRoleBoot0Label": "Boot0",
+  "extraRoleIdbloaderLabel": "IDBLoader",
+  "extraRoleUbootLabel": "U-Boot",
+  "selectFilePlaceholder": "Select {hint}",
+  "@selectFilePlaceholder": {
+    "placeholders": {
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "selectExtraFileDialogTitle": "Select {label} ({hint})",
+  "@selectExtraFileDialogTitle": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "selectLocalImagePlaceholder": "Select local image...",
+  "selectLocalImageDialogTitle": "Select local image file",
+  "latestOnlineImageHint": "Latest online image will be used."
+}

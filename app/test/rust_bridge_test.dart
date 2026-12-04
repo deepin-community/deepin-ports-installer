@@ -18,39 +18,45 @@ void main() {
     expect(jh7110.devices, contains('visionfive-2'));
     expect(jh7110.flashVia, ['dd-whole']);
     expect(jh7110.flashMethods, hasLength(1));
+    expect(jh7110.flashMethods.single.via, FlashViaKind.ddWhole);
     expect(jh7110.flashMethods.single.id, 'dd-whole');
-    expect(jh7110.flashMethods.single.label, 'Whole-Disk Write');
     expect(jh7110.flashMethods.single.needsImage, isTrue);
-    expect(jh7110.flashMethods.single.extraFiles, isEmpty);
+    expect(jh7110.flashMethods.single.extraRoles, isEmpty);
 
     final k1 = groups.firstWhere((g) => g.soc == 'k1');
     expect(k1.flashMethods, hasLength(1));
+    expect(k1.flashMethods.single.via, FlashViaKind.fastbootSpacemit);
     expect(k1.flashMethods.single.id, 'fastboot-spacemit');
-    expect(k1.flashMethods.single.label, 'Fastboot (SpacemiT)');
     expect(k1.flashMethods.single.needsImage, isTrue);
     expect(
-      k1.flashMethods.single.extraFiles.map((e) => e.role).toList(),
-      ['bootinfo', 'fsbl', 'env', 'opensbi', 'uboot'],
+      k1.flashMethods.single.extraRoles,
+      [
+        ExtraFileRole.bootinfo,
+        ExtraFileRole.fsbl,
+        ExtraFileRole.env,
+        ExtraFileRole.opensbi,
+        ExtraFileRole.uboot,
+      ],
     );
 
     final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
     expect(rockchip.arch, DeviceArch.arm64);
     expect(rockchip.devices, contains('radxa-rock-5'));
     final rkLoader = rockchip.flashMethods.firstWhere(
-      (m) => m.id == 'rk-loader',
+      (m) => m.via == FlashViaKind.rkLoader,
     );
-    expect(rkLoader.label, 'RockUSB SPL Loader');
+    expect(rkLoader.id, 'rk-loader');
     expect(rkLoader.needsImage, isFalse);
-    expect(rkLoader.extraFiles.map((e) => e.role).toList(), ['loader']);
+    expect(rkLoader.extraRoles, [ExtraFileRole.loader]);
 
     final rkIdbloaderUboot = rockchip.flashMethods.firstWhere(
-      (m) => m.id == 'rk-idbloader-uboot',
+      (m) => m.via == FlashViaKind.rkIdbloaderUboot,
     );
-    expect(rkIdbloaderUboot.label, 'RockUSB IDBLoader & U-Boot');
+    expect(rkIdbloaderUboot.id, 'rk-idbloader-uboot');
     expect(rkIdbloaderUboot.needsImage, isFalse);
     expect(
-      rkIdbloaderUboot.extraFiles.map((e) => e.role).toList(),
-      ['idbloader', 'uboot'],
+      rkIdbloaderUboot.extraRoles,
+      [ExtraFileRole.idbloader, ExtraFileRole.uboot],
     );
   });
 

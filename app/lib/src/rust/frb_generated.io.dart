@@ -37,10 +37,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceGroupDto dco_decode_device_group_dto(dynamic raw);
 
   @protected
-  ExtraFileSpecDto dco_decode_extra_file_spec_dto(dynamic raw);
+  ExtraRoleDto dco_decode_extra_role_dto(dynamic raw);
 
   @protected
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw);
+
+  @protected
+  FlashViaDto dco_decode_flash_via_dto(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -52,7 +55,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeviceGroupDto> dco_decode_list_device_group_dto(dynamic raw);
 
   @protected
-  List<ExtraFileSpecDto> dco_decode_list_extra_file_spec_dto(dynamic raw);
+  List<ExtraRoleDto> dco_decode_list_extra_role_dto(dynamic raw);
 
   @protected
   List<FlashMethodDto> dco_decode_list_flash_method_dto(dynamic raw);
@@ -97,10 +100,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceGroupDto sse_decode_device_group_dto(SseDeserializer deserializer);
 
   @protected
-  ExtraFileSpecDto sse_decode_extra_file_spec_dto(SseDeserializer deserializer);
+  ExtraRoleDto sse_decode_extra_role_dto(SseDeserializer deserializer);
 
   @protected
   FlashMethodDto sse_decode_flash_method_dto(SseDeserializer deserializer);
+
+  @protected
+  FlashViaDto sse_decode_flash_via_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -114,7 +120,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<ExtraFileSpecDto> sse_decode_list_extra_file_spec_dto(
+  List<ExtraRoleDto> sse_decode_list_extra_role_dto(
     SseDeserializer deserializer,
   );
 
@@ -168,16 +174,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_extra_file_spec_dto(
-    ExtraFileSpecDto self,
-    SseSerializer serializer,
-  );
+  void sse_encode_extra_role_dto(ExtraRoleDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_flash_method_dto(
     FlashMethodDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_flash_via_dto(FlashViaDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -192,8 +198,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_extra_file_spec_dto(
-    List<ExtraFileSpecDto> self,
+  void sse_encode_list_extra_role_dto(
+    List<ExtraRoleDto> self,
     SseSerializer serializer,
   );
 

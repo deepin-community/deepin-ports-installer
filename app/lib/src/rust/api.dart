@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `extra_file_spec`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `from_role`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
 
 Future<List<DeviceGroupDto>> listDeviceGroups() =>
     RustLib.instance.api.crateApiListDeviceGroups();
@@ -57,63 +57,60 @@ class DeviceGroupDto {
           flashMethods == other.flashMethods;
 }
 
-class ExtraFileSpecDto {
-  final String role;
-  final String label;
-  final String hint;
-
-  const ExtraFileSpecDto({
-    required this.role,
-    required this.label,
-    required this.hint,
-  });
-
-  @override
-  int get hashCode => role.hashCode ^ label.hashCode ^ hint.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ExtraFileSpecDto &&
-          runtimeType == other.runtimeType &&
-          role == other.role &&
-          label == other.label &&
-          hint == other.hint;
+enum ExtraRoleDto {
+  loader,
+  bootinfo,
+  fsbl,
+  env,
+  opensbi,
+  boot0,
+  idbloader,
+  uboot,
 }
 
 class FlashMethodDto {
+  final FlashViaDto via;
   final String id;
-  final String label;
-  final String description;
   final bool needsImage;
-  final List<ExtraFileSpecDto> extraFiles;
+  final List<ExtraRoleDto> extraRoles;
 
   const FlashMethodDto({
+    required this.via,
     required this.id,
-    required this.label,
-    required this.description,
     required this.needsImage,
-    required this.extraFiles,
+    required this.extraRoles,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^
-      label.hashCode ^
-      description.hashCode ^
-      needsImage.hashCode ^
-      extraFiles.hashCode;
+      via.hashCode ^ id.hashCode ^ needsImage.hashCode ^ extraRoles.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is FlashMethodDto &&
           runtimeType == other.runtimeType &&
+          via == other.via &&
           id == other.id &&
-          label == other.label &&
-          description == other.description &&
           needsImage == other.needsImage &&
-          extraFiles == other.extraFiles;
+          extraRoles == other.extraRoles;
+}
+
+enum FlashViaDto {
+  ddWhole,
+  isoWrite,
+  ddBootRoot,
+  ddEfiRoot,
+  ddRoot,
+  ddTh1520,
+  ddA733,
+  fastboot,
+  fastbootTh1520,
+  fastbootSpacemit,
+  rkLoader,
+  rkRoot,
+  rkSpi,
+  rkIdbloaderUboot,
 }
 
 class TargetDeviceDto {

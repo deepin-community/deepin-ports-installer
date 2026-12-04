@@ -11,32 +11,43 @@ enum DeviceArch {
   final String slug;
 }
 
-/// User-supplied extra file requirement for a [FlashMethod].
-///
-/// Mirrors `ExtraFileSpecDto` in `crates/bridge/src/api.rs`.
-@immutable
-class ExtraFileSpec {
-  const ExtraFileSpec({
-    required this.role,
-    required this.label,
-    required this.hint,
-  });
+/// Supported flash methods matching `crates/shared/src/catalog/flash.rs`.
+enum FlashViaKind {
+  ddWhole('dd-whole'),
+  isoWrite('iso-write'),
+  ddBootRoot('dd-boot-root'),
+  ddEfiRoot('dd-efi-root'),
+  ddRoot('dd-root'),
+  ddTh1520('dd-th1520'),
+  ddA733('dd-a733'),
+  fastboot('fastboot'),
+  fastbootTh1520('fastboot-th1520'),
+  fastbootSpacemit('fastboot-spacemit'),
+  rkLoader('rk-loader'),
+  rkRoot('rk-root'),
+  rkSpi('rk-spi'),
+  rkIdbloaderUboot('rk-idbloader-uboot');
 
-  final String role;
-  final String label;
-  final String hint;
+  const FlashViaKind(this.id);
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ExtraFileSpec &&
-          runtimeType == other.runtimeType &&
-          role == other.role &&
-          label == other.label &&
-          hint == other.hint;
+  final String id;
+}
 
-  @override
-  int get hashCode => Object.hash(role, label, hint);
+/// User-supplied extra file roles matching `Role::is_extra()` in
+/// `crates/shared/src/catalog/artifact.rs`.
+enum ExtraFileRole {
+  loader('loader'),
+  bootinfo('bootinfo'),
+  fsbl('fsbl'),
+  env('env'),
+  opensbi('opensbi'),
+  boot0('boot0'),
+  idbloader('idbloader'),
+  uboot('uboot');
+
+  const ExtraFileRole(this.slug);
+
+  final String slug;
 }
 
 /// A supported flash method for a [DeviceGroup] and its input requirements.
@@ -45,37 +56,31 @@ class ExtraFileSpec {
 @immutable
 class FlashMethod {
   const FlashMethod({
-    required this.id,
-    required this.label,
-    required this.description,
+    required this.via,
     required this.needsImage,
-    this.extraFiles = const [],
+    this.extraRoles = const [],
   });
 
-  final String id;
-  final String label;
-  final String description;
+  final FlashViaKind via;
   final bool needsImage;
-  final List<ExtraFileSpec> extraFiles;
+  final List<ExtraFileRole> extraRoles;
+
+  String get id => via.id;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is FlashMethod &&
           runtimeType == other.runtimeType &&
-          id == other.id &&
-          label == other.label &&
-          description == other.description &&
+          via == other.via &&
           needsImage == other.needsImage &&
-          listEquals(extraFiles, other.extraFiles);
+          listEquals(extraRoles, other.extraRoles);
 
   @override
   int get hashCode => Object.hash(
-        id,
-        label,
-        description,
+        via,
         needsImage,
-        Object.hashAll(extraFiles),
+        Object.hashAll(extraRoles),
       );
 }
 

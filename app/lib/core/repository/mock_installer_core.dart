@@ -9,124 +9,72 @@ class MockInstallerCore implements InstallerCore {
   const MockInstallerCore();
 
   static const _ddWhole = FlashMethod(
-    id: 'dd-whole',
-    label: 'Whole-Disk Write',
-    description: 'Write a single whole-disk image',
+    via: FlashViaKind.ddWhole,
     needsImage: true,
   );
   static const _isoWrite = FlashMethod(
-    id: 'iso-write',
-    label: 'ISO Image Write',
-    description: 'Write a bootable ISO image to removable media',
+    via: FlashViaKind.isoWrite,
     needsImage: true,
   );
   static const _ddBootRoot = FlashMethod(
-    id: 'dd-boot-root',
-    label: 'Disk Write (Boot + Root)',
-    description: 'Partition media (boot + root) and write partition images',
+    via: FlashViaKind.ddBootRoot,
     needsImage: true,
   );
   static const _ddEfiRoot = FlashMethod(
-    id: 'dd-efi-root',
-    label: 'Disk Write (EFI + Root)',
-    description: 'Partition media (EFI + root) and write partition images',
+    via: FlashViaKind.ddEfiRoot,
     needsImage: true,
   );
   static const _ddRoot = FlashMethod(
-    id: 'dd-root',
-    label: 'Disk Write (Root)',
-    description: 'Create a single root partition and write the root image',
+    via: FlashViaKind.ddRoot,
     needsImage: true,
   );
   static const _ddTh1520 = FlashMethod(
-    id: 'dd-th1520',
-    label: 'TF Card Write',
-    description: 'Partition TF card (boot + swap + root) and write images',
+    via: FlashViaKind.ddTh1520,
     needsImage: true,
   );
   static const _ddA733 = FlashMethod(
-    id: 'dd-a733',
-    label: 'Disk Write (A733)',
-    description: 'Partition media and write boot0, U-Boot, and root image',
+    via: FlashViaKind.ddA733,
     needsImage: true,
-    extraFiles: [
-      ExtraFileSpec(role: 'boot0', label: 'Boot0', hint: 'boot0_sdcard.bin'),
-      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot.bin'),
-    ],
+    extraRoles: [ExtraFileRole.boot0, ExtraFileRole.uboot],
   );
   static const _fastboot = FlashMethod(
-    id: 'fastboot',
-    label: 'Fastboot',
-    description: 'Flash boot and root partitions via Fastboot',
+    via: FlashViaKind.fastboot,
     needsImage: true,
   );
   static const _fastbootTh1520 = FlashMethod(
-    id: 'fastboot-th1520',
-    label: 'Fastboot',
-    description: 'Flash U-Boot, boot, and root via Fastboot',
+    via: FlashViaKind.fastbootTh1520,
     needsImage: true,
-    extraFiles: [
-      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot-with-spl.bin'),
-    ],
+    extraRoles: [ExtraFileRole.uboot],
   );
   static const _fastbootSpacemit = FlashMethod(
-    id: 'fastboot-spacemit',
-    label: 'Fastboot (SpacemiT)',
-    description: 'Flash factory bootloader, boot, and root via Fastboot',
+    via: FlashViaKind.fastbootSpacemit,
     needsImage: true,
-    extraFiles: [
-      ExtraFileSpec(
-        role: 'bootinfo',
-        label: 'Bootinfo',
-        hint: 'bootinfo_spinor.bin',
-      ),
-      ExtraFileSpec(role: 'fsbl', label: 'FSBL', hint: 'FSBL.bin'),
-      ExtraFileSpec(role: 'env', label: 'U-Boot Env', hint: 'env.bin'),
-      ExtraFileSpec(role: 'opensbi', label: 'OpenSBI', hint: 'fw_dynamic.itb'),
-      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot.itb'),
+    extraRoles: [
+      ExtraFileRole.bootinfo,
+      ExtraFileRole.fsbl,
+      ExtraFileRole.env,
+      ExtraFileRole.opensbi,
+      ExtraFileRole.uboot,
     ],
   );
   static const _rkRoot = FlashMethod(
-    id: 'rk-root',
-    label: 'RockUSB Root Image',
-    description: 'Write root partition image over RockUSB',
+    via: FlashViaKind.rkRoot,
     needsImage: true,
   );
   static const _rkLoader = FlashMethod(
-    id: 'rk-loader',
-    label: 'RockUSB SPL Loader',
-    description: 'Load MaskROM SPL loader over RockUSB',
+    via: FlashViaKind.rkLoader,
     needsImage: false,
-    extraFiles: [
-      ExtraFileSpec(
-        role: 'loader',
-        label: 'SPL Loader',
-        hint: 'rk35XX_spl_loader_*.bin',
-      ),
-    ],
+    extraRoles: [ExtraFileRole.loader],
   );
   static const _rkSpi = FlashMethod(
-    id: 'rk-spi',
-    label: 'RockUSB SPI Bootloader',
-    description: 'Write SPI bootloader over RockUSB',
+    via: FlashViaKind.rkSpi,
     needsImage: false,
-    extraFiles: [
-      ExtraFileSpec(
-        role: 'uboot',
-        label: 'U-Boot',
-        hint: 'u-boot-rockchip-spi.bin',
-      ),
-    ],
+    extraRoles: [ExtraFileRole.uboot],
   );
   static const _rkIdbloaderUboot = FlashMethod(
-    id: 'rk-idbloader-uboot',
-    label: 'RockUSB IDBLoader & U-Boot',
-    description: 'Write IDBLoader and U-Boot over RockUSB',
+    via: FlashViaKind.rkIdbloaderUboot,
     needsImage: false,
-    extraFiles: [
-      ExtraFileSpec(role: 'idbloader', label: 'IDBLoader', hint: 'idbloader.img'),
-      ExtraFileSpec(role: 'uboot', label: 'U-Boot', hint: 'u-boot.itb'),
-    ],
+    extraRoles: [ExtraFileRole.idbloader, ExtraFileRole.uboot],
   );
 
   static const List<DeviceGroup> _groups = [

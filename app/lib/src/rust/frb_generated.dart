@@ -221,31 +221,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ExtraFileSpecDto dco_decode_extra_file_spec_dto(dynamic raw) {
+  ExtraRoleDto dco_decode_extra_role_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return ExtraFileSpecDto(
-      role: dco_decode_String(arr[0]),
-      label: dco_decode_String(arr[1]),
-      hint: dco_decode_String(arr[2]),
-    );
+    return ExtraRoleDto.values[raw as int];
   }
 
   @protected
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return FlashMethodDto(
-      id: dco_decode_String(arr[0]),
-      label: dco_decode_String(arr[1]),
-      description: dco_decode_String(arr[2]),
-      needsImage: dco_decode_bool(arr[3]),
-      extraFiles: dco_decode_list_extra_file_spec_dto(arr[4]),
+      via: dco_decode_flash_via_dto(arr[0]),
+      id: dco_decode_String(arr[1]),
+      needsImage: dco_decode_bool(arr[2]),
+      extraRoles: dco_decode_list_extra_role_dto(arr[3]),
     );
+  }
+
+  @protected
+  FlashViaDto dco_decode_flash_via_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return FlashViaDto.values[raw as int];
   }
 
   @protected
@@ -267,9 +265,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<ExtraFileSpecDto> dco_decode_list_extra_file_spec_dto(dynamic raw) {
+  List<ExtraRoleDto> dco_decode_list_extra_role_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_extra_file_spec_dto).toList();
+    return (raw as List<dynamic>).map(dco_decode_extra_role_dto).toList();
   }
 
   @protected
@@ -386,31 +384,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ExtraFileSpecDto sse_decode_extra_file_spec_dto(
-    SseDeserializer deserializer,
-  ) {
+  ExtraRoleDto sse_decode_extra_role_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_role = sse_decode_String(deserializer);
-    var var_label = sse_decode_String(deserializer);
-    var var_hint = sse_decode_String(deserializer);
-    return ExtraFileSpecDto(role: var_role, label: var_label, hint: var_hint);
+    var inner = sse_decode_i_32(deserializer);
+    return ExtraRoleDto.values[inner];
   }
 
   @protected
   FlashMethodDto sse_decode_flash_method_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_via = sse_decode_flash_via_dto(deserializer);
     var var_id = sse_decode_String(deserializer);
-    var var_label = sse_decode_String(deserializer);
-    var var_description = sse_decode_String(deserializer);
     var var_needsImage = sse_decode_bool(deserializer);
-    var var_extraFiles = sse_decode_list_extra_file_spec_dto(deserializer);
+    var var_extraRoles = sse_decode_list_extra_role_dto(deserializer);
     return FlashMethodDto(
+      via: var_via,
       id: var_id,
-      label: var_label,
-      description: var_description,
       needsImage: var_needsImage,
-      extraFiles: var_extraFiles,
+      extraRoles: var_extraRoles,
     );
+  }
+
+  @protected
+  FlashViaDto sse_decode_flash_via_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return FlashViaDto.values[inner];
   }
 
   @protected
@@ -446,15 +445,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<ExtraFileSpecDto> sse_decode_list_extra_file_spec_dto(
+  List<ExtraRoleDto> sse_decode_list_extra_role_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <ExtraFileSpecDto>[];
+    var ans_ = <ExtraRoleDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_extra_file_spec_dto(deserializer));
+      ans_.add(sse_decode_extra_role_dto(deserializer));
     }
     return ans_;
   }
@@ -598,14 +597,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_extra_file_spec_dto(
-    ExtraFileSpecDto self,
-    SseSerializer serializer,
-  ) {
+  void sse_encode_extra_role_dto(ExtraRoleDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.role, serializer);
-    sse_encode_String(self.label, serializer);
-    sse_encode_String(self.hint, serializer);
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -614,11 +608,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_flash_via_dto(self.via, serializer);
     sse_encode_String(self.id, serializer);
-    sse_encode_String(self.label, serializer);
-    sse_encode_String(self.description, serializer);
     sse_encode_bool(self.needsImage, serializer);
-    sse_encode_list_extra_file_spec_dto(self.extraFiles, serializer);
+    sse_encode_list_extra_role_dto(self.extraRoles, serializer);
+  }
+
+  @protected
+  void sse_encode_flash_via_dto(FlashViaDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -649,14 +648,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_extra_file_spec_dto(
-    List<ExtraFileSpecDto> self,
+  void sse_encode_list_extra_role_dto(
+    List<ExtraRoleDto> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_extra_file_spec_dto(item, serializer);
+      sse_encode_extra_role_dto(item, serializer);
     }
   }
 

@@ -1,0 +1,143 @@
+// ignore_for_file: deprecated_member_use
+
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Chinese (`zh`).
+class AppLocalizationsZh extends AppLocalizations {
+  AppLocalizationsZh([String locale = 'zh']) : super(locale);
+
+  @override
+  String get flashMethodDdWholeLabel => '整盘写入';
+
+  @override
+  String get flashMethodIsoWriteLabel => 'ISO 镜像写入';
+
+  @override
+  String get flashMethodDdBootRootLabel => '分区写入 (Boot + Root)';
+
+  @override
+  String get flashMethodDdEfiRootLabel => '分区写入 (EFI + Root)';
+
+  @override
+  String get flashMethodDdRootLabel => '单分区写入 (Root)';
+
+  @override
+  String get flashMethodDdTh1520Label => 'TF 卡写入';
+
+  @override
+  String get flashMethodDdA733Label => '磁盘写入 (A733)';
+
+  @override
+  String get flashMethodFastbootLabel => 'Fastboot 刷写';
+
+  @override
+  String get flashMethodFastbootTh1520Label => 'Fastboot 刷写';
+
+  @override
+  String get flashMethodFastbootSpacemitLabel => 'Fastboot 刷写 (SpacemiT)';
+
+  @override
+  String get flashMethodRkLoaderLabel => 'RockUSB SPL 引导加载';
+
+  @override
+  String get flashMethodRkRootLabel => 'RockUSB 根分区镜像';
+
+  @override
+  String get flashMethodRkSpiLabel => 'RockUSB SPI 引导加载器';
+
+  @override
+  String get flashMethodRkIdbloaderUbootLabel => 'RockUSB IDBLoader 与 U-Boot';
+
+  @override
+  String get flashMethodDdWholeDesc => '将单个整盘镜像直接写入存储介质';
+
+  @override
+  String get flashMethodIsoWriteDesc => '将可启动 ISO 镜像写入可移动介质';
+
+  @override
+  String get flashMethodDdBootRootDesc => '划分 boot 与 root 分区并写入对应分区镜像';
+
+  @override
+  String get flashMethodDdEfiRootDesc => '划分 EFI 与 root 分区并写入对应分区镜像';
+
+  @override
+  String get flashMethodDdRootDesc => '创建单个 root 分区并写入根分区镜像';
+
+  @override
+  String get flashMethodDdTh1520Desc => '划分 TF 卡分区 (boot + swap + root) 并写入镜像';
+
+  @override
+  String get flashMethodDdA733Desc => '划分介质分区并写入 boot0、U-Boot 与根分区镜像';
+
+  @override
+  String get flashMethodFastbootDesc => '通过 Fastboot 刷写 boot 与 root 分区';
+
+  @override
+  String get flashMethodFastbootTh1520Desc =>
+      '通过 Fastboot 刷写 U-Boot、boot 与 root';
+
+  @override
+  String get flashMethodFastbootSpacemitDesc =>
+      '通过 Fastboot 刷写原厂引导加载器、boot 与 root';
+
+  @override
+  String get flashMethodRkLoaderDesc => '通过 RockUSB 加载 MaskROM SPL 引导程序';
+
+  @override
+  String get flashMethodRkRootDesc => '通过 RockUSB 写入根分区镜像';
+
+  @override
+  String get flashMethodRkSpiDesc => '通过 RockUSB 写入 SPI 引导加载器';
+
+  @override
+  String get flashMethodRkIdbloaderUbootDesc =>
+      '通过 RockUSB 写入 IDBLoader 与 U-Boot';
+
+  @override
+  String get extraRoleLoaderLabel => 'SPL 引导程序';
+
+  @override
+  String get extraRoleBootinfoLabel => 'Bootinfo';
+
+  @override
+  String get extraRoleFsblLabel => 'FSBL';
+
+  @override
+  String get extraRoleEnvLabel => 'U-Boot 环境变量';
+
+  @override
+  String get extraRoleOpensbiLabel => 'OpenSBI';
+
+  @override
+  String get extraRoleBoot0Label => 'Boot0';
+
+  @override
+  String get extraRoleIdbloaderLabel => 'IDBLoader';
+
+  @override
+  String get extraRoleUbootLabel => 'U-Boot';
+
+  @override
+  String selectFilePlaceholder(String hint) {
+    return '选择 $hint';
+  }
+
+  @override
+  String selectExtraFileDialogTitle(String label, String hint) {
+    return '选择 $label ($hint)';
+  }
+
+  @override
+  String get selectLocalImagePlaceholder => '选择本地镜像...';
+
+  @override
+  String get selectLocalImageDialogTitle => '选择本地镜像文件';
+
+  @override
+  String get latestOnlineImageHint => '将使用最新的在线镜像。';
+}

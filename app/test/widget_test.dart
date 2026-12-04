@@ -10,6 +10,8 @@ import 'package:deepin_ports_installer/core/repository/mock_installer_core.dart'
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
@@ -489,6 +491,69 @@ void main() {
       tester.getTopLeft(find.text('th1520.tar.xz')).dy,
       lessThan(tester.getTopLeft(find.text('Flash method')).dy),
     );
+  });
+
+  testWidgets('device dialog localizes flash method names, hints, and role labels in zh locale',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'radxa-rock-5');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('radxa-rock-5'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('RockUSB 根分区镜像'), findsOneWidget);
+    expect(find.text('RockUSB SPL 引导加载'), findsOneWidget);
+    expect(find.text('RockUSB IDBLoader 与 U-Boot'), findsOneWidget);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    final rkRootHelpFinder = find.byType(HelpBubbleIcon).first;
+    await tester.ensureVisible(rkRootHelpFinder);
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(rkRootHelpFinder));
+    await tester.pumpAndSettle();
+    expect(find.text('通过 RockUSB 写入根分区镜像'), findsOneWidget);
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('RockUSB SPL 引导加载'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RockUSB SPL 引导加载'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SPL 引导程序'), findsOneWidget);
+    expect(find.text('选择 rk35XX_spl_loader_*.bin'), findsOneWidget);
   });
 
   testWidgets('target selection and flash preview flow show status feedback', (

@@ -58,20 +58,44 @@ class RustInstallerCore implements InstallerCore {
 
   static FlashMethod _mapFlashMethod(rust_api.FlashMethodDto dto) {
     return FlashMethod(
-      id: dto.id,
-      label: dto.label,
-      description: dto.description,
+      via: _mapFlashVia(dto.via),
       needsImage: dto.needsImage,
-      extraFiles: List<ExtraFileSpec>.unmodifiable(
-        dto.extraFiles.map(
-          (extra) => ExtraFileSpec(
-            role: extra.role,
-            label: extra.label,
-            hint: extra.hint,
-          ),
-        ),
+      extraRoles: List<ExtraFileRole>.unmodifiable(
+        dto.extraRoles.map(_mapExtraRole),
       ),
     );
+  }
+
+  static FlashViaKind _mapFlashVia(rust_api.FlashViaDto via) {
+    return switch (via) {
+      rust_api.FlashViaDto.ddWhole => FlashViaKind.ddWhole,
+      rust_api.FlashViaDto.isoWrite => FlashViaKind.isoWrite,
+      rust_api.FlashViaDto.ddBootRoot => FlashViaKind.ddBootRoot,
+      rust_api.FlashViaDto.ddEfiRoot => FlashViaKind.ddEfiRoot,
+      rust_api.FlashViaDto.ddRoot => FlashViaKind.ddRoot,
+      rust_api.FlashViaDto.ddTh1520 => FlashViaKind.ddTh1520,
+      rust_api.FlashViaDto.ddA733 => FlashViaKind.ddA733,
+      rust_api.FlashViaDto.fastboot => FlashViaKind.fastboot,
+      rust_api.FlashViaDto.fastbootTh1520 => FlashViaKind.fastbootTh1520,
+      rust_api.FlashViaDto.fastbootSpacemit => FlashViaKind.fastbootSpacemit,
+      rust_api.FlashViaDto.rkLoader => FlashViaKind.rkLoader,
+      rust_api.FlashViaDto.rkRoot => FlashViaKind.rkRoot,
+      rust_api.FlashViaDto.rkSpi => FlashViaKind.rkSpi,
+      rust_api.FlashViaDto.rkIdbloaderUboot => FlashViaKind.rkIdbloaderUboot,
+    };
+  }
+
+  static ExtraFileRole _mapExtraRole(rust_api.ExtraRoleDto role) {
+    return switch (role) {
+      rust_api.ExtraRoleDto.loader => ExtraFileRole.loader,
+      rust_api.ExtraRoleDto.bootinfo => ExtraFileRole.bootinfo,
+      rust_api.ExtraRoleDto.fsbl => ExtraFileRole.fsbl,
+      rust_api.ExtraRoleDto.env => ExtraFileRole.env,
+      rust_api.ExtraRoleDto.opensbi => ExtraFileRole.opensbi,
+      rust_api.ExtraRoleDto.boot0 => ExtraFileRole.boot0,
+      rust_api.ExtraRoleDto.idbloader => ExtraFileRole.idbloader,
+      rust_api.ExtraRoleDto.uboot => ExtraFileRole.uboot,
+    };
   }
 
   static TargetDevice _mapTargetDevice(rust_api.TargetDeviceDto dto) {

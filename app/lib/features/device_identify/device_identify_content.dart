@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
+import '../../l10n/flash_l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/help_bubble_icon.dart';
 
@@ -122,8 +123,8 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final method = _activeMethod;
     if (method == null) return false;
     final extras = _currentExtraFiles;
-    for (final spec in method.extraFiles) {
-      final path = extras[spec.role];
+    for (final role in method.extraRoles) {
+      final path = extras[role.slug];
       if (path == null || path.isEmpty) {
         return true;
       }
@@ -164,17 +165,22 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     });
   }
 
-  Future<void> _pickExtraFile(FlashMethod method, ExtraFileSpec spec) async {
+  Future<void> _pickExtraFile(FlashMethod method, ExtraFileRole role) async {
     if (_isPickingFile) return;
     final group = _selectedGroup;
     if (group == null) return;
     final expectedArch = group.arch;
     final expectedSoc = group.soc;
+    final l10n = context.l10n;
+    final dialogTitle = l10n.selectExtraFileDialogTitle(
+      role.label(l10n),
+      role.hintFor(method.via),
+    );
 
     setState(() => _isPickingFile = true);
     try {
       final path = await ref.read(filePickerProvider)(
-        dialogTitle: 'Select ${spec.label} (${spec.hint})',
+        dialogTitle: dialogTitle,
       );
       if (!mounted || path == null || path.isEmpty) return;
       if (_selectedGroup?.arch != expectedArch ||
@@ -182,7 +188,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
         return;
       }
       setState(() {
-        _extraFilesByVia.putIfAbsent(method.id, () => {})[spec.role] = path;
+        _extraFilesByVia.putIfAbsent(method.id, () => {})[role.slug] = path;
       });
     } finally {
       if (mounted) {
@@ -191,9 +197,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     }
   }
 
-  void _clearExtraFile(FlashMethod method, ExtraFileSpec spec) {
+  void _clearExtraFile(FlashMethod method, ExtraFileRole role) {
     setState(() {
-      _extraFilesByVia[method.id]?.remove(spec.role);
+      _extraFilesByVia[method.id]?.remove(role.slug);
     });
   }
 
@@ -203,11 +209,12 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     if (group == null) return;
     final expectedArch = group.arch;
     final expectedSoc = group.soc;
+    final dialogTitle = context.l10n.selectLocalImageDialogTitle;
 
     setState(() => _isPickingFile = true);
     try {
       final path = await ref.read(filePickerProvider)(
-        dialogTitle: 'Select local image file',
+        dialogTitle: dialogTitle,
       );
       if (!mounted || path == null || path.isEmpty) return;
       if (_selectedGroup?.arch != expectedArch ||
@@ -233,10 +240,10 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final extras = <String, String>{};
     if (method != null) {
       final map = _currentExtraFiles;
-      for (final spec in method.extraFiles) {
-        final path = map[spec.role];
+      for (final role in method.extraRoles) {
+        final path = map[role.slug];
         if (path != null && path.isNotEmpty) {
-          extras[spec.role] = path;
+          extras[role.slug] = path;
         }
       }
     }
@@ -512,14 +519,14 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                               onClearLocalImage: () {
                                 setState(() => _localImagePath = null);
                               },
-                              onPickExtraFile: (spec) {
+                              onPickExtraFile: (role) {
                                 if (activeMethod != null) {
-                                  _pickExtraFile(activeMethod, spec);
+                                  _pickExtraFile(activeMethod, role);
                                 }
                               },
-                              onClearExtraFile: (spec) {
+                              onClearExtraFile: (role) {
                                 if (activeMethod != null) {
-                                  _clearExtraFile(activeMethod, spec);
+                                  _clearExtraFile(activeMethod, role);
                                 }
                               },
                               confirmButton: _buildConfirmButton(),
@@ -786,13 +793,14 @@ class _DeviceOptionsPane extends StatelessWidget {
   final ValueChanged<String> onSelectMethod;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
-  final ValueChanged<ExtraFileSpec> onPickExtraFile;
-  final ValueChanged<ExtraFileSpec> onClearExtraFile;
+  final ValueChanged<ExtraFileRole> onPickExtraFile;
+  final ValueChanged<ExtraFileRole> onClearExtraFile;
   final Widget confirmButton;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final method = activeMethod;
     final showMethodSelector = methods.length > 1;
     final showLocalImagePicker =
@@ -816,7 +824,7 @@ class _DeviceOptionsPane extends StatelessWidget {
                     if (method != null) ...[
                       if (showLocalImagePicker) ...[
                         _FilePickerField(
-                          placeholder: 'Select local image...',
+                          placeholder: l10n.selectLocalImagePlaceholder,
                           selectedPath: localImagePath,
                           disabled: isPickingFile,
                           onPick: onPickLocalImage,
@@ -825,9 +833,9 @@ class _DeviceOptionsPane extends StatelessWidget {
                       ] else if (method.needsImage &&
                           !useLocalImage &&
                           !showMethodSelector &&
-                          method.extraFiles.isEmpty) ...[
+                          method.extraRoles.isEmpty) ...[
                         Text(
-                          'Latest online image will be used.',
+                          l10n.latestOnlineImageHint,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.textSoft,
@@ -854,7 +862,7 @@ class _DeviceOptionsPane extends StatelessWidget {
                           ),
                         ],
                       ],
-                      if (method.extraFiles.isNotEmpty) ...[
+                      if (method.extraRoles.isNotEmpty) ...[
                         if (showLocalImagePicker || showMethodSelector)
                           const SizedBox(height: 14),
                         Text(
@@ -866,16 +874,18 @@ class _DeviceOptionsPane extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        for (int i = 0; i < method.extraFiles.length; i++) ...[
+                        for (int i = 0; i < method.extraRoles.length; i++) ...[
                           if (i > 0) const SizedBox(height: 8),
                           _ExtraFileRow(
-                            spec: method.extraFiles[i],
+                            via: method.via,
+                            role: method.extraRoles[i],
                             selectedPath:
-                                extraFiles[method.extraFiles[i].role],
+                                extraFiles[method.extraRoles[i].slug],
                             disabled: isPickingFile,
-                            onPick: () => onPickExtraFile(method.extraFiles[i]),
+                            onPick: () =>
+                                onPickExtraFile(method.extraRoles[i]),
                             onClear: () =>
-                                onClearExtraFile(method.extraFiles[i]),
+                                onClearExtraFile(method.extraRoles[i]),
                           ),
                         ],
                       ],
@@ -919,6 +929,7 @@ class _FlashMethodOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
 
     return Material(
       color: isSelected ? palette.primarySoft : palette.surface,
@@ -944,7 +955,7 @@ class _FlashMethodOptionTile extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        method.label,
+                        method.via.label(l10n),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -957,7 +968,7 @@ class _FlashMethodOptionTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    HelpBubbleIcon(message: method.description),
+                    HelpBubbleIcon(message: method.via.description(l10n)),
                   ],
                 ),
               ),
@@ -971,14 +982,16 @@ class _FlashMethodOptionTile extends StatelessWidget {
 
 class _ExtraFileRow extends StatelessWidget {
   const _ExtraFileRow({
-    required this.spec,
+    required this.via,
+    required this.role,
     required this.selectedPath,
     required this.disabled,
     required this.onPick,
     required this.onClear,
   });
 
-  final ExtraFileSpec spec;
+  final FlashViaKind via;
+  final ExtraFileRole role;
   final String? selectedPath;
   final bool disabled;
   final VoidCallback onPick;
@@ -987,6 +1000,8 @@ class _ExtraFileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
+    final hint = role.hintFor(via);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -994,7 +1009,7 @@ class _ExtraFileRow extends StatelessWidget {
         Row(
           children: [
             Text(
-              spec.label,
+              role.label(l10n),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
@@ -1002,12 +1017,12 @@ class _ExtraFileRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            HelpBubbleIcon(message: spec.hint),
+            HelpBubbleIcon(message: hint),
           ],
         ),
         const SizedBox(height: 4),
         _FilePickerField(
-          placeholder: 'Select ${spec.hint}',
+          placeholder: l10n.selectFilePlaceholder(hint),
           selectedPath: selectedPath,
           disabled: disabled,
           onPick: onPick,

@@ -16,109 +16,96 @@ impl From<Arch> for DeviceArchDto {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExtraFileSpecDto {
-    pub role: String,
-    pub label: String,
-    pub hint: String,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlashViaDto {
+    DdWhole,
+    IsoWrite,
+    DdBootRoot,
+    DdEfiRoot,
+    DdRoot,
+    DdTh1520,
+    DdA733,
+    Fastboot,
+    FastbootTh1520,
+    FastbootSpacemit,
+    RkLoader,
+    RkRoot,
+    RkSpi,
+    RkIdbloaderUboot,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FlashMethodDto {
-    pub id: String,
-    pub label: String,
-    pub description: String,
-    pub needs_image: bool,
-    pub extra_files: Vec<ExtraFileSpecDto>,
-}
-
-impl From<FlashVia> for FlashMethodDto {
+impl From<FlashVia> for FlashViaDto {
     fn from(via: FlashVia) -> Self {
-        let (label, description) = match via {
-            FlashVia::DdWhole => ("Whole-Disk Write", "Write a single whole-disk image"),
-            FlashVia::IsoWrite => (
-                "ISO Image Write",
-                "Write a bootable ISO image to removable media",
-            ),
-            FlashVia::DdBootRoot => (
-                "Disk Write (Boot + Root)",
-                "Partition media (boot + root) and write partition images",
-            ),
-            FlashVia::DdEfiRoot => (
-                "Disk Write (EFI + Root)",
-                "Partition media (EFI + root) and write partition images",
-            ),
-            FlashVia::DdRoot => (
-                "Disk Write (Root)",
-                "Create a single root partition and write the root image",
-            ),
-            FlashVia::DdTh1520 => (
-                "TF Card Write",
-                "Partition TF card (boot + swap + root) and write images",
-            ),
-            FlashVia::DdA733 => (
-                "Disk Write (A733)",
-                "Partition media and write boot0, U-Boot, and root image",
-            ),
-            FlashVia::Fastboot => ("Fastboot", "Flash boot and root partitions via Fastboot"),
-            FlashVia::FastbootTh1520 => ("Fastboot", "Flash U-Boot, boot, and root via Fastboot"),
-            FlashVia::FastbootSpacemit => (
-                "Fastboot (SpacemiT)",
-                "Flash factory bootloader, boot, and root via Fastboot",
-            ),
-            FlashVia::RkLoader => ("RockUSB SPL Loader", "Load MaskROM SPL loader over RockUSB"),
-            FlashVia::RkRoot => ("RockUSB Root Image", "Write root partition image over RockUSB"),
-            FlashVia::RkSpi => ("RockUSB SPI Bootloader", "Write SPI bootloader over RockUSB"),
-            FlashVia::RkIdbloaderUboot => (
-                "RockUSB IDBLoader & U-Boot",
-                "Write IDBLoader and U-Boot over RockUSB",
-            ),
-        };
-
-        let extra_files = via
-            .required_roles()
-            .iter()
-            .copied()
-            .filter(|role| role.is_extra())
-            .map(|role| extra_file_spec(via, role))
-            .collect();
-
-        Self {
-            id: via.as_str().to_owned(),
-            label: label.to_owned(),
-            description: description.to_owned(),
-            needs_image: via.needs_image(),
-            extra_files,
+        match via {
+            FlashVia::DdWhole => Self::DdWhole,
+            FlashVia::IsoWrite => Self::IsoWrite,
+            FlashVia::DdBootRoot => Self::DdBootRoot,
+            FlashVia::DdEfiRoot => Self::DdEfiRoot,
+            FlashVia::DdRoot => Self::DdRoot,
+            FlashVia::DdTh1520 => Self::DdTh1520,
+            FlashVia::DdA733 => Self::DdA733,
+            FlashVia::Fastboot => Self::Fastboot,
+            FlashVia::FastbootTh1520 => Self::FastbootTh1520,
+            FlashVia::FastbootSpacemit => Self::FastbootSpacemit,
+            FlashVia::RkLoader => Self::RkLoader,
+            FlashVia::RkRoot => Self::RkRoot,
+            FlashVia::RkSpi => Self::RkSpi,
+            FlashVia::RkIdbloaderUboot => Self::RkIdbloaderUboot,
         }
     }
 }
 
-fn extra_file_spec(via: FlashVia, role: Role) -> ExtraFileSpecDto {
-    let (label, hint) = match role {
-        Role::Loader => ("SPL Loader", "rk35XX_spl_loader_*.bin"),
-        Role::Bootinfo => ("Bootinfo", "bootinfo_spinor.bin"),
-        Role::Fsbl => ("FSBL", "FSBL.bin"),
-        Role::Env => ("U-Boot Env", "env.bin"),
-        Role::Opensbi => ("OpenSBI", "fw_dynamic.itb"),
-        Role::Boot0 => ("Boot0", "boot0_sdcard.bin"),
-        Role::Idbloader => ("IDBLoader", "idbloader.img"),
-        Role::Uboot => (
-            "U-Boot",
-            match via {
-                FlashVia::FastbootTh1520 => "u-boot-with-spl.bin",
-                FlashVia::RkSpi => "u-boot-rockchip-spi.bin",
-                FlashVia::RkIdbloaderUboot | FlashVia::FastbootSpacemit => "u-boot.itb",
-                FlashVia::DdA733 => "u-boot.bin",
-                _ => "u-boot.bin",
-            },
-        ),
-        other => (other.as_str(), other.as_str()),
-    };
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtraRoleDto {
+    Loader,
+    Bootinfo,
+    Fsbl,
+    Env,
+    Opensbi,
+    Boot0,
+    Idbloader,
+    Uboot,
+}
 
-    ExtraFileSpecDto {
-        role: role.as_str().to_owned(),
-        label: label.to_owned(),
-        hint: hint.to_owned(),
+impl ExtraRoleDto {
+    fn from_role(role: Role) -> Option<Self> {
+        match role {
+            Role::Loader => Some(Self::Loader),
+            Role::Bootinfo => Some(Self::Bootinfo),
+            Role::Fsbl => Some(Self::Fsbl),
+            Role::Env => Some(Self::Env),
+            Role::Opensbi => Some(Self::Opensbi),
+            Role::Boot0 => Some(Self::Boot0),
+            Role::Idbloader => Some(Self::Idbloader),
+            Role::Uboot => Some(Self::Uboot),
+            Role::Disk | Role::Iso | Role::Boot | Role::Efi | Role::Root => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlashMethodDto {
+    pub via: FlashViaDto,
+    pub id: String,
+    pub needs_image: bool,
+    pub extra_roles: Vec<ExtraRoleDto>,
+}
+
+impl From<FlashVia> for FlashMethodDto {
+    fn from(via: FlashVia) -> Self {
+        let extra_roles = via
+            .required_roles()
+            .iter()
+            .copied()
+            .filter_map(ExtraRoleDto::from_role)
+            .collect();
+
+        Self {
+            via: FlashViaDto::from(via),
+            id: via.as_str().to_owned(),
+            needs_image: via.needs_image(),
+            extra_roles,
+        }
     }
 }
 
@@ -262,26 +249,28 @@ mod tests {
         assert_eq!(jh7110.arch, DeviceArchDto::Riscv);
         assert!(jh7110.devices.contains(&"visionfive-2".to_owned()));
         assert_eq!(jh7110.flash_methods.len(), 1);
+        assert_eq!(jh7110.flash_methods[0].via, FlashViaDto::DdWhole);
         assert_eq!(jh7110.flash_methods[0].id, "dd-whole");
-        assert_eq!(jh7110.flash_methods[0].label, "Whole-Disk Write");
         assert!(jh7110.flash_methods[0].needs_image);
-        assert!(jh7110.flash_methods[0].extra_files.is_empty());
+        assert!(jh7110.flash_methods[0].extra_roles.is_empty());
 
         let k1 = groups
             .iter()
             .find(|group| group.soc == "k1")
             .expect("k1 group should exist");
         assert_eq!(k1.flash_methods.len(), 1);
+        assert_eq!(k1.flash_methods[0].via, FlashViaDto::FastbootSpacemit);
         assert_eq!(k1.flash_methods[0].id, "fastboot-spacemit");
-        assert_eq!(k1.flash_methods[0].label, "Fastboot (SpacemiT)");
         assert!(k1.flash_methods[0].needs_image);
         assert_eq!(
-            k1.flash_methods[0]
-                .extra_files
-                .iter()
-                .map(|file| file.role.as_str())
-                .collect::<Vec<_>>(),
-            vec!["bootinfo", "fsbl", "env", "opensbi", "uboot"]
+            k1.flash_methods[0].extra_roles,
+            vec![
+                ExtraRoleDto::Bootinfo,
+                ExtraRoleDto::Fsbl,
+                ExtraRoleDto::Env,
+                ExtraRoleDto::Opensbi,
+                ExtraRoleDto::Uboot,
+            ]
         );
 
         let th1520 = groups
@@ -291,21 +280,19 @@ mod tests {
         let fastboot_th1520 = th1520
             .flash_methods
             .iter()
-            .find(|method| method.id == "fastboot-th1520")
+            .find(|method| method.via == FlashViaDto::FastbootTh1520)
             .expect("fastboot-th1520 should exist");
-        assert_eq!(fastboot_th1520.label, "Fastboot");
+        assert_eq!(fastboot_th1520.id, "fastboot-th1520");
         assert!(fastboot_th1520.needs_image);
-        assert_eq!(fastboot_th1520.extra_files.len(), 1);
-        assert_eq!(fastboot_th1520.extra_files[0].role, "uboot");
-        assert_eq!(fastboot_th1520.extra_files[0].hint, "u-boot-with-spl.bin");
+        assert_eq!(fastboot_th1520.extra_roles, vec![ExtraRoleDto::Uboot]);
         let dd_th1520 = th1520
             .flash_methods
             .iter()
-            .find(|method| method.id == "dd-th1520")
+            .find(|method| method.via == FlashViaDto::DdTh1520)
             .expect("dd-th1520 should exist");
-        assert_eq!(dd_th1520.label, "TF Card Write");
+        assert_eq!(dd_th1520.id, "dd-th1520");
         assert!(dd_th1520.needs_image);
-        assert!(dd_th1520.extra_files.is_empty());
+        assert!(dd_th1520.extra_roles.is_empty());
 
         let rockchip = groups
             .iter()
@@ -317,53 +304,40 @@ mod tests {
         let rk_root = rockchip
             .flash_methods
             .iter()
-            .find(|method| method.id == "rk-root")
+            .find(|method| method.via == FlashViaDto::RkRoot)
             .expect("rk-root should exist");
-        assert_eq!(rk_root.label, "RockUSB Root Image");
+        assert_eq!(rk_root.id, "rk-root");
         assert!(rk_root.needs_image);
-        assert!(rk_root.extra_files.is_empty());
+        assert!(rk_root.extra_roles.is_empty());
 
         let rk_loader = rockchip
             .flash_methods
             .iter()
-            .find(|method| method.id == "rk-loader")
+            .find(|method| method.via == FlashViaDto::RkLoader)
             .expect("rk-loader should exist");
-        assert_eq!(rk_loader.label, "RockUSB SPL Loader");
+        assert_eq!(rk_loader.id, "rk-loader");
         assert!(!rk_loader.needs_image);
-        assert_eq!(
-            rk_loader
-                .extra_files
-                .iter()
-                .map(|file| file.role.as_str())
-                .collect::<Vec<_>>(),
-            vec!["loader"]
-        );
+        assert_eq!(rk_loader.extra_roles, vec![ExtraRoleDto::Loader]);
 
         let rk_spi = rockchip
             .flash_methods
             .iter()
-            .find(|method| method.id == "rk-spi")
+            .find(|method| method.via == FlashViaDto::RkSpi)
             .expect("rk-spi should exist");
-        assert_eq!(rk_spi.label, "RockUSB SPI Bootloader");
+        assert_eq!(rk_spi.id, "rk-spi");
         assert!(!rk_spi.needs_image);
-        assert_eq!(rk_spi.extra_files.len(), 1);
-        assert_eq!(rk_spi.extra_files[0].role, "uboot");
-        assert_eq!(rk_spi.extra_files[0].hint, "u-boot-rockchip-spi.bin");
+        assert_eq!(rk_spi.extra_roles, vec![ExtraRoleDto::Uboot]);
 
         let rk_idbloader_uboot = rockchip
             .flash_methods
             .iter()
-            .find(|method| method.id == "rk-idbloader-uboot")
+            .find(|method| method.via == FlashViaDto::RkIdbloaderUboot)
             .expect("rk-idbloader-uboot should exist");
-        assert_eq!(rk_idbloader_uboot.label, "RockUSB IDBLoader & U-Boot");
+        assert_eq!(rk_idbloader_uboot.id, "rk-idbloader-uboot");
         assert!(!rk_idbloader_uboot.needs_image);
         assert_eq!(
-            rk_idbloader_uboot
-                .extra_files
-                .iter()
-                .map(|file| (file.role.as_str(), file.hint.as_str()))
-                .collect::<Vec<_>>(),
-            vec![("idbloader", "idbloader.img"), ("uboot", "u-boot.itb")]
+            rk_idbloader_uboot.extra_roles,
+            vec![ExtraRoleDto::Idbloader, ExtraRoleDto::Uboot]
         );
     }
 
