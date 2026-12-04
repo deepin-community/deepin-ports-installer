@@ -238,8 +238,8 @@ void main() {
     // Default method is rk-root (needsImage = true, no extra files), rendered as option tiles.
     expect(find.byType(DropdownButton<String>), findsNothing);
     expect(find.text('Flash method'), findsOneWidget);
-    expect(find.text('rk-root'), findsOneWidget);
-    expect(find.text('rk-loader'), findsOneWidget);
+    expect(find.text('RockUSB Root Image'), findsOneWidget);
+    expect(find.text('RockUSB SPL Loader'), findsOneWidget);
     expect(find.byIcon(Icons.radio_button_checked), findsNothing);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('Online'), findsOneWidget);
@@ -267,9 +267,9 @@ void main() {
     expect(find.text('Write root partition image over RockUSB'), findsNothing);
 
     // Switch to rk-loader (needsImage = false, requires SPL Loader) by tapping the tile.
-    await tester.ensureVisible(find.text('rk-loader'));
+    await tester.ensureVisible(find.text('RockUSB SPL Loader'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('rk-loader'));
+    await tester.tap(find.text('RockUSB SPL Loader'));
     await tester.pumpAndSettle();
 
     expect(find.text('Online'), findsNothing);
@@ -316,9 +316,9 @@ void main() {
     expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNull);
 
     // Switch to rk-idbloader-uboot (requires idbloader + uboot) by tapping the tile.
-    await tester.ensureVisible(find.text('rk-idbloader-uboot'));
+    await tester.ensureVisible(find.text('RockUSB IDBLoader & U-Boot'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('rk-idbloader-uboot'));
+    await tester.tap(find.text('RockUSB IDBLoader & U-Boot'));
     await tester.pumpAndSettle();
 
     expect(find.text('IDBLoader'), findsOneWidget);
@@ -479,8 +479,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('fastboot-th1520'), findsOneWidget);
-    expect(find.text('dd-th1520'), findsOneWidget);
+    expect(find.text('Fastboot'), findsOneWidget);
+    expect(find.text('TF Card Write'), findsOneWidget);
     expect(find.byIcon(Icons.radio_button_checked), findsNothing);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('th1520.tar.xz'), findsOneWidget);

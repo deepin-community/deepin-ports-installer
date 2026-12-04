@@ -59,6 +59,7 @@ class RustInstallerCore implements InstallerCore {
   static FlashMethod _mapFlashMethod(rust_api.FlashMethodDto dto) {
     return FlashMethod(
       id: dto.id,
+      label: dto.label,
       description: dto.description,
       needsImage: dto.needsImage,
       extraFiles: List<ExtraFileSpec>.unmodifiable(

@@ -237,13 +237,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return FlashMethodDto(
       id: dco_decode_String(arr[0]),
-      description: dco_decode_String(arr[1]),
-      needsImage: dco_decode_bool(arr[2]),
-      extraFiles: dco_decode_list_extra_file_spec_dto(arr[3]),
+      label: dco_decode_String(arr[1]),
+      description: dco_decode_String(arr[2]),
+      needsImage: dco_decode_bool(arr[3]),
+      extraFiles: dco_decode_list_extra_file_spec_dto(arr[4]),
     );
   }
 
@@ -399,11 +400,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FlashMethodDto sse_decode_flash_method_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
     var var_description = sse_decode_String(deserializer);
     var var_needsImage = sse_decode_bool(deserializer);
     var var_extraFiles = sse_decode_list_extra_file_spec_dto(deserializer);
     return FlashMethodDto(
       id: var_id,
+      label: var_label,
       description: var_description,
       needsImage: var_needsImage,
       extraFiles: var_extraFiles,
@@ -612,6 +615,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
+    sse_encode_String(self.label, serializer);
     sse_encode_String(self.description, serializer);
     sse_encode_bool(self.needsImage, serializer);
     sse_encode_list_extra_file_spec_dto(self.extraFiles, serializer);

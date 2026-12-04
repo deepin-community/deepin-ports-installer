@@ -83,12 +83,14 @@ class ExtraFileSpecDto {
 
 class FlashMethodDto {
   final String id;
+  final String label;
   final String description;
   final bool needsImage;
   final List<ExtraFileSpecDto> extraFiles;
 
   const FlashMethodDto({
     required this.id,
+    required this.label,
     required this.description,
     required this.needsImage,
     required this.extraFiles,
@@ -97,6 +99,7 @@ class FlashMethodDto {
   @override
   int get hashCode =>
       id.hashCode ^
+      label.hashCode ^
       description.hashCode ^
       needsImage.hashCode ^
       extraFiles.hashCode;
@@ -107,6 +110,7 @@ class FlashMethodDto {
       other is FlashMethodDto &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          label == other.label &&
           description == other.description &&
           needsImage == other.needsImage &&
           extraFiles == other.extraFiles;

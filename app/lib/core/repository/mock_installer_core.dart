@@ -10,36 +10,43 @@ class MockInstallerCore implements InstallerCore {
 
   static const _ddWhole = FlashMethod(
     id: 'dd-whole',
+    label: 'Whole-Disk Write',
     description: 'Write a single whole-disk image',
     needsImage: true,
   );
   static const _isoWrite = FlashMethod(
     id: 'iso-write',
+    label: 'ISO Image Write',
     description: 'Write a bootable ISO image to removable media',
     needsImage: true,
   );
   static const _ddBootRoot = FlashMethod(
     id: 'dd-boot-root',
+    label: 'Disk Write (Boot + Root)',
     description: 'Partition media (boot + root) and write partition images',
     needsImage: true,
   );
   static const _ddEfiRoot = FlashMethod(
     id: 'dd-efi-root',
+    label: 'Disk Write (EFI + Root)',
     description: 'Partition media (EFI + root) and write partition images',
     needsImage: true,
   );
   static const _ddRoot = FlashMethod(
     id: 'dd-root',
+    label: 'Disk Write (Root)',
     description: 'Create a single root partition and write the root image',
     needsImage: true,
   );
   static const _ddTh1520 = FlashMethod(
     id: 'dd-th1520',
+    label: 'TF Card Write',
     description: 'Partition TF card (boot + swap + root) and write images',
     needsImage: true,
   );
   static const _ddA733 = FlashMethod(
     id: 'dd-a733',
+    label: 'Disk Write (A733)',
     description: 'Partition media and write boot0, U-Boot, and root image',
     needsImage: true,
     extraFiles: [
@@ -49,11 +56,13 @@ class MockInstallerCore implements InstallerCore {
   );
   static const _fastboot = FlashMethod(
     id: 'fastboot',
+    label: 'Fastboot',
     description: 'Flash boot and root partitions via Fastboot',
     needsImage: true,
   );
   static const _fastbootTh1520 = FlashMethod(
     id: 'fastboot-th1520',
+    label: 'Fastboot',
     description: 'Flash U-Boot, boot, and root via Fastboot',
     needsImage: true,
     extraFiles: [
@@ -62,6 +71,7 @@ class MockInstallerCore implements InstallerCore {
   );
   static const _fastbootSpacemit = FlashMethod(
     id: 'fastboot-spacemit',
+    label: 'Fastboot (SpacemiT)',
     description: 'Flash factory bootloader, boot, and root via Fastboot',
     needsImage: true,
     extraFiles: [
@@ -78,11 +88,13 @@ class MockInstallerCore implements InstallerCore {
   );
   static const _rkRoot = FlashMethod(
     id: 'rk-root',
+    label: 'RockUSB Root Image',
     description: 'Write root partition image over RockUSB',
     needsImage: true,
   );
   static const _rkLoader = FlashMethod(
     id: 'rk-loader',
+    label: 'RockUSB SPL Loader',
     description: 'Load MaskROM SPL loader over RockUSB',
     needsImage: false,
     extraFiles: [
@@ -95,6 +107,7 @@ class MockInstallerCore implements InstallerCore {
   );
   static const _rkSpi = FlashMethod(
     id: 'rk-spi',
+    label: 'RockUSB SPI Bootloader',
     description: 'Write SPI bootloader over RockUSB',
     needsImage: false,
     extraFiles: [
@@ -107,6 +120,7 @@ class MockInstallerCore implements InstallerCore {
   );
   static const _rkIdbloaderUboot = FlashMethod(
     id: 'rk-idbloader-uboot',
+    label: 'RockUSB IDBLoader & U-Boot',
     description: 'Write IDBLoader and U-Boot over RockUSB',
     needsImage: false,
     extraFiles: [

@@ -46,12 +46,14 @@ class ExtraFileSpec {
 class FlashMethod {
   const FlashMethod({
     required this.id,
+    required this.label,
     required this.description,
     required this.needsImage,
     this.extraFiles = const [],
   });
 
   final String id;
+  final String label;
   final String description;
   final bool needsImage;
   final List<ExtraFileSpec> extraFiles;
@@ -62,6 +64,7 @@ class FlashMethod {
       other is FlashMethod &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          label == other.label &&
           description == other.description &&
           needsImage == other.needsImage &&
           listEquals(extraFiles, other.extraFiles);
@@ -69,6 +72,7 @@ class FlashMethod {
   @override
   int get hashCode => Object.hash(
         id,
+        label,
         description,
         needsImage,
         Object.hashAll(extraFiles),

@@ -214,11 +214,13 @@ impl SseDecode for crate::api::FlashMethodDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
         let mut var_description = <String>::sse_decode(deserializer);
         let mut var_needsImage = <bool>::sse_decode(deserializer);
         let mut var_extraFiles = <Vec<crate::api::ExtraFileSpecDto>>::sse_decode(deserializer);
         return crate::api::FlashMethodDto {
             id: var_id,
+            label: var_label,
             description: var_description,
             needs_image: var_needsImage,
             extra_files: var_extraFiles,
@@ -466,6 +468,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::FlashMethodDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.id.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
             self.description.into_into_dart().into_dart(),
             self.needs_image.into_into_dart().into_dart(),
             self.extra_files.into_into_dart().into_dart(),
@@ -578,6 +581,7 @@ impl SseEncode for crate::api::FlashMethodDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.label, serializer);
         <String>::sse_encode(self.description, serializer);
         <bool>::sse_encode(self.needs_image, serializer);
         <Vec<crate::api::ExtraFileSpecDto>>::sse_encode(self.extra_files, serializer);

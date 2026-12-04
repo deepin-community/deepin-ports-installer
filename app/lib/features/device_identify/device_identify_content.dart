@@ -944,7 +944,7 @@ class _FlashMethodOptionTile extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        method.id,
+                        method.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
