@@ -139,7 +139,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get selectLocalImageDialogTitle => '选择本地镜像文件';
 
   @override
-  String get latestOnlineImageHint => '将使用最新的在线镜像。';
+  String get latestBadge => '最新';
+
+  @override
+  String get loadingImageVersions => '正在加载镜像版本...';
+
+  @override
+  String get failedToLoadImages => '加载镜像版本失败。';
+
+  @override
+  String get noOnlineImagesAvailable => '该设备暂无可用的在线镜像。';
+
+  @override
+  String get retryLabel => '重试';
 
   @override
   String get noTargetsTitle => '未检测到目标设备。';

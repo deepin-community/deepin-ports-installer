@@ -10,6 +10,11 @@ import '../models/target.dart';
 abstract interface class InstallerCore {
   Future<List<DeviceGroup>> listDeviceGroups();
 
+  Future<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  });
+
   Future<List<TargetDevice>> listTargets();
 
   Stream<FlashStatus> flash({

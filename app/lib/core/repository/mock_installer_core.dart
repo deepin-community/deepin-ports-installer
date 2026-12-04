@@ -268,8 +268,268 @@ class MockInstallerCore implements InstallerCore {
     ),
   ];
 
+  static const Map<(DeviceArch, String), List<OnlineImage>> _imagesByKey = {
+    (DeviceArch.riscv, 'jh7110'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'jh7110',
+        variant: '25-crimson-preview',
+        sizeBytes: 3652822392,
+        date: '20250603-113217',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250603/riscv64/deepin-25-crimson-preview-riscv64-jh7110-20250603-113217.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'jh7110',
+        variant: '25-crimson-preview',
+        sizeBytes: 3882766480,
+        date: '20250417-133752',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250417/riscv64/deepin-25-crimson-preview-riscv64-jh7110-20250417-133752.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'jh7110',
+        variant: '23-beige-preview',
+        sizeBytes: 3765128824,
+        date: '20250116-163034',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250116/riscv64/deepin-23-beige-preview-riscv64-jh7110-20250116-163034.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'eic7700'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'eic7700',
+        variant: '25-crimson-preview',
+        sizeBytes: 4067565040,
+        date: '20250729-125156',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250729/riscv64/deepin-25-crimson-preview-riscv64-eic7700-20250729-125156.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'eic7700',
+        variant: '23-beige-preview',
+        sizeBytes: 4507110368,
+        date: '20250415-101735',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250415/riscv64/deepin-23-beige-preview-riscv64-eic7700-20250415-101735.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'sg2042'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'sg2042',
+        variant: '25-crimson-preview',
+        sizeBytes: 5143081868,
+        date: '20250922-124922',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250922/riscv64/deepin-25-crimson-preview-riscv64-sg2042-20250922-124922.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'sg2042',
+        variant: '23-beige-preview',
+        sizeBytes: 3385246972,
+        date: '20240815-125146',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20240815/riscv64/deepin-23-beige-preview-riscv64-sg2042-20240815-125146.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'sg2044'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'sg2044',
+        variant: '25-crimson-preview',
+        sizeBytes: 4842016088,
+        date: '20251219-112123',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251219/riscv64/deepin-25-crimson-preview-riscv64-sg2044-20251219-112123.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'sg2044',
+        variant: '25-crimson-preview',
+        sizeBytes: 4422708004,
+        date: '20251208-100625',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251208/riscv64/deepin-25-crimson-preview-riscv64-sg2044-20251208-100625.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'th1520'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'th1520',
+        variant: '25-crimson-preview',
+        sizeBytes: 4191236016,
+        date: '20250928-121959',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250928/riscv64/deepin-25-crimson-preview-riscv64-th1520-20250928-121959.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'th1520',
+        variant: '23-beige-preview',
+        sizeBytes: 3364857304,
+        date: '20241227-161022',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20241227/riscv64/deepin-23-beige-preview-riscv64-th1520-20241227-161022.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'k1'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'k1',
+        variant: '25-crimson-preview',
+        sizeBytes: 4363217548,
+        date: '20260518-104845',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260518/riscv64/deepin-25-crimson-preview-riscv64-k1-20260518-104845.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'k1',
+        variant: '23-beige-preview',
+        sizeBytes: 4580000664,
+        date: '20250205-103927',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250205/riscv64/deepin-23-beige-preview-riscv64-k1-20250205-103927.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'k3'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'k3',
+        variant: 'next-crimson-preview',
+        sizeBytes: 4353203768,
+        date: '20260914-102252',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260914/riscv64/deepin-next-crimson-preview-riscv64-k3-20260914-102252.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'k3',
+        variant: '25-crimson-preview',
+        sizeBytes: 4719047288,
+        date: '20260522-101323',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260522/riscv64/deepin-25-crimson-preview-riscv64-k3-20260522-101323.tar.xz',
+      ),
+    ],
+    (DeviceArch.riscv, 'generic'): [
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'generic',
+        variant: '25-crimson-immutable',
+        sizeBytes: 4910651392,
+        date: '20251224-174856',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251225/riscv64/deepin-25-crimson-immutable-riscv64-20251224-174856.iso',
+      ),
+      OnlineImage(
+        arch: DeviceArch.riscv,
+        device: 'generic',
+        variant: '23-beige-preview',
+        sizeBytes: 3621093376,
+        date: '20250109-210254',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250110/riscv64/deepin-23-beige-preview-riscv64-20250109-210254.iso',
+      ),
+    ],
+    (DeviceArch.arm64, 'phytiumpi'): [
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'phytiumpi',
+        variant: '25-crimson-preview',
+        sizeBytes: 4742040956,
+        date: '20250422-114504',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250422/arm64/deepin-25-crimson-preview-arm64-phytiumpi-20250422-114504.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'phytiumpi',
+        variant: '23-beige-preview',
+        sizeBytes: 2856736472,
+        date: '20240828-133605',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20240828/arm64/deepin-23-beige-preview-arm64-phytiumpi-20240828-133605.tar.xz',
+      ),
+    ],
+    (DeviceArch.arm64, 'qcom'): [
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'qcom',
+        variant: '25-crimson-preview',
+        sizeBytes: 4671534192,
+        date: '20260818-144621',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260818/arm64/deepin-25-crimson-preview-arm64-qcom-20260818-144621.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'qcom',
+        variant: '25-crimson-preview',
+        sizeBytes: 4546748788,
+        date: '20260603-151158',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260603/arm64/deepin-25-crimson-preview-arm64-qcom-20260603-151158.tar.xz',
+      ),
+    ],
+    (DeviceArch.arm64, 'rockchip'): [
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'rockchip',
+        variant: '25-crimson-preview',
+        sizeBytes: 4336263404,
+        date: '20251103-114144',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251103/arm64/deepin-25-crimson-preview-arm64-rockchip-20251103-114144.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'rockchip',
+        variant: '25-crimson-preview',
+        sizeBytes: 4413505196,
+        date: '20251103-111909',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251103/arm64/deepin-25-crimson-preview-arm64-rockchip-20251103-111909.tar.xz',
+      ),
+    ],
+    (DeviceArch.arm64, 'a733'): [
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'a733',
+        variant: '25-crimson-preview',
+        sizeBytes: 4422979672,
+        date: '20251121-162850',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251121/arm64/deepin-25-crimson-preview-arm64-a733-20251121-162850.tar.xz',
+      ),
+      OnlineImage(
+        arch: DeviceArch.arm64,
+        device: 'a733',
+        variant: '25-crimson-preview',
+        sizeBytes: 4401275684,
+        date: '20251118-115143',
+        link:
+            'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251118/arm64/deepin-25-crimson-preview-arm64-a733-20251118-115143.tar.xz',
+      ),
+    ],
+  };
+
   @override
   Future<List<DeviceGroup>> listDeviceGroups() async => _groups;
+
+  @override
+  Future<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  }) async {
+    return _imagesByKey[(arch, soc.toLowerCase())] ?? const [];
+  }
 
   @override
   Future<List<TargetDevice>> listTargets() async => _targets;

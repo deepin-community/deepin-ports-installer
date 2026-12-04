@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,7 @@ import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/help_bubble_icon.dart';
 import 'file_picker_field.dart';
+import 'image_version_picker.dart';
 import 'underline_tab_bar.dart';
 
 const String _devicesWatermarkSvg =
@@ -34,11 +36,15 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.methods,
     required this.activeMethod,
     required this.useLocalImage,
+    required this.asyncImages,
+    required this.selectedOnlineImage,
     required this.localImagePath,
     required this.extraFiles,
     required this.isPickingFile,
     required this.canConfirm,
     required this.onToggleLocalImage,
+    required this.onSelectOnlineImage,
+    required this.onRetryImages,
     required this.onSelectMethod,
     required this.onPickLocalImage,
     required this.onClearLocalImage,
@@ -51,11 +57,15 @@ class DeviceOptionsPane extends StatelessWidget {
   final List<FlashMethod> methods;
   final FlashMethod? activeMethod;
   final bool useLocalImage;
+  final AsyncValue<List<OnlineImage>> asyncImages;
+  final OnlineImage? selectedOnlineImage;
   final String? localImagePath;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
   final bool canConfirm;
   final ValueChanged<bool> onToggleLocalImage;
+  final ValueChanged<OnlineImage> onSelectOnlineImage;
+  final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
@@ -149,9 +159,13 @@ class DeviceOptionsPane extends StatelessWidget {
                         methods: methods,
                         activeMethod: activeMethod,
                         useLocalImage: useLocalImage,
+                        asyncImages: asyncImages,
+                        selectedOnlineImage: selectedOnlineImage,
                         localImagePath: localImagePath,
                         extraFiles: extraFiles,
                         isPickingFile: isPickingFile,
+                        onSelectOnlineImage: onSelectOnlineImage,
+                        onRetryImages: onRetryImages,
                         onSelectMethod: onSelectMethod,
                         onPickLocalImage: onPickLocalImage,
                         onClearLocalImage: onClearLocalImage,
@@ -173,9 +187,13 @@ class _DeviceOptionsBody extends StatelessWidget {
     required this.methods,
     required this.activeMethod,
     required this.useLocalImage,
+    required this.asyncImages,
+    required this.selectedOnlineImage,
     required this.localImagePath,
     required this.extraFiles,
     required this.isPickingFile,
+    required this.onSelectOnlineImage,
+    required this.onRetryImages,
     required this.onSelectMethod,
     required this.onPickLocalImage,
     required this.onClearLocalImage,
@@ -187,9 +205,13 @@ class _DeviceOptionsBody extends StatelessWidget {
   final List<FlashMethod> methods;
   final FlashMethod? activeMethod;
   final bool useLocalImage;
+  final AsyncValue<List<OnlineImage>> asyncImages;
+  final OnlineImage? selectedOnlineImage;
   final String? localImagePath;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
+  final ValueChanged<OnlineImage> onSelectOnlineImage;
+  final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
@@ -203,8 +225,11 @@ class _DeviceOptionsBody extends StatelessWidget {
     final l10n = context.l10n;
     final method = activeMethod;
     final showMethodSelector = methods.length > 1;
+    final showOnlineVersionPicker =
+        method != null && method.needsImage && !useLocalImage;
     final showLocalImagePicker =
         method != null && method.needsImage && useLocalImage;
+    final hasImageSection = showLocalImagePicker || showOnlineVersionPicker;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -230,20 +255,16 @@ class _DeviceOptionsBody extends StatelessWidget {
                           onPick: onPickLocalImage,
                           onClear: onClearLocalImage,
                         ),
-                      ] else if (method.needsImage &&
-                          !useLocalImage &&
-                          !showMethodSelector &&
-                          method.extraRoles.isEmpty) ...[
-                        Text(
-                          l10n.latestOnlineImageHint,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: palette.textSoft,
-                          ),
+                      ] else if (showOnlineVersionPicker) ...[
+                        ImageVersionPicker(
+                          asyncImages: asyncImages,
+                          selectedImage: selectedOnlineImage,
+                          onSelect: onSelectOnlineImage,
+                          onRetry: onRetryImages,
                         ),
                       ],
                       if (showMethodSelector) ...[
-                        if (showLocalImagePicker) const SizedBox(height: 14),
+                        if (hasImageSection) const SizedBox(height: 14),
                         Text(
                           'Flash method',
                           style: TextStyle(
@@ -263,7 +284,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                         ],
                       ],
                       if (method.extraRoles.isNotEmpty) ...[
-                        if (showLocalImagePicker || showMethodSelector)
+                        if (hasImageSection || showMethodSelector)
                           const SizedBox(height: 14),
                         Text(
                           'Required files',

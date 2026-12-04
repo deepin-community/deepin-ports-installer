@@ -146,7 +146,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get selectLocalImageDialogTitle => 'Select local image file';
 
   @override
-  String get latestOnlineImageHint => 'Latest online image will be used.';
+  String get latestBadge => 'Latest';
+
+  @override
+  String get loadingImageVersions => 'Loading image versions...';
+
+  @override
+  String get failedToLoadImages => 'Failed to load image versions.';
+
+  @override
+  String get noOnlineImagesAvailable =>
+      'No online images available for this device.';
+
+  @override
+  String get retryLabel => 'Retry';
 
   @override
   String get noTargetsTitle => 'No target drives detected.';

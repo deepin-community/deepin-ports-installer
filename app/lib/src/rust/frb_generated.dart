@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1889492882;
+  int get rustContentHash => -66718314;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -84,6 +84,11 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiInitApp();
 
   Future<List<DeviceGroupDto>> crateApiListDeviceGroups();
+
+  Future<List<ImageDto>> crateApiListImages({
+    required DeviceArchDto arch,
+    required String soc,
+  });
 
   Future<List<TargetDeviceDto>> crateApiListTargets({required bool includeAll});
 }
@@ -151,6 +156,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_device_groups", argNames: []);
 
   @override
+  Future<List<ImageDto>> crateApiListImages({
+    required DeviceArchDto arch,
+    required String soc,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_device_arch_dto(arch, serializer);
+          sse_encode_String(soc, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_image_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListImagesConstMeta,
+        argValues: [arch, soc],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListImagesConstMeta =>
+      const TaskConstMeta(debugName: "list_images", argNames: ["arch", "soc"]);
+
+  @override
   Future<List<TargetDeviceDto>> crateApiListTargets({
     required bool includeAll,
   }) {
@@ -162,7 +199,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -253,6 +290,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ImageDto dco_decode_image_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ImageDto(
+      arch: dco_decode_device_arch_dto(arr[0]),
+      device: dco_decode_String(arr[1]),
+      variant: dco_decode_String(arr[2]),
+      sizeBytes: dco_decode_u_64(arr[3]),
+      date: dco_decode_String(arr[4]),
+      link: dco_decode_String(arr[5]),
+    );
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
@@ -274,6 +327,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<FlashMethodDto> dco_decode_list_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_flash_method_dto).toList();
+  }
+
+  @protected
+  List<ImageDto> dco_decode_list_image_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_image_dto).toList();
   }
 
   @protected
@@ -419,6 +478,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ImageDto sse_decode_image_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_arch = sse_decode_device_arch_dto(deserializer);
+    var var_device = sse_decode_String(deserializer);
+    var var_variant = sse_decode_String(deserializer);
+    var var_sizeBytes = sse_decode_u_64(deserializer);
+    var var_date = sse_decode_String(deserializer);
+    var var_link = sse_decode_String(deserializer);
+    return ImageDto(
+      arch: var_arch,
+      device: var_device,
+      variant: var_variant,
+      sizeBytes: var_sizeBytes,
+      date: var_date,
+      link: var_link,
+    );
+  }
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -468,6 +546,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <FlashMethodDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_flash_method_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ImageDto> sse_decode_list_image_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ImageDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_image_dto(deserializer));
     }
     return ans_;
   }
@@ -627,6 +717,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_image_dto(ImageDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_device_arch_dto(self.arch, serializer);
+    sse_encode_String(self.device, serializer);
+    sse_encode_String(self.variant, serializer);
+    sse_encode_u_64(self.sizeBytes, serializer);
+    sse_encode_String(self.date, serializer);
+    sse_encode_String(self.link, serializer);
+  }
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
@@ -668,6 +769,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_flash_method_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_image_dto(
+    List<ImageDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_image_dto(item, serializer);
     }
   }
 

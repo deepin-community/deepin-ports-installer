@@ -8,10 +8,15 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `from_role`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 Future<List<DeviceGroupDto>> listDeviceGroups() =>
     RustLib.instance.api.crateApiListDeviceGroups();
+
+Future<List<ImageDto>> listImages({
+  required DeviceArchDto arch,
+  required String soc,
+}) => RustLib.instance.api.crateApiListImages(arch: arch, soc: soc);
 
 Future<List<TargetDeviceDto>> listTargets({required bool includeAll}) =>
     RustLib.instance.api.crateApiListTargets(includeAll: includeAll);
@@ -111,6 +116,45 @@ enum FlashViaDto {
   rkRoot,
   rkSpi,
   rkIdbloaderUboot,
+}
+
+class ImageDto {
+  final DeviceArchDto arch;
+  final String device;
+  final String variant;
+  final BigInt sizeBytes;
+  final String date;
+  final String link;
+
+  const ImageDto({
+    required this.arch,
+    required this.device,
+    required this.variant,
+    required this.sizeBytes,
+    required this.date,
+    required this.link,
+  });
+
+  @override
+  int get hashCode =>
+      arch.hashCode ^
+      device.hashCode ^
+      variant.hashCode ^
+      sizeBytes.hashCode ^
+      date.hashCode ^
+      link.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImageDto &&
+          runtimeType == other.runtimeType &&
+          arch == other.arch &&
+          device == other.device &&
+          variant == other.variant &&
+          sizeBytes == other.sizeBytes &&
+          date == other.date &&
+          link == other.link;
 }
 
 class TargetDeviceDto {

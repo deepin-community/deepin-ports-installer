@@ -50,6 +50,13 @@ class _ScriptedTargetsCore implements InstallerCore {
   Future<List<DeviceGroup>> listDeviceGroups() async => const [];
 
   @override
+  Future<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  }) async =>
+      const [];
+
+  @override
   Future<List<TargetDevice>> listTargets() {
     final index = calls < _results.length ? calls : _results.length - 1;
     calls++;
@@ -73,6 +80,13 @@ class _StreamingFlashCore implements InstallerCore {
   Future<List<DeviceGroup>> listDeviceGroups() => _delegate.listDeviceGroups();
 
   @override
+  Future<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  }) =>
+      _delegate.listImages(arch: arch, soc: soc);
+
+  @override
   Future<List<TargetDevice>> listTargets() => _delegate.listTargets();
 
   @override
@@ -81,6 +95,37 @@ class _StreamingFlashCore implements InstallerCore {
     required TargetDevice target,
   }) =>
       _controller.stream;
+}
+
+class _ScriptedImagesCore implements InstallerCore {
+  _ScriptedImagesCore(this._results);
+
+  final List<Future<List<OnlineImage>> Function()> _results;
+  final _delegate = const MockInstallerCore();
+  int calls = 0;
+
+  @override
+  Future<List<DeviceGroup>> listDeviceGroups() => _delegate.listDeviceGroups();
+
+  @override
+  Future<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  }) {
+    final index = calls < _results.length ? calls : _results.length - 1;
+    calls++;
+    return _results[index]();
+  }
+
+  @override
+  Future<List<TargetDevice>> listTargets() => _delegate.listTargets();
+
+  @override
+  Stream<FlashStatus> flash({
+    required ImageSource source,
+    required TargetDevice target,
+  }) =>
+      _delegate.flash(source: source, target: target);
 }
 
 void main() {
@@ -190,7 +235,9 @@ void main() {
     expect(find.text('dd-whole'), findsNothing);
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Local'), findsOneWidget);
-    expect(find.text('Latest online image will be used.'), findsOneWidget);
+    expect(find.text('Image version'), findsNothing);
+    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(find.text('Latest'), findsOneWidget);
     expect(
       tester.getBottomLeft(find.byType(TextField)).dy,
       tester
@@ -1227,5 +1274,375 @@ void main() {
     expect(find.text('60%'), findsOneWidget);
     expect(find.byIcon(Icons.verified_user_rounded), findsOneWidget);
     expect(find.text('正在校验 SHA256 校验和...'), findsNothing);
+  });
+
+  testWidgets(
+      'device dialog supports selecting an online image version and confirming it',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    SelectedDevice? confirmed;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (device) => confirmed = device,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Image version'), findsNothing);
+    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(find.text('Latest'), findsOneWidget);
+    expect(find.text('2025-06-03 11:32:17 · 3.4 GiB'), findsOneWidget);
+
+    // Open the version dropdown and pick the older 23-beige-preview build.
+    await tester.tap(find.text('25-crimson-preview'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('23-beige-preview'), findsOneWidget);
+    expect(find.text('2025-04-17 13:37:52 · 3.6 GiB'), findsOneWidget);
+    expect(find.text('2025-01-16 16:30:34 · 3.5 GiB'), findsOneWidget);
+
+    await tester.tap(find.text('23-beige-preview'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Latest'), findsNothing);
+    expect(find.text('23-beige-preview'), findsOneWidget);
+    expect(find.text('2025-01-16 16:30:34 · 3.5 GiB'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(confirmed?.model, 'visionfive-2');
+    expect(confirmed?.localImagePath, isNull);
+    expect(confirmed?.onlineImage?.variant, '23-beige-preview');
+    expect(confirmed?.onlineImage?.date, '20250116-163034');
+  });
+
+  testWidgets(
+      'device dialog restores selected onlineImage from initialSelection',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    const core = MockInstallerCore();
+    final groups = await core.listDeviceGroups();
+    final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
+    final images = await core.listImages(
+      arch: DeviceArch.riscv,
+      soc: 'jh7110',
+    );
+    final olderImage = images.last;
+    SelectedDevice? confirmed;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(core),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                initialSelection: SelectedDevice(
+                  group: jh7110,
+                  model: 'visionfive-2',
+                  flashVia: 'dd-whole',
+                  onlineImage: olderImage,
+                ),
+                onConfirm: (device) => confirmed = device,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(olderImage.variant), findsOneWidget);
+    expect(find.text('Latest'), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(confirmed?.onlineImage, olderImage);
+  });
+
+  testWidgets(
+      'online image selection persists across Online/Local toggle, resets across SoCs, and hides when needsImage is false',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    SelectedDevice? confirmed;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+          filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
+            return '/tmp/local.img';
+          }),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (device) => confirmed = device,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Pick older jh7110 image.
+    await tester.tap(find.text('25-crimson-preview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('23-beige-preview'));
+    await tester.pumpAndSettle();
+
+    // Toggle Local -> Online preserves the selected version.
+    await tester.tap(find.text('Local'));
+    await tester.pumpAndSettle();
+    expect(find.text('23-beige-preview'), findsNothing);
+    expect(find.text('Select local image...'), findsOneWidget);
+
+    await tester.tap(find.text('Online'));
+    await tester.pumpAndSettle();
+    expect(find.text('23-beige-preview'), findsOneWidget);
+    expect(find.text('Latest'), findsNothing);
+
+    // Switching to another model within the same SoC preserves selection.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('milkv-mars'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('23-beige-preview'), findsOneWidget);
+
+    // Switching to a different SoC (eic7700) resets to that SoC's latest version.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('eic7700-evb'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(find.text('Latest'), findsOneWidget);
+
+    // Switching to radxa-rock-5 and picking rk-loader (needsImage = false)
+    // hides the version picker and confirms onlineImage == null.
+    await tester.enterText(find.byType(TextField), 'radxa-rock-5');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('radxa-rock-5'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(find.text('Latest'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('RockUSB SPL Loader'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RockUSB SPL Loader'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('25-crimson-preview'), findsNothing);
+    await tester.tap(find.text('Select rk35XX_spl_loader_*.bin'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(confirmed?.flashVia, 'rk-loader');
+    expect(confirmed?.onlineImage, isNull);
+  });
+
+  testWidgets(
+      'online image picker handles loading, error/retry, empty list, and local fallback',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final firstLoad = Completer<List<OnlineImage>>();
+    final core = _ScriptedImagesCore([
+      () => firstLoad.future,
+      () async => Future<List<OnlineImage>>.error('index unavailable'),
+      () async => const <OnlineImage>[],
+      () async => const [
+            OnlineImage(
+              arch: DeviceArch.riscv,
+              device: 'jh7110',
+              variant: '25-crimson-preview',
+              sizeBytes: 3652822392,
+              date: '20250603-113217',
+              link: 'https://example.com/jh7110.tar.xz',
+            ),
+          ],
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(core),
+          filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
+            return '/tmp/fallback.img';
+          }),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pump();
+
+    final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+    expect(find.text('Loading image versions...'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+    // Complete first load with empty list? No, trigger error by completing with error.
+    firstLoad.completeError('network timeout');
+    await tester.pumpAndSettle();
+    expect(find.text('Failed to load image versions.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+    // Retry hits second error -> still disabled.
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Failed to load image versions.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+    // Retry hits empty list -> shows empty state and keeps Confirm disabled,
+    // while switching to Local still allows selecting a local file and confirming.
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No online images available for this device.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+    await tester.tap(find.text('Local'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select local image...'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
+
+    // Switch back to Online, switch device to trigger a fresh load on Retry/next SoC.
+    await tester.tap(find.text('Online'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('eic7700-evb'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
+  });
+
+  testWidgets('online image picker localizes labels and badge in zh locale',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('镜像版本'), findsNothing);
+    expect(find.text('最新'), findsOneWidget);
+    expect(find.text('25-crimson-preview'), findsOneWidget);
   });
 }

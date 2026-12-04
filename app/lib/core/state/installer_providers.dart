@@ -29,8 +29,19 @@ final installerCoreProvider = Provider<InstallerCore>(
 
 Duration? _noRetry(int retryCount, Object error) => null;
 
+typedef DeviceImageKey = ({DeviceArch arch, String soc});
+
 final deviceGroupsProvider = FutureProvider<List<DeviceGroup>>(
   (ref) => ref.watch(installerCoreProvider).listDeviceGroups(),
+  retry: _noRetry,
+);
+
+final deviceImagesProvider =
+    FutureProvider.family<List<OnlineImage>, DeviceImageKey>(
+  (ref, key) => ref.watch(installerCoreProvider).listImages(
+        arch: key.arch,
+        soc: key.soc,
+      ),
   retry: _noRetry,
 );
 

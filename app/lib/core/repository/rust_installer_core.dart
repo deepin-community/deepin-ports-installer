@@ -27,6 +27,20 @@ class RustInstallerCore implements InstallerCore {
   }
 
   @override
+  Future<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  }) async {
+    await ensureRustBridgeInitialized();
+    final archDto = switch (arch) {
+      DeviceArch.riscv => rust_api.DeviceArchDto.riscv,
+      DeviceArch.arm64 => rust_api.DeviceArchDto.arm64,
+    };
+    final dtos = await rust_api.listImages(arch: archDto, soc: soc);
+    return dtos.map(_mapOnlineImage).toList(growable: false);
+  }
+
+  @override
   Future<List<TargetDevice>> listTargets() async {
     await ensureRustBridgeInitialized();
     final dtos = await rust_api.listTargets(includeAll: includeAllTargets);
@@ -47,10 +61,7 @@ class RustInstallerCore implements InstallerCore {
 
   static DeviceGroup _mapDeviceGroup(rust_api.DeviceGroupDto dto) {
     return DeviceGroup(
-      arch: switch (dto.arch) {
-        rust_api.DeviceArchDto.riscv => DeviceArch.riscv,
-        rust_api.DeviceArchDto.arm64 => DeviceArch.arm64,
-      },
+      arch: _mapDeviceArch(dto.arch),
       platform: dto.platform,
       soc: dto.soc,
       devices: List<String>.unmodifiable(dto.devices),
@@ -59,6 +70,24 @@ class RustInstallerCore implements InstallerCore {
         dto.flashMethods.map(_mapFlashMethod),
       ),
     );
+  }
+
+  static OnlineImage _mapOnlineImage(rust_api.ImageDto dto) {
+    return OnlineImage(
+      arch: _mapDeviceArch(dto.arch),
+      device: dto.device,
+      variant: dto.variant,
+      sizeBytes: dto.sizeBytes.toInt(),
+      date: dto.date,
+      link: dto.link,
+    );
+  }
+
+  static DeviceArch _mapDeviceArch(rust_api.DeviceArchDto arch) {
+    return switch (arch) {
+      rust_api.DeviceArchDto.riscv => DeviceArch.riscv,
+      rust_api.DeviceArchDto.arm64 => DeviceArch.arm64,
+    };
   }
 
   static FlashMethod _mapFlashMethod(rust_api.FlashMethodDto dto) {

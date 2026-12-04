@@ -15,11 +15,13 @@ class DeviceIdentifyContent extends ConsumerStatefulWidget {
     super.key,
     required this.onConfirm,
     this.groups,
+    this.images,
     this.initialSelection,
   });
 
   final ValueChanged<SelectedDevice> onConfirm;
   final List<DeviceGroup>? groups;
+  final List<OnlineImage>? images;
   final SelectedDevice? initialSelection;
 
   @override
@@ -32,6 +34,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   String? _selectedModel;
   String? _selectedFlashVia;
   bool _useLocalImage = false;
+  OnlineImage? _selectedOnlineImage;
   String? _localImagePath;
   final Map<String, Map<String, String>> _extraFilesByVia = {};
   bool _isPickingFile = false;
@@ -49,6 +52,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
           : null;
       final via = initial.flashVia ?? defaultVia;
       _selectedFlashVia = via;
+      _selectedOnlineImage = initial.onlineImage;
       if (initial.localImagePath != null && initial.localImagePath!.isNotEmpty) {
         _useLocalImage = true;
         _localImagePath = initial.localImagePath;
@@ -95,9 +99,27 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return false;
   }
 
-  bool get _canConfirm {
+  OnlineImage? _resolveOnlineImage(AsyncValue<List<OnlineImage>> asyncImages) {
+    final list = asyncImages.asData?.value;
+    if (list == null || list.isEmpty) return null;
+    final selected = _selectedOnlineImage;
+    if (selected != null && list.contains(selected)) {
+      return selected;
+    }
+    return list.first;
+  }
+
+  bool _hasMissingOnlineImage(AsyncValue<List<OnlineImage>> asyncImages) {
+    final method = _activeMethod;
+    if (method == null || !method.needsImage || _useLocalImage) return false;
+    return _resolveOnlineImage(asyncImages) == null;
+  }
+
+  bool _canConfirmWith(AsyncValue<List<OnlineImage>> asyncImages) {
     if (_selectedGroup == null || _selectedModel == null) return false;
-    return !_hasMissingLocalImage && !_hasMissingExtraFiles;
+    return !_hasMissingLocalImage &&
+        !_hasMissingOnlineImage(asyncImages) &&
+        !_hasMissingExtraFiles;
   }
 
   void _selectDevice(DeviceGroup group, String model) {
@@ -115,6 +137,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
         _selectedFlashVia =
             group.flashMethods.isNotEmpty ? group.flashMethods.first.id : null;
         _useLocalImage = false;
+        _selectedOnlineImage = null;
         _localImagePath = null;
         _extraFilesByVia.clear();
       }
@@ -194,10 +217,12 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     }
   }
 
-  void _handleConfirm() {
+  void _handleConfirm(AsyncValue<List<OnlineImage>> asyncImages) {
     final group = _selectedGroup;
     final model = _selectedModel;
-    if (group == null || model == null || !_canConfirm) return;
+    if (group == null || model == null || !_canConfirmWith(asyncImages)) {
+      return;
+    }
 
     final method = _activeMethod;
     final extras = <String, String>{};
@@ -211,15 +236,17 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       }
     }
 
+    final needsImage = method != null && method.needsImage;
+
     widget.onConfirm(
       SelectedDevice(
         group: group,
         model: model,
         flashVia: method?.id,
-        localImagePath:
-            method != null && method.needsImage && _useLocalImage
-                ? _localImagePath
-                : null,
+        onlineImage: needsImage && !_useLocalImage
+            ? _resolveOnlineImage(asyncImages)
+            : null,
+        localImagePath: needsImage && _useLocalImage ? _localImagePath : null,
         extraFiles: Map<String, String>.unmodifiable(extras),
       ),
     );
@@ -231,7 +258,15 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final asyncGroups = widget.groups != null
         ? AsyncData(widget.groups!)
         : ref.watch(deviceGroupsProvider);
-    final hasDevice = _selectedGroup != null && _selectedModel != null;
+    final group = _selectedGroup;
+    final asyncImages = group == null
+        ? const AsyncData<List<OnlineImage>>(<OnlineImage>[])
+        : (widget.images != null
+            ? AsyncData(widget.images!)
+            : ref.watch(
+                deviceImagesProvider((arch: group.arch, soc: group.soc)),
+              ));
+    final hasDevice = group != null && _selectedModel != null;
     final activeMethod = _activeMethod;
 
     return Row(
@@ -252,12 +287,24 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
             methods: _selectedGroup?.flashMethods ?? const <FlashMethod>[],
             activeMethod: activeMethod,
             useLocalImage: _useLocalImage,
+            asyncImages: asyncImages,
+            selectedOnlineImage: _resolveOnlineImage(asyncImages),
             localImagePath: _localImagePath,
             extraFiles: _currentExtraFiles,
             isPickingFile: _isPickingFile,
-            canConfirm: _canConfirm,
+            canConfirm: _canConfirmWith(asyncImages),
             onToggleLocalImage: (useLocal) {
               setState(() => _useLocalImage = useLocal);
+            },
+            onSelectOnlineImage: (image) {
+              setState(() => _selectedOnlineImage = image);
+            },
+            onRetryImages: () {
+              if (group != null) {
+                ref.invalidate(
+                  deviceImagesProvider((arch: group.arch, soc: group.soc)),
+                );
+              }
             },
             onSelectMethod: _selectFlashMethod,
             onPickLocalImage: _pickLocalImage,
@@ -274,7 +321,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                 _clearExtraFile(activeMethod, role);
               }
             },
-            onConfirm: _handleConfirm,
+            onConfirm: () => _handleConfirm(asyncImages),
           ),
         ),
       ],

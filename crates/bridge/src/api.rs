@@ -1,4 +1,4 @@
-use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Role};
+use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Image, ImageIndex, Role};
 use shared::targets::{Enumerator, Target, TargetList};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +12,15 @@ impl From<Arch> for DeviceArchDto {
         match arch {
             Arch::Riscv => Self::Riscv,
             Arch::Arm64 => Self::Arm64,
+        }
+    }
+}
+
+impl From<DeviceArchDto> for Arch {
+    fn from(arch: DeviceArchDto) -> Self {
+        match arch {
+            DeviceArchDto::Riscv => Self::Riscv,
+            DeviceArchDto::Arm64 => Self::Arm64,
         }
     }
 }
@@ -209,6 +218,29 @@ impl From<&Target> for TargetDeviceDto {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageDto {
+    pub arch: DeviceArchDto,
+    pub device: String,
+    pub variant: String,
+    pub size_bytes: u64,
+    pub date: String,
+    pub link: String,
+}
+
+impl From<&Image> for ImageDto {
+    fn from(image: &Image) -> Self {
+        Self {
+            arch: DeviceArchDto::from(image.arch),
+            device: image.device.clone(),
+            variant: image.variant.clone(),
+            size_bytes: image.size,
+            date: image.date.clone(),
+            link: image.link.clone(),
+        }
+    }
+}
+
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
@@ -217,6 +249,18 @@ pub fn init_app() {
 pub fn list_device_groups() -> Result<Vec<DeviceGroupDto>, String> {
     let index = DeviceIndex::embedded().map_err(|err| err.to_string())?;
     Ok(index.groups().iter().map(DeviceGroupDto::from).collect())
+}
+
+pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, String> {
+    let index = ImageIndex::embedded().map_err(|err| err.to_string())?;
+    let arch = Arch::from(arch);
+    Ok(index
+        .images()
+        .iter()
+        .rev()
+        .filter(|image| image.arch == arch && image.device.eq_ignore_ascii_case(&soc))
+        .map(ImageDto::from)
+        .collect())
 }
 
 pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
@@ -419,5 +463,42 @@ mod tests {
         assert_eq!(rockusb_dto.kind, TargetKindDto::Rockusb);
         assert_eq!(rockusb_dto.size_bytes, None);
         assert_eq!(rockusb_dto.description, "RockUSB · /dev/bus/usb/001/005");
+    }
+
+    #[test]
+    fn lists_embedded_images_newest_first_for_every_device_group() {
+        let groups = list_device_groups().expect("embedded devices.toml should parse");
+        for group in &groups {
+            let images = list_images(group.arch, group.soc.clone())
+                .expect("embedded images.toml should parse");
+            assert!(
+                !images.is_empty(),
+                "expected at least one image for {:?}/{}",
+                group.arch,
+                group.soc
+            );
+            for window in images.windows(2) {
+                assert!(
+                    window[0].date >= window[1].date,
+                    "images for {:?}/{} should be newest first: {} < {}",
+                    group.arch,
+                    group.soc,
+                    window[0].date,
+                    window[1].date
+                );
+            }
+        }
+
+        let k1_images =
+            list_images(DeviceArchDto::Riscv, "k1".into()).expect("k1 images should load");
+        assert!(!k1_images.is_empty());
+        assert!(k1_images.iter().all(|img| img.device == "k1"));
+
+        let jh7110_images = list_images(DeviceArchDto::Riscv, "jh7110".into())
+            .expect("jh7110 images should load");
+        assert!(jh7110_images.len() > 1);
+        assert!(jh7110_images.iter().any(|img| img.variant == "25-crimson-preview"));
+        assert!(jh7110_images.iter().any(|img| img.variant == "23-beige-preview"));
+        assert_eq!(jh7110_images[0].variant, "25-crimson-preview");
     }
 }

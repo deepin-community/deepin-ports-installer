@@ -339,11 +339,35 @@ abstract class AppLocalizations {
   /// **'Select local image file'**
   String get selectLocalImageDialogTitle;
 
-  /// No description provided for @latestOnlineImageHint.
+  /// No description provided for @latestBadge.
   ///
   /// In en, this message translates to:
-  /// **'Latest online image will be used.'**
-  String get latestOnlineImageHint;
+  /// **'Latest'**
+  String get latestBadge;
+
+  /// No description provided for @loadingImageVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading image versions...'**
+  String get loadingImageVersions;
+
+  /// No description provided for @failedToLoadImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load image versions.'**
+  String get failedToLoadImages;
+
+  /// No description provided for @noOnlineImagesAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No online images available for this device.'**
+  String get noOnlineImagesAvailable;
+
+  /// No description provided for @retryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retryLabel;
 
   /// No description provided for @noTargetsTitle.
   ///

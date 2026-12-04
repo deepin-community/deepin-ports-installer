@@ -133,12 +133,92 @@ class DeviceGroup {
       ];
 }
 
+/// A single downloadable online image entry mirroring `ImageDto`.
+@immutable
+class OnlineImage {
+  const OnlineImage({
+    required this.arch,
+    required this.device,
+    required this.variant,
+    required this.sizeBytes,
+    required this.date,
+    required this.link,
+  });
+
+  final DeviceArch arch;
+  final String device;
+  final String variant;
+  final int sizeBytes;
+  final String date;
+  final String link;
+
+  /// Formats `YYYYMMDD-HHMMSS` timestamps as `YYYY-MM-DD HH:MM:SS` (matching
+  /// `crates/shared/src/catalog/date.rs`), or `YYYY-MM-DD` when only 8 digits
+  /// are present.
+  String get formattedDate {
+    final buf = StringBuffer();
+    for (var i = 0; i < date.length; i++) {
+      final code = date.codeUnitAt(i);
+      if (code >= 0x30 && code <= 0x39) {
+        buf.writeCharCode(code);
+      }
+    }
+    final digits = buf.toString();
+    if (digits.length == 14) {
+      return '${digits.substring(0, 4)}-${digits.substring(4, 6)}-'
+          '${digits.substring(6, 8)} ${digits.substring(8, 10)}:'
+          '${digits.substring(10, 12)}:${digits.substring(12, 14)}';
+    }
+    if (digits.length >= 8) {
+      return '${digits.substring(0, 4)}-${digits.substring(4, 6)}-'
+          '${digits.substring(6, 8)}';
+    }
+    return date;
+  }
+
+  /// Formats [sizeBytes] using binary IEC units (`B`, `KiB`, `MiB`, `GiB`, `TiB`).
+  String get formattedSize {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    var value = sizeBytes.toDouble();
+    var unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex++;
+    }
+    final decimals = unitIndex == 0 ? 0 : 1;
+    return '${value.toStringAsFixed(decimals)} ${units[unitIndex]}';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OnlineImage &&
+          runtimeType == other.runtimeType &&
+          arch == other.arch &&
+          device == other.device &&
+          variant == other.variant &&
+          sizeBytes == other.sizeBytes &&
+          date == other.date &&
+          link == other.link;
+
+  @override
+  int get hashCode => Object.hash(
+        arch,
+        device,
+        variant,
+        sizeBytes,
+        date,
+        link,
+      );
+}
+
 /// A concrete device model and flash configuration chosen from a [DeviceGroup].
 class SelectedDevice {
   const SelectedDevice({
     required this.group,
     required this.model,
     this.flashVia,
+    this.onlineImage,
     this.localImagePath,
     this.extraFiles = const {},
   });
@@ -146,6 +226,7 @@ class SelectedDevice {
   final DeviceGroup group;
   final String model;
   final String? flashVia;
+  final OnlineImage? onlineImage;
   final String? localImagePath;
   final Map<String, String> extraFiles;
 
@@ -176,6 +257,7 @@ class SelectedDevice {
           group.arch == other.group.arch &&
           model == other.model &&
           flashVia == other.flashVia &&
+          onlineImage == other.onlineImage &&
           localImagePath == other.localImagePath &&
           mapEquals(extraFiles, other.extraFiles);
 
@@ -185,6 +267,7 @@ class SelectedDevice {
         group.soc,
         model,
         flashVia,
+        onlineImage,
         localImagePath,
         Object.hashAllUnordered(
           extraFiles.entries.map((e) => Object.hash(e.key, e.value)),

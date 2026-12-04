@@ -121,13 +121,18 @@ Stream<FlashStatus> previewFlashStream({
       ),
     ];
   } else {
+    final selectedOnline =
+        source is CatalogDeviceSource ? source.device.onlineImage : null;
+    final versionLabel = selectedOnline != null
+        ? '${selectedOnline.variant} (${selectedOnline.formattedDate})'
+        : 'latest online image';
     totalSteps = 5;
     ticks = [
       (
         phase: FlashPhase.preparing,
         progress: 0.03,
         stepIndex: 1,
-        message: 'Resolving latest online image for $sourceLabel (preview)...',
+        message: 'Resolving $versionLabel for $sourceLabel (preview)...',
       ),
       (
         phase: FlashPhase.preparing,
@@ -139,19 +144,19 @@ Stream<FlashStatus> previewFlashStream({
         phase: FlashPhase.downloading,
         progress: 0.14,
         stepIndex: 2,
-        message: 'Downloading image for $sourceLabel (preview)...',
+        message: 'Downloading $versionLabel for $sourceLabel (preview)...',
       ),
       (
         phase: FlashPhase.downloading,
         progress: 0.26,
         stepIndex: 2,
-        message: 'Downloading image for $sourceLabel (preview)...',
+        message: 'Downloading $versionLabel for $sourceLabel (preview)...',
       ),
       (
         phase: FlashPhase.downloading,
         progress: 0.38,
         stepIndex: 2,
-        message: 'Downloading image for $sourceLabel (preview)...',
+        message: 'Downloading $versionLabel for $sourceLabel (preview)...',
       ),
       (
         phase: FlashPhase.extracting,
