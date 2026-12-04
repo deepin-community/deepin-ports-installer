@@ -9,6 +9,7 @@ import 'package:deepin_ports_installer/core/repository/installer_core.dart';
 import 'package:deepin_ports_installer/core/repository/mock_installer_core.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
+import 'package:deepin_ports_installer/features/home/widgets/flash_progress_bar.dart';
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
@@ -60,6 +61,26 @@ class _ScriptedTargetsCore implements InstallerCore {
     required ImageSource source,
     required TargetDevice target,
   }) async* {}
+}
+
+class _StreamingFlashCore implements InstallerCore {
+  _StreamingFlashCore(this._controller);
+
+  final StreamController<FlashStatus> _controller;
+  final _delegate = const MockInstallerCore();
+
+  @override
+  Future<List<DeviceGroup>> listDeviceGroups() => _delegate.listDeviceGroups();
+
+  @override
+  Future<List<TargetDevice>> listTargets() => _delegate.listTargets();
+
+  @override
+  Stream<FlashStatus> flash({
+    required ImageSource source,
+    required TargetDevice target,
+  }) =>
+      _controller.stream;
 }
 
 void main() {
@@ -618,8 +639,9 @@ void main() {
     await tester.tap(find.text('Flash!'));
     await tester.pumpAndSettle();
 
+    expect(find.byType(FlashProgressBar), findsOneWidget);
     expect(
-      find.textContaining('Core backend is not connected yet'),
+      find.textContaining('Preview flash completed'),
       findsOneWidget,
     );
   });
@@ -998,5 +1020,199 @@ void main() {
       busType: 'USB',
     );
     expect(block.subtitle, '/dev/sdb · 32.0 GB');
+  });
+
+  testWidgets(
+      'bottom flash progress bar shows live step and progress bubble on hover',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final controller = StreamController<FlashStatus>();
+    addTearDown(() {
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider
+              .overrideWithValue(_StreamingFlashCore(controller)),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Select device & target.
+    await tester.tap(find.text('Select device'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select target'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mock USB Drive'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    // Start flashing.
+    await tester.tap(find.text('Flash!'));
+    await tester.pump();
+
+    controller.add(
+      const FlashStatus(
+        phase: FlashPhase.downloading,
+        progress: 0.35,
+        stepIndex: 2,
+        totalSteps: 5,
+        message: 'Downloading visionfive-2 image...',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Flashing...'), findsOneWidget);
+    final flashBtnFinder = find.ancestor(
+      of: find.text('Flashing...'),
+      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+    );
+    expect(tester.widget<ButtonStyleButton>(flashBtnFinder).onPressed, isNull);
+    expect(
+      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'visionfive-2')).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Mock USB Drive')).onPressed,
+      isNull,
+    );
+
+    // Hover bottom progress bar to reveal bubble.
+    final barFinder = find.byType(FlashProgressBar);
+    expect(barFinder, findsOneWidget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(barFinder));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Downloading'), findsOneWidget);
+    expect(find.text('2/5'), findsOneWidget);
+    expect(find.text('35%'), findsOneWidget);
+    expect(find.text('Downloading visionfive-2 image...'), findsNothing);
+
+    // Update stream while hovered -> bubble reflects live step & progress.
+    controller.add(
+      const FlashStatus(
+        phase: FlashPhase.writing,
+        progress: 0.82,
+        stepIndex: 5,
+        totalSteps: 5,
+        message: 'Writing visionfive-2 to /dev/sdb...',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Writing'), findsOneWidget);
+    expect(find.text('5/5'), findsOneWidget);
+    expect(find.text('82%'), findsOneWidget);
+    expect(find.text('Writing visionfive-2 to /dev/sdb...'), findsNothing);
+
+    // Moving mouse away hides bubble.
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(find.text('5/5'), findsNothing);
+    expect(find.text('82%'), findsNothing);
+
+    // Complete flash -> controls re-enabled; SnackBar covers progress bar
+    // and suppresses the hover bubble until dismissed.
+    controller.add(
+      const FlashStatus(
+        phase: FlashPhase.completed,
+        progress: 1.0,
+        stepIndex: 5,
+        totalSteps: 5,
+        message: 'Flash finished successfully.',
+      ),
+    );
+    await controller.close();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Flash!'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('Flash finished successfully.'),
+      ),
+      findsOneWidget,
+    );
+
+    await mouse.moveTo(tester.getCenter(barFinder));
+    await tester.pumpAndSettle();
+    expect(find.text('Completed'), findsNothing);
+
+    // Once the SnackBar is dismissed, hovering the bar shows the bubble again.
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+        .hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(barFinder));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('5/5'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Flash finished successfully.'), findsNothing);
+  });
+
+  testWidgets('FlashProgressBar localizes step label and counter in zh locale',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        locale: const Locale('zh'),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: Column(
+            children: [
+              Spacer(),
+              FlashProgressBar(
+                status: FlashStatus(
+                  phase: FlashPhase.verifying,
+                  progress: 0.60,
+                  stepIndex: 3,
+                  totalSteps: 4,
+                  message: '正在校验 SHA256 校验和...',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(FlashProgressBar)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('正在校验'), findsOneWidget);
+    expect(find.text('3/4'), findsOneWidget);
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text('正在校验 SHA256 校验和...'), findsNothing);
   });
 }

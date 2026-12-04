@@ -1,12 +1,17 @@
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
+import 'flash_preview_stream.dart';
 import 'installer_core.dart';
 
 /// Preview-only [InstallerCore] implementation with embedded mock catalog and
 /// sample removable targets.
 class MockInstallerCore implements InstallerCore {
-  const MockInstallerCore();
+  const MockInstallerCore({
+    this.flashTickInterval = Duration.zero,
+  });
+
+  final Duration flashTickInterval;
 
   static const _ddWhole = FlashMethod(
     via: FlashViaKind.ddWhole,
@@ -273,11 +278,11 @@ class MockInstallerCore implements InstallerCore {
   Stream<FlashStatus> flash({
     required ImageSource source,
     required TargetDevice target,
-  }) async* {
-    yield FlashStatus(
-      phase: FlashPhase.failed,
-      message:
-          'Core backend is not connected yet — preview mode (${source.displayLabel} -> ${target.id}).',
+  }) {
+    return previewFlashStream(
+      source: source,
+      target: target,
+      tickInterval: flashTickInterval,
     );
   }
 }

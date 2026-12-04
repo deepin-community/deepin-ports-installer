@@ -174,4 +174,36 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noRockusbTargetsHint =>
       'Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh.';
+
+  @override
+  String get flashPhasePreparing => 'Preparing';
+
+  @override
+  String get flashPhaseDownloading => 'Downloading';
+
+  @override
+  String get flashPhaseExtracting => 'Extracting';
+
+  @override
+  String get flashPhaseVerifying => 'Verifying';
+
+  @override
+  String get flashPhaseWriting => 'Writing';
+
+  @override
+  String get flashPhaseCompleted => 'Completed';
+
+  @override
+  String get flashPhaseFailed => 'Failed';
+
+  @override
+  String flashStepCounter(int current, int total) {
+    return '$current/$total';
+  }
+
+  @override
+  String get flashProgressIndeterminate => 'In progress';
+
+  @override
+  String get flashingButtonLabel => 'Flashing...';
 }

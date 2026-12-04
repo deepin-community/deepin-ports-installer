@@ -3,6 +3,7 @@ import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
 import '../rust/rust_bridge.dart';
+import 'flash_preview_stream.dart';
 import 'installer_core.dart';
 
 /// [InstallerCore] backed by `crates/shared` via `flutter_rust_bridge`.
@@ -10,9 +11,13 @@ import 'installer_core.dart';
 /// Steps 1 and 2 (`listDeviceGroups` and `listTargets`) query real Rust data;
 /// flashing (`flash`) remains unimplemented for now.
 class RustInstallerCore implements InstallerCore {
-  const RustInstallerCore({this.includeAllTargets = false});
+  const RustInstallerCore({
+    this.includeAllTargets = false,
+    this.flashTickInterval = const Duration(milliseconds: 220),
+  });
 
   final bool includeAllTargets;
+  final Duration flashTickInterval;
 
   @override
   Future<List<DeviceGroup>> listDeviceGroups() async {
@@ -32,11 +37,11 @@ class RustInstallerCore implements InstallerCore {
   Stream<FlashStatus> flash({
     required ImageSource source,
     required TargetDevice target,
-  }) async* {
-    yield FlashStatus(
-      phase: FlashPhase.failed,
-      message:
-          'Flashing is not implemented yet (${source.displayLabel} -> ${target.id}).',
+  }) {
+    return previewFlashStream(
+      source: source,
+      target: target,
+      tickInterval: flashTickInterval,
     );
   }
 

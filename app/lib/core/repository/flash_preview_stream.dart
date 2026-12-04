@@ -1,0 +1,222 @@
+import '../models/device.dart';
+import '../models/flash_state.dart';
+import '../models/target.dart';
+
+typedef _PreviewTick = ({
+  FlashPhase phase,
+  double progress,
+  int stepIndex,
+  String message,
+});
+
+/// Emits a simulated multi-step [FlashStatus] stream so the UI progress bar
+/// and hover bubble can be exercised end-to-end before real flashing lands.
+Stream<FlashStatus> previewFlashStream({
+  required ImageSource source,
+  required TargetDevice target,
+  Duration tickInterval = const Duration(milliseconds: 220),
+}) async* {
+  final targetId = target.id;
+  final sourceLabel = source.displayLabel;
+  final isExtraOnly = source is CatalogDeviceSource &&
+      !(source.device.selectedFlashMethod?.needsImage ?? true);
+  final isLocalImage = source is LocalFileSource ||
+      (source is CatalogDeviceSource &&
+          source.device.localImagePath != null &&
+          source.device.localImagePath!.isNotEmpty);
+
+  final List<_PreviewTick> ticks;
+  final int totalSteps;
+
+  if (isExtraOnly) {
+    totalSteps = 2;
+    ticks = [
+      (
+        phase: FlashPhase.preparing,
+        progress: 0.05,
+        stepIndex: 1,
+        message: 'Checking extra files for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.preparing,
+        progress: 0.15,
+        stepIndex: 1,
+        message: 'Building flash plan for $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.35,
+        stepIndex: 2,
+        message: 'Writing bootloader payload to $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.68,
+        stepIndex: 2,
+        message: 'Writing bootloader payload to $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.95,
+        stepIndex: 2,
+        message: 'Syncing $targetId (preview)...',
+      ),
+    ];
+  } else if (isLocalImage) {
+    totalSteps = 4;
+    ticks = [
+      (
+        phase: FlashPhase.preparing,
+        progress: 0.04,
+        stepIndex: 1,
+        message: 'Checking local image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.preparing,
+        progress: 0.10,
+        stepIndex: 1,
+        message: 'Preparing flash plan for $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.extracting,
+        progress: 0.22,
+        stepIndex: 2,
+        message: 'Extracting local image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.extracting,
+        progress: 0.40,
+        stepIndex: 2,
+        message: 'Extracting local image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.verifying,
+        progress: 0.50,
+        stepIndex: 3,
+        message: 'Verifying unpacked artifacts for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.verifying,
+        progress: 0.60,
+        stepIndex: 3,
+        message: 'Checksums verified for $sourceLabel (preview).',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.72,
+        stepIndex: 4,
+        message: 'Writing $sourceLabel to $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.86,
+        stepIndex: 4,
+        message: 'Writing $sourceLabel to $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.96,
+        stepIndex: 4,
+        message: 'Flushing buffers on $targetId (preview)...',
+      ),
+    ];
+  } else {
+    totalSteps = 5;
+    ticks = [
+      (
+        phase: FlashPhase.preparing,
+        progress: 0.03,
+        stepIndex: 1,
+        message: 'Resolving latest online image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.preparing,
+        progress: 0.06,
+        stepIndex: 1,
+        message: 'Preparing flash plan for $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.downloading,
+        progress: 0.14,
+        stepIndex: 2,
+        message: 'Downloading image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.downloading,
+        progress: 0.26,
+        stepIndex: 2,
+        message: 'Downloading image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.downloading,
+        progress: 0.38,
+        stepIndex: 2,
+        message: 'Downloading image for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.extracting,
+        progress: 0.46,
+        stepIndex: 3,
+        message: 'Extracting archive for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.extracting,
+        progress: 0.58,
+        stepIndex: 3,
+        message: 'Extracting archive for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.verifying,
+        progress: 0.65,
+        stepIndex: 4,
+        message: 'Verifying checksums for $sourceLabel (preview)...',
+      ),
+      (
+        phase: FlashPhase.verifying,
+        progress: 0.72,
+        stepIndex: 4,
+        message: 'Checksums verified for $sourceLabel (preview).',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.80,
+        stepIndex: 5,
+        message: 'Writing $sourceLabel to $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.90,
+        stepIndex: 5,
+        message: 'Writing $sourceLabel to $targetId (preview)...',
+      ),
+      (
+        phase: FlashPhase.writing,
+        progress: 0.96,
+        stepIndex: 5,
+        message: 'Flushing buffers on $targetId (preview)...',
+      ),
+    ];
+  }
+
+  for (final tick in ticks) {
+    yield FlashStatus(
+      phase: tick.phase,
+      progress: tick.progress,
+      stepIndex: tick.stepIndex,
+      totalSteps: totalSteps,
+      message: tick.message,
+    );
+    if (tickInterval > Duration.zero) {
+      await Future<void>.delayed(tickInterval);
+    }
+  }
+
+  yield FlashStatus(
+    phase: FlashPhase.completed,
+    progress: 1.0,
+    stepIndex: totalSteps,
+    totalSteps: totalSteps,
+    message:
+        'Preview flash completed ($sourceLabel -> $targetId). Real flashing is not connected yet.',
+  );
+}

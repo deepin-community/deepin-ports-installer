@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models/device.dart';
+import '../core/models/flash_state.dart';
 import '../core/models/target.dart';
 import 'app_localizations.dart';
 import 'app_localizations_en.dart';
@@ -105,6 +106,21 @@ extension TargetKindL10n on TargetKind? {
       TargetKind.fastboot => l10n.noFastbootTargetsHint,
       TargetKind.rockusb => l10n.noRockusbTargetsHint,
       null => l10n.noTargetsHint,
+    };
+  }
+}
+
+extension FlashPhaseL10n on FlashPhase {
+  String label(AppLocalizations l10n) {
+    return switch (this) {
+      FlashPhase.idle => '',
+      FlashPhase.preparing => l10n.flashPhasePreparing,
+      FlashPhase.downloading => l10n.flashPhaseDownloading,
+      FlashPhase.extracting => l10n.flashPhaseExtracting,
+      FlashPhase.verifying => l10n.flashPhaseVerifying,
+      FlashPhase.writing => l10n.flashPhaseWriting,
+      FlashPhase.completed => l10n.flashPhaseCompleted,
+      FlashPhase.failed => l10n.flashPhaseFailed,
     };
   }
 }

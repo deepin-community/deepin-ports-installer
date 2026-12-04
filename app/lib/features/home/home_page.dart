@@ -4,11 +4,13 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
+import '../../l10n/flash_l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_header_bar.dart';
 import '../device_identify/device_identify_dialog.dart';
 import '../target_select/target_select_dialog.dart';
 import 'widgets/dashed_pill_button.dart';
+import 'widgets/flash_progress_bar.dart';
 
 /// Main three-step flashing wizard replicating `origin/legacy` Home.tsx.
 class HomePage extends ConsumerStatefulWidget {
@@ -25,6 +27,8 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage> {
   final _targetShakeKey = GlobalKey<_ShakeBoxState>();
   final _flashShakeKey = GlobalKey<_ShakeBoxState>();
+  bool _isSnackBarVisible = false;
+  int _snackBarToken = 0;
 
   Future<void> _openDeviceDialog() async {
     final selected = await showDeviceIdentifyDialog(context);
@@ -58,6 +62,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       _showMessage('Please select a target drive first.');
       return;
     }
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final status =
         await ref.read(installerStateProvider.notifier).startFlashPreview();
     if (mounted && status != null) {
@@ -66,17 +71,27 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    final token = ++_snackBarToken;
+    setState(() => _isSnackBarVisible = true);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final feature = messenger.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+    feature.closed.then((_) {
+      if (mounted && _snackBarToken == token) {
+        setState(() => _isSnackBarVisible = false);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final state = ref.watch(installerStateProvider);
     final source = state.selectedSource;
     final target = state.selectedTarget;
+    final isFlashing = state.isFlashing;
     final targetIcon = target == null
         ? Icons.storage_rounded
         : (target.busType == 'MMC'
@@ -85,14 +100,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ? Icons.usb_rounded
                 : Icons.storage_rounded));
 
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: palette.border),
-        ),
-        child: Column(
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        // border: Border.all(color: palette.border),
+      ),
+      child: Scaffold(
+        body: Stack(
           children: [
-            AppHeaderBar(window: widget.window),
+            Column(
+              children: [
+                AppHeaderBar(window: widget.window),
             Expanded(
               child: Center(
                 child: Padding(
@@ -141,7 +159,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                                       label: source?.displayLabel ??
                                           'Select device',
                                       isSelected: source != null,
-                                      onPressed: _openDeviceDialog,
+                                      onPressed:
+                                          isFlashing ? null : _openDeviceDialog,
                                     ),
                                   ),
                                 ),
@@ -166,7 +185,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                                               label: target?.name ??
                                                   'Select target',
                                               isSelected: target != null,
-                                              onPressed: _openTargetDialog,
+                                              onPressed: isFlashing
+                                                  ? null
+                                                  : _openTargetDialog,
                                             ),
                                     ),
                                   ),
@@ -182,12 +203,27 @@ class _HomePageState extends ConsumerState<HomePage> {
                                         width: 172,
                                         height: 40,
                                         child: FilledButton.icon(
-                                          onPressed: _handleFlashTap,
-                                          icon: const Icon(
-                                            Icons.bolt_rounded,
-                                            size: 16,
+                                          onPressed: isFlashing
+                                              ? null
+                                              : _handleFlashTap,
+                                          icon: isFlashing
+                                              ? const SizedBox(
+                                                  width: 14,
+                                                  height: 14,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  Icons.bolt_rounded,
+                                                  size: 16,
+                                                ),
+                                          label: Text(
+                                            isFlashing
+                                                ? l10n.flashingButtonLabel
+                                                : 'Flash!',
                                           ),
-                                          label: const Text('Flash!'),
                                           style: FilledButton.styleFrom(
                                             shape: const StadiumBorder(),
                                             elevation: 2,
@@ -205,6 +241,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                   ),
                 ),
+              ),
+            ),
+              ],
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: FlashProgressBar(
+                status: state.lastFlashStatus,
+                suppressBubble: _isSnackBarVisible,
               ),
             ),
           ],
@@ -279,7 +326,7 @@ class _StepSelectButton extends StatelessWidget {
 
   final String label;
   final bool isSelected;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

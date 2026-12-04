@@ -65,5 +65,25 @@
   "noFastbootTargetsTitle": "No Fastboot devices detected.",
   "noFastbootTargetsHint": "Boot the board into Fastboot mode, connect via USB, then click Refresh.",
   "noRockusbTargetsTitle": "No RockUSB devices detected.",
-  "noRockusbTargetsHint": "Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh."
+  "noRockusbTargetsHint": "Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh.",
+  "flashPhasePreparing": "Preparing",
+  "flashPhaseDownloading": "Downloading",
+  "flashPhaseExtracting": "Extracting",
+  "flashPhaseVerifying": "Verifying",
+  "flashPhaseWriting": "Writing",
+  "flashPhaseCompleted": "Completed",
+  "flashPhaseFailed": "Failed",
+  "flashStepCounter": "{current}/{total}",
+  "@flashStepCounter": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "flashProgressIndeterminate": "In progress",
+  "flashingButtonLabel": "Flashing..."
 }

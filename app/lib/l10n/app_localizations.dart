@@ -392,6 +392,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh.'**
   String get noRockusbTargetsHint;
+
+  /// No description provided for @flashPhasePreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing'**
+  String get flashPhasePreparing;
+
+  /// No description provided for @flashPhaseDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get flashPhaseDownloading;
+
+  /// No description provided for @flashPhaseExtracting.
+  ///
+  /// In en, this message translates to:
+  /// **'Extracting'**
+  String get flashPhaseExtracting;
+
+  /// No description provided for @flashPhaseVerifying.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying'**
+  String get flashPhaseVerifying;
+
+  /// No description provided for @flashPhaseWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Writing'**
+  String get flashPhaseWriting;
+
+  /// No description provided for @flashPhaseCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get flashPhaseCompleted;
+
+  /// No description provided for @flashPhaseFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get flashPhaseFailed;
+
+  /// No description provided for @flashStepCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'{current}/{total}'**
+  String flashStepCounter(int current, int total);
+
+  /// No description provided for @flashProgressIndeterminate.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get flashProgressIndeterminate;
+
+  /// No description provided for @flashingButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashing...'**
+  String get flashingButtonLabel;
 }
 
 class _AppLocalizationsDelegate

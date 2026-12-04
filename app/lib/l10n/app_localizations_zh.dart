@@ -165,4 +165,36 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get noRockusbTargetsHint =>
       '请将开发板进入 MaskROM 或 Loader 模式并通过 USB 连接后点击刷新。';
+
+  @override
+  String get flashPhasePreparing => '正在准备';
+
+  @override
+  String get flashPhaseDownloading => '正在下载';
+
+  @override
+  String get flashPhaseExtracting => '正在解压';
+
+  @override
+  String get flashPhaseVerifying => '正在校验';
+
+  @override
+  String get flashPhaseWriting => '正在写入';
+
+  @override
+  String get flashPhaseCompleted => '刷写完成';
+
+  @override
+  String get flashPhaseFailed => '刷写失败';
+
+  @override
+  String flashStepCounter(int current, int total) {
+    return '$current/$total';
+  }
+
+  @override
+  String get flashProgressIndeterminate => '进行中';
+
+  @override
+  String get flashingButtonLabel => '刷写中...';
 }

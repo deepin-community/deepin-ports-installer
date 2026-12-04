@@ -26,6 +26,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.primaryBorder,
     required this.primaryText,
     required this.warning,
+    required this.success,
+    required this.danger,
     required this.overlay,
   });
 
@@ -51,6 +53,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color primaryBorder;
   final Color primaryText;
   final Color warning;
+  final Color success;
+  final Color danger;
   final Color overlay;
 
   static const light = AppPalette(
@@ -76,6 +80,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     primaryBorder: Color(0xFF60A5FA),
     primaryText: Color(0xFF2563EB),
     warning: Color(0xFFF97316),
+    success: Color(0xFF16A34A),
+    danger: Color(0xFFDC2626),
     overlay: Color(0x66000000),
   );
 
@@ -103,6 +109,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? primaryBorder,
     Color? primaryText,
     Color? warning,
+    Color? success,
+    Color? danger,
     Color? overlay,
   }) {
     return AppPalette(
@@ -128,6 +136,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       primaryBorder: primaryBorder ?? this.primaryBorder,
       primaryText: primaryText ?? this.primaryText,
       warning: warning ?? this.warning,
+      success: success ?? this.success,
+      danger: danger ?? this.danger,
       overlay: overlay ?? this.overlay,
     );
   }
@@ -158,6 +168,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       primaryBorder: Color.lerp(primaryBorder, other.primaryBorder, t)!,
       primaryText: Color.lerp(primaryText, other.primaryText, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      danger: Color.lerp(danger, other.danger, t)!,
       overlay: Color.lerp(overlay, other.overlay, t)!,
     );
   }

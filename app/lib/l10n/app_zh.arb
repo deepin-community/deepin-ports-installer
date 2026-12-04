@@ -48,5 +48,15 @@
   "noFastbootTargetsTitle": "未检测到 Fastboot 设备。",
   "noFastbootTargetsHint": "请将开发板进入 Fastboot 模式并通过 USB 连接后点击刷新。",
   "noRockusbTargetsTitle": "未检测到 RockUSB 设备。",
-  "noRockusbTargetsHint": "请将开发板进入 MaskROM 或 Loader 模式并通过 USB 连接后点击刷新。"
+  "noRockusbTargetsHint": "请将开发板进入 MaskROM 或 Loader 模式并通过 USB 连接后点击刷新。",
+  "flashPhasePreparing": "正在准备",
+  "flashPhaseDownloading": "正在下载",
+  "flashPhaseExtracting": "正在解压",
+  "flashPhaseVerifying": "正在校验",
+  "flashPhaseWriting": "正在写入",
+  "flashPhaseCompleted": "刷写完成",
+  "flashPhaseFailed": "刷写失败",
+  "flashStepCounter": "{current}/{total}",
+  "flashProgressIndeterminate": "进行中",
+  "flashingButtonLabel": "刷写中..."
 }

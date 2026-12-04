@@ -72,8 +72,10 @@ void main() {
     }
   });
 
-  test('flash stays unimplemented and emits placeholder status', () async {
-    final groups = await core.listDeviceGroups();
+  test('flash emits preview progress sequence until real flashing is connected',
+      () async {
+    const fastCore = RustInstallerCore(flashTickInterval: Duration.zero);
+    final groups = await fastCore.listDeviceGroups();
     final selected = SelectedDevice(
       group: groups.first,
       model: groups.first.devices.first,
@@ -86,12 +88,20 @@ void main() {
       busType: 'USB',
     );
 
-    final statuses = await core
+    final statuses = await fastCore
         .flash(source: CatalogDeviceSource(selected), target: target)
         .toList();
 
-    expect(statuses, hasLength(1));
-    expect(statuses.single.phase, FlashPhase.failed);
-    expect(statuses.single.message, contains('Flashing is not implemented yet'));
+    expect(statuses.length, greaterThan(1));
+    double previousProgress = -1;
+    for (final status in statuses.take(statuses.length - 1)) {
+      expect(status.phase.isActive, isTrue);
+      expect(status.progress, isNotNull);
+      expect(status.progress!, greaterThan(previousProgress));
+      previousProgress = status.progress!;
+    }
+    expect(statuses.last.phase, FlashPhase.completed);
+    expect(statuses.last.progress, 1.0);
+    expect(statuses.last.message, contains('Real flashing is not connected yet'));
   });
 }
