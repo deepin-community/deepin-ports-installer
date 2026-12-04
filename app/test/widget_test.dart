@@ -624,6 +624,225 @@ void main() {
     );
   });
 
+  testWidgets(
+      'Step 2 filters targets by Step 1 flash method and clears incompatible targets',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Select visionfive-2 (dd-whole -> block): only block targets are visible.
+    await tester.tap(find.text('Select device'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select target'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mock USB Drive'), findsOneWidget);
+    expect(find.text('Mock SD Card'), findsOneWidget);
+    expect(find.text('Mock Fastboot Device'), findsNothing);
+    expect(find.text('Mock RockUSB Device'), findsNothing);
+
+    await tester.tap(find.text('Mock USB Drive'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mock USB Drive'), findsOneWidget);
+
+    // 2. Switch Step 1 to radxa-rock-5 (rk-root -> rockusb): previous block target is cleared.
+    await tester.tap(find.text('visionfive-2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'radxa-rock-5');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('radxa-rock-5'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+    await tester.ensureVisible(confirmFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(confirmFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mock USB Drive'), findsNothing);
+    expect(find.text('Select target'), findsOneWidget);
+
+    await tester.tap(find.text('Select target'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mock RockUSB Device'), findsOneWidget);
+    expect(find.text('Mock USB Drive'), findsNothing);
+    expect(find.text('Mock SD Card'), findsNothing);
+    expect(find.text('Mock Fastboot Device'), findsNothing);
+
+    await tester.tap(find.text('Mock RockUSB Device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mock RockUSB Device'), findsOneWidget);
+
+    // 3. Switch Step 1 to eic7700-sbc with Fastboot (fastboot): shows only Fastboot target.
+    await tester.tap(find.text('radxa-rock-5'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'eic7700-sbc');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('eic7700-sbc'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fastboot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(confirmFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(confirmFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select target'), findsOneWidget);
+    await tester.tap(find.text('Select target'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mock Fastboot Device'), findsOneWidget);
+    expect(find.text('Mock USB Drive'), findsNothing);
+    expect(find.text('Mock RockUSB Device'), findsNothing);
+  });
+
+  testWidgets(
+      'TargetSelectContent shows method-specific prompts when no matching targets exist',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    const blockOnlyTargets = [
+      TargetDevice(
+        id: '/dev/sdb',
+        name: 'USB Drive',
+        description: '/dev/sdb',
+        sizeBytes: 32000000000,
+        busType: 'USB',
+      ),
+    ];
+
+    // Fastboot mode with only block drives connected -> shows Fastboot prompt.
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 320,
+              child: TargetSelectContent(
+                targets: blockOnlyTargets,
+                requiredKind: TargetKind.fastboot,
+                onCancel: () {},
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('USB Drive'), findsNothing);
+    expect(find.text('No Fastboot devices detected.'), findsOneWidget);
+    expect(
+      find.text(
+        'Boot the board into Fastboot mode, connect via USB, then click Refresh.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNull,
+    );
+
+    // RockUSB mode in Chinese locale -> shows localized RockUSB prompt.
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 320,
+              child: TargetSelectContent(
+                targets: blockOnlyTargets,
+                requiredKind: TargetKind.rockusb,
+                onCancel: () {},
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('未检测到 RockUSB 设备。'), findsOneWidget);
+    expect(
+      find.text('请将开发板进入 MaskROM 或 Loader 模式并通过 USB 连接后点击刷新。'),
+      findsOneWidget,
+    );
+
+    // Block mode with empty target list -> shows removable storage prompt.
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 320,
+              child: TargetSelectContent(
+                targets: const [],
+                requiredKind: TargetKind.block,
+                onCancel: () {},
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No removable storage devices detected.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Insert an SD card or USB drive, then click Refresh.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('title bar supports drag, minimize, and close controls', (
     tester,
   ) async {

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models/device.dart';
+import '../core/models/target.dart';
 import 'app_localizations.dart';
 import 'app_localizations_en.dart';
 
@@ -84,6 +85,26 @@ extension ExtraFileRoleL10n on ExtraFileRole {
             'u-boot.itb',
           _ => 'u-boot.bin',
         },
+    };
+  }
+}
+
+extension TargetKindL10n on TargetKind? {
+  String noTargetsTitle(AppLocalizations l10n) {
+    return switch (this) {
+      TargetKind.block => l10n.noBlockTargetsTitle,
+      TargetKind.fastboot => l10n.noFastbootTargetsTitle,
+      TargetKind.rockusb => l10n.noRockusbTargetsTitle,
+      null => l10n.noTargetsTitle,
+    };
+  }
+
+  String noTargetsHint(AppLocalizations l10n) {
+    return switch (this) {
+      TargetKind.block => l10n.noBlockTargetsHint,
+      TargetKind.fastboot => l10n.noFastbootTargetsHint,
+      TargetKind.rockusb => l10n.noRockusbTargetsHint,
+      null => l10n.noTargetsHint,
     };
   }
 }

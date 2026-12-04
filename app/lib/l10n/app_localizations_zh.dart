@@ -140,4 +140,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get latestOnlineImageHint => '将使用最新的在线镜像。';
+
+  @override
+  String get noTargetsTitle => '未检测到目标设备。';
+
+  @override
+  String get noTargetsHint => '请连接支持的设备后点击刷新。';
+
+  @override
+  String get noBlockTargetsTitle => '未检测到可用的存储设备。';
+
+  @override
+  String get noBlockTargetsHint => '请插入 SD 卡或 U 盘后点击刷新。';
+
+  @override
+  String get noFastbootTargetsTitle => '未检测到 Fastboot 设备。';
+
+  @override
+  String get noFastbootTargetsHint => '请将开发板进入 Fastboot 模式并通过 USB 连接后点击刷新。';
+
+  @override
+  String get noRockusbTargetsTitle => '未检测到 RockUSB 设备。';
+
+  @override
+  String get noRockusbTargetsHint =>
+      '请将开发板进入 MaskROM 或 Loader 模式并通过 USB 连接后点击刷新。';
 }

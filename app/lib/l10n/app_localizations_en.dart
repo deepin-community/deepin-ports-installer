@@ -147,4 +147,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get latestOnlineImageHint => 'Latest online image will be used.';
+
+  @override
+  String get noTargetsTitle => 'No target drives detected.';
+
+  @override
+  String get noTargetsHint => 'Connect a supported device, then click Refresh.';
+
+  @override
+  String get noBlockTargetsTitle => 'No removable storage devices detected.';
+
+  @override
+  String get noBlockTargetsHint =>
+      'Insert an SD card or USB drive, then click Refresh.';
+
+  @override
+  String get noFastbootTargetsTitle => 'No Fastboot devices detected.';
+
+  @override
+  String get noFastbootTargetsHint =>
+      'Boot the board into Fastboot mode, connect via USB, then click Refresh.';
+
+  @override
+  String get noRockusbTargetsTitle => 'No RockUSB devices detected.';
+
+  @override
+  String get noRockusbTargetsHint =>
+      'Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh.';
 }

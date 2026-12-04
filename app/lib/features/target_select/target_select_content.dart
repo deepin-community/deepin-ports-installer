@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
+import '../../l10n/flash_l10n.dart';
 import '../../theme/app_theme.dart';
 
 /// Target drive selection view, decoupled from the dialog shell so it can be
@@ -14,12 +15,14 @@ class TargetSelectContent extends ConsumerStatefulWidget {
     required this.onConfirm,
     this.targets,
     this.initialSelection,
+    this.requiredKind,
   });
 
   final VoidCallback onCancel;
   final ValueChanged<TargetDevice> onConfirm;
   final List<TargetDevice>? targets;
   final TargetDevice? initialSelection;
+  final TargetKind? requiredKind;
 
   @override
   ConsumerState<TargetSelectContent> createState() =>
@@ -36,14 +39,27 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
         widget.initialSelection ?? ref.read(installerStateProvider).selectedTarget;
   }
 
+  List<TargetDevice> _filterTargets(
+    List<TargetDevice> allTargets,
+    TargetKind? requiredKind,
+  ) {
+    if (requiredKind == null) return allTargets;
+    return allTargets
+        .where((target) => target.kind == requiredKind)
+        .toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
+    final effectiveKind = widget.requiredKind ??
+        ref.watch(installerStateProvider).requiredTargetKind;
     final asyncTargets = widget.targets != null
         ? AsyncData(widget.targets!)
         : ref.watch(targetsProvider);
     final targets = asyncTargets.maybeWhen(
-      data: (value) => value,
+      data: (value) => _filterTargets(value, effectiveKind),
       orElse: () => const <TargetDevice>[],
     );
     final canConfirm = _selected != null && targets.contains(_selected);
@@ -85,29 +101,63 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                   ),
                 ),
               ),
-              data: (value) => value.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No target drives detected.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: palette.textFaint,
-                        ),
+              data: (value) {
+                final filtered = _filterTargets(value, effectiveKind);
+                if (filtered.isEmpty) {
+                  final isUsbKind = effectiveKind == TargetKind.fastboot ||
+                      effectiveKind == TargetKind.rockusb;
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isUsbKind
+                                ? Icons.usb_rounded
+                                : Icons.storage_outlined,
+                            size: 28,
+                            color: palette.textFaint,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            effectiveKind.noTargetsTitle(l10n),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            effectiveKind.noTargetsHint(l10n),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textSoft,
+                            ),
+                          ),
+                        ],
                       ),
-                    )
-                  : ListView.separated(
-                      itemCount: value.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final target = value[index];
-                        final isSelected = _selected == target;
-                        return _TargetOptionTile(
-                          target: target,
-                          isSelected: isSelected,
-                          onTap: () => setState(() => _selected = target),
-                        );
-                      },
                     ),
+                  );
+                }
+
+                return ListView.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final target = filtered[index];
+                    final isSelected = _selected == target;
+                    return _TargetOptionTile(
+                      target: target,
+                      isSelected: isSelected,
+                      onTap: () => setState(() => _selected = target),
+                    );
+                  },
+                );
+              },
             ),
           ),
           const SizedBox(height: 12),

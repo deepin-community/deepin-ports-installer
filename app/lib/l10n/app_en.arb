@@ -57,5 +57,13 @@
   },
   "selectLocalImagePlaceholder": "Select local image...",
   "selectLocalImageDialogTitle": "Select local image file",
-  "latestOnlineImageHint": "Latest online image will be used."
+  "latestOnlineImageHint": "Latest online image will be used.",
+  "noTargetsTitle": "No target drives detected.",
+  "noTargetsHint": "Connect a supported device, then click Refresh.",
+  "noBlockTargetsTitle": "No removable storage devices detected.",
+  "noBlockTargetsHint": "Insert an SD card or USB drive, then click Refresh.",
+  "noFastbootTargetsTitle": "No Fastboot devices detected.",
+  "noFastbootTargetsHint": "Boot the board into Fastboot mode, connect via USB, then click Refresh.",
+  "noRockusbTargetsTitle": "No RockUSB devices detected.",
+  "noRockusbTargetsHint": "Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh."
 }

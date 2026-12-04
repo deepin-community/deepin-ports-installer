@@ -56,6 +56,15 @@ class InstallerState {
     return source is CatalogDeviceSource ? source.device : null;
   }
 
+  TargetKind? get requiredTargetKind {
+    final source = selectedSource;
+    return switch (source) {
+      CatalogDeviceSource(:final device) => device.requiredTargetKind,
+      LocalFileSource() => TargetKind.block,
+      null => null,
+    };
+  }
+
   bool get canFlash => selectedSource != null && selectedTarget != null;
 
   InstallerState copyWith({
@@ -82,12 +91,22 @@ class InstallerNotifier extends Notifier<InstallerState> {
   InstallerState build() => const InstallerState();
 
   void selectDevice(SelectedDevice device) {
-    state = state.copyWith(selectedSource: CatalogDeviceSource(device));
+    final requiredKind = device.requiredTargetKind;
+    final clearTarget = state.selectedTarget != null &&
+        requiredKind != null &&
+        state.selectedTarget!.kind != requiredKind;
+    state = state.copyWith(
+      selectedSource: CatalogDeviceSource(device),
+      selectedTarget: clearTarget ? null : _unset,
+    );
   }
 
   void selectLocalFile(String path, {String? displayName}) {
+    final clearTarget = state.selectedTarget != null &&
+        state.selectedTarget!.kind != TargetKind.block;
     state = state.copyWith(
       selectedSource: LocalFileSource(path, displayName: displayName),
+      selectedTarget: clearTarget ? null : _unset,
     );
   }
 

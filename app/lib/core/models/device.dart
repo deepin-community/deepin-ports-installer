@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'target.dart';
+
 /// Supported CPU architectures matching `crates/shared/src/catalog/arch.rs`.
 enum DeviceArch {
   riscv('RISC-V', 'riscv'),
@@ -31,6 +33,28 @@ enum FlashViaKind {
   const FlashViaKind(this.id);
 
   final String id;
+
+  TargetKind get targetKind {
+    return switch (this) {
+      FlashViaKind.ddWhole ||
+      FlashViaKind.isoWrite ||
+      FlashViaKind.ddBootRoot ||
+      FlashViaKind.ddEfiRoot ||
+      FlashViaKind.ddRoot ||
+      FlashViaKind.ddTh1520 ||
+      FlashViaKind.ddA733 =>
+        TargetKind.block,
+      FlashViaKind.fastboot ||
+      FlashViaKind.fastbootTh1520 ||
+      FlashViaKind.fastbootSpacemit =>
+        TargetKind.fastboot,
+      FlashViaKind.rkLoader ||
+      FlashViaKind.rkRoot ||
+      FlashViaKind.rkSpi ||
+      FlashViaKind.rkIdbloaderUboot =>
+        TargetKind.rockusb,
+    };
+  }
 }
 
 /// User-supplied extra file roles matching `Role::is_extra()` in
@@ -124,6 +148,18 @@ class SelectedDevice {
   final String? flashVia;
   final String? localImagePath;
   final Map<String, String> extraFiles;
+
+  FlashMethod? get selectedFlashMethod {
+    if (group.flashMethods.isEmpty) return null;
+    for (final method in group.flashMethods) {
+      if (method.id == flashVia) {
+        return method;
+      }
+    }
+    return group.flashMethods.first;
+  }
+
+  TargetKind? get requiredTargetKind => selectedFlashMethod?.via.targetKind;
 
   bool isSameDevice(DeviceGroup otherGroup, String otherModel) {
     return group.arch == otherGroup.arch &&

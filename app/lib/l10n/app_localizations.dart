@@ -344,6 +344,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Latest online image will be used.'**
   String get latestOnlineImageHint;
+
+  /// No description provided for @noTargetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No target drives detected.'**
+  String get noTargetsTitle;
+
+  /// No description provided for @noTargetsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a supported device, then click Refresh.'**
+  String get noTargetsHint;
+
+  /// No description provided for @noBlockTargetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No removable storage devices detected.'**
+  String get noBlockTargetsTitle;
+
+  /// No description provided for @noBlockTargetsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Insert an SD card or USB drive, then click Refresh.'**
+  String get noBlockTargetsHint;
+
+  /// No description provided for @noFastbootTargetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No Fastboot devices detected.'**
+  String get noFastbootTargetsTitle;
+
+  /// No description provided for @noFastbootTargetsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Boot the board into Fastboot mode, connect via USB, then click Refresh.'**
+  String get noFastbootTargetsHint;
+
+  /// No description provided for @noRockusbTargetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No RockUSB devices detected.'**
+  String get noRockusbTargetsTitle;
+
+  /// No description provided for @noRockusbTargetsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Boot the board into MaskROM or Loader mode, connect via USB, then click Refresh.'**
+  String get noRockusbTargetsHint;
 }
 
 class _AppLocalizationsDelegate

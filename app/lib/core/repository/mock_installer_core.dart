@@ -245,6 +245,22 @@ class MockInstallerCore implements InstallerCore {
       sizeBytes: 64000000000,
       busType: 'MMC',
     ),
+    TargetDevice(
+      id: '/dev/bus/usb/001/004',
+      name: 'Mock Fastboot Device',
+      description: 'Fastboot · /dev/bus/usb/001/004',
+      sizeBytes: null,
+      busType: 'USB',
+      kind: TargetKind.fastboot,
+    ),
+    TargetDevice(
+      id: '/dev/bus/usb/001/005',
+      name: 'Mock RockUSB Device',
+      description: 'RockUSB · /dev/bus/usb/001/005',
+      sizeBytes: null,
+      busType: 'USB',
+      kind: TargetKind.rockusb,
+    ),
   ];
 
   @override
