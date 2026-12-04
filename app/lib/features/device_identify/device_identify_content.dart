@@ -836,63 +836,23 @@ class _DeviceOptionsPane extends StatelessWidget {
                       ],
                       if (showMethodSelector) ...[
                         if (showLocalImagePicker) const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Text(
-                              'Flash method',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            HelpBubbleIcon(message: method.description),
-                          ],
+                        Text(
+                          'Flash method',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
-                        Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: palette.surface,
-                            border: Border.all(color: palette.borderStrong),
+                        for (int i = 0; i < methods.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 6),
+                          _FlashMethodOptionTile(
+                            method: methods[i],
+                            isSelected: methods[i].id == method.id,
+                            onTap: () => onSelectMethod(methods[i].id),
                           ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: method.id,
-                              isExpanded: true,
-                              isDense: true,
-                              dropdownColor: palette.canvas,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: palette.textStrong,
-                              ),
-                              icon: Icon(
-                                Icons.expand_more,
-                                size: 18,
-                                color: palette.textSoft,
-                              ),
-                              items: [
-                                for (final item in methods)
-                                  DropdownMenuItem<String>(
-                                    value: item.id,
-                                    child: Text(
-                                      item.id,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  onSelectMethod(value);
-                                }
-                              },
-                            ),
-                          ),
-                        ),
+                        ],
                       ],
                       if (method.extraFiles.isNotEmpty) ...[
                         if (showLocalImagePicker || showMethodSelector)
@@ -934,6 +894,85 @@ class _DeviceOptionsPane extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _FlashMethodOptionTile extends StatelessWidget {
+  const _FlashMethodOptionTile({
+    required this.method,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final FlashMethod method;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  IconData _methodIcon() {
+    if (method.id.startsWith('fastboot') || method.id.startsWith('rk-')) {
+      return Icons.usb_rounded;
+    }
+    return Icons.storage_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Material(
+      color: isSelected ? palette.primarySoft : palette.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: isSelected ? palette.primaryBorder : palette.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _methodIcon(),
+                size: 18,
+                color: isSelected ? palette.primaryText : palette.textMuted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        method.id,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: isSelected
+                              ? palette.primaryText
+                              : palette.textStrong,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    HelpBubbleIcon(message: method.description),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                isSelected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: 18,
+                color: isSelected ? palette.primary : palette.borderHover,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

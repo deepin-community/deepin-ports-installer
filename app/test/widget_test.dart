@@ -235,23 +235,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Default method is rk-root (needsImage = true, no extra files).
+    // Default method is rk-root (needsImage = true, no extra files), rendered as radio tiles.
+    expect(find.byType(DropdownButton<String>), findsNothing);
     expect(find.text('Flash method'), findsOneWidget);
     expect(find.text('rk-root'), findsOneWidget);
+    expect(find.text('rk-loader'), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(4));
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Local'), findsOneWidget);
     expect(find.text('Required files'), findsNothing);
     expect(find.text('Write root partition image over RockUSB'), findsNothing);
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNotNull,
-    );
+    final confirmButtonFinder = find.widgetWithText(FilledButton, 'Confirm');
+    await tester.ensureVisible(confirmButtonFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNotNull);
 
-    // Hovering the Flash method ? icon shows its speech-bubble description.
+    // Hovering the rk-root ? icon shows its speech-bubble description.
+    final rkRootHelpFinder = find.byType(HelpBubbleIcon).first;
+    await tester.ensureVisible(rkRootHelpFinder);
+    await tester.pumpAndSettle();
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.byType(HelpBubbleIcon).first));
+    await mouse.moveTo(tester.getCenter(rkRootHelpFinder));
     await tester.pumpAndSettle();
     expect(find.text('Write root partition image over RockUSB'), findsOneWidget);
 
@@ -259,10 +266,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Write root partition image over RockUSB'), findsNothing);
 
-    // Switch to rk-loader (needsImage = false, requires SPL Loader).
-    await tester.tap(find.byType(DropdownButton<String>));
+    // Switch to rk-loader (needsImage = false, requires SPL Loader) by tapping the tile.
+    await tester.ensureVisible(find.text('rk-loader'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('rk-loader').last);
+    await tester.tap(find.text('rk-loader'));
     await tester.pumpAndSettle();
 
     expect(find.text('Online'), findsNothing);
@@ -271,13 +278,13 @@ void main() {
     expect(find.text('SPL Loader'), findsOneWidget);
     expect(find.text('rk35XX_spl_loader_*.bin'), findsNothing);
     expect(find.text('Select required files to continue'), findsNothing);
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNull);
 
     // Hovering the SPL Loader ? icon shows its filename pattern bubble.
-    await mouse.moveTo(tester.getCenter(find.byType(HelpBubbleIcon).last));
+    final splHelpFinder = find.byType(HelpBubbleIcon).last;
+    await tester.ensureVisible(splHelpFinder);
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(splHelpFinder));
     await tester.pumpAndSettle();
     expect(find.text('rk35XX_spl_loader_*.bin'), findsOneWidget);
 
@@ -288,48 +295,52 @@ void main() {
     expect(find.text('Browse'), findsNothing);
 
     // Pick SPL Loader file by tapping the file picker field directly.
-    await tester.tap(find.text('Select rk35XX_spl_loader_*.bin'));
+    final splFieldFinder = find.text('Select rk35XX_spl_loader_*.bin');
+    await tester.ensureVisible(splFieldFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(splFieldFinder);
     await tester.pumpAndSettle();
 
     expect(find.text('rk3588_spl_loader_v1.15.bin'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNotNull,
-    );
+    await tester.ensureVisible(confirmButtonFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNotNull);
 
     // Clear the picked file disables Confirm again.
-    await tester.tap(find.byIcon(Icons.close).last);
+    final clearFinder = find.byIcon(Icons.close).last;
+    await tester.ensureVisible(clearFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(clearFinder);
     await tester.pumpAndSettle();
     expect(find.text('rk3588_spl_loader_v1.15.bin'), findsNothing);
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNull,
-    );
+    expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNull);
 
-    // Switch to rk-idbloader-uboot (requires idbloader + uboot).
-    await tester.tap(find.byType(DropdownButton<String>));
+    // Switch to rk-idbloader-uboot (requires idbloader + uboot) by tapping the tile.
+    await tester.ensureVisible(find.text('rk-idbloader-uboot'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('rk-idbloader-uboot').last);
+    await tester.tap(find.text('rk-idbloader-uboot'));
     await tester.pumpAndSettle();
 
     expect(find.text('IDBLoader'), findsOneWidget);
     expect(find.text('U-Boot'), findsOneWidget);
 
-    await tester.tap(find.text('Select idbloader.img'));
+    final idbFinder = find.text('Select idbloader.img');
+    await tester.ensureVisible(idbFinder);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNull,
-    );
-
-    await tester.tap(find.text('Select u-boot.itb'));
+    await tester.tap(idbFinder);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNull);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    final ubootFinder = find.text('Select u-boot.itb');
+    await tester.ensureVisible(ubootFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(ubootFinder);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(confirmButtonFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirmButtonFinder).onPressed, isNotNull);
+
+    await tester.tap(confirmButtonFinder);
     await tester.pumpAndSettle();
 
     expect(confirmed?.model, 'radxa-rock-5');
@@ -469,6 +480,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('fastboot-th1520'), findsOneWidget);
+    expect(find.text('dd-th1520'), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsOneWidget);
     expect(find.text('th1520.tar.xz'), findsOneWidget);
     expect(find.text('custom-uboot.bin'), findsOneWidget);
     expect(
