@@ -1107,6 +1107,7 @@ void main() {
     expect(find.text('Downloading'), findsOneWidget);
     expect(find.text('2/5'), findsOneWidget);
     expect(find.text('35%'), findsOneWidget);
+    expect(find.byIcon(Icons.download_rounded), findsOneWidget);
     expect(find.text('Downloading visionfive-2 image...'), findsNothing);
 
     // Update stream while hovered -> bubble reflects live step & progress.
@@ -1125,6 +1126,16 @@ void main() {
     expect(find.text('Writing'), findsOneWidget);
     expect(find.text('5/5'), findsOneWidget);
     expect(find.text('82%'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Writing'),
+          matching: find.byType(Container),
+        ).first,
+        matching: find.byIcon(Icons.bolt_rounded),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Writing visionfive-2 to /dev/sdb...'), findsNothing);
 
     // Moving mouse away hides bubble.
@@ -1173,6 +1184,7 @@ void main() {
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('5/5'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     expect(find.text('Flash finished successfully.'), findsNothing);
   });
 
@@ -1213,6 +1225,7 @@ void main() {
     expect(find.text('正在校验'), findsOneWidget);
     expect(find.text('3/4'), findsOneWidget);
     expect(find.text('60%'), findsOneWidget);
+    expect(find.byIcon(Icons.verified_user_rounded), findsOneWidget);
     expect(find.text('正在校验 SHA256 校验和...'), findsNothing);
   });
 }

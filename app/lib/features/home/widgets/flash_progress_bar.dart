@@ -219,26 +219,17 @@ class _ProgressBubbleContent extends StatelessWidget {
   final Color fillColor;
 
   Widget _buildStatusIndicator(AppPalette palette) {
-    return switch (status.phase) {
-      FlashPhase.completed => Icon(
-          Icons.check_circle_rounded,
-          size: 14,
-          color: palette.success,
-        ),
-      FlashPhase.failed => Icon(
-          Icons.error_rounded,
-          size: 14,
-          color: palette.danger,
-        ),
-      _ => Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: palette.primaryBorder,
-          ),
-        ),
+    final (icon, color) = switch (status.phase) {
+      FlashPhase.idle => (Icons.circle_outlined, palette.textFaint),
+      FlashPhase.preparing => (Icons.hourglass_top_rounded, palette.textInverse),
+      FlashPhase.downloading => (Icons.download_rounded, palette.textInverse),
+      FlashPhase.extracting => (Icons.unarchive_rounded, palette.textInverse),
+      FlashPhase.verifying => (Icons.verified_user_rounded, palette.textInverse),
+      FlashPhase.writing => (Icons.bolt_rounded, palette.textInverse),
+      FlashPhase.completed => (Icons.check_circle_rounded, palette.success),
+      FlashPhase.failed => (Icons.error_rounded, palette.danger),
     };
+    return Icon(icon, size: 14, color: color);
   }
 
   @override
