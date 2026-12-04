@@ -961,14 +961,6 @@ class _FlashMethodOptionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Icon(
-                isSelected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                size: 18,
-                color: isSelected ? palette.primary : palette.borderHover,
-              ),
             ],
           ),
         ),

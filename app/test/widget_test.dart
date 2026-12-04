@@ -235,13 +235,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Default method is rk-root (needsImage = true, no extra files), rendered as radio tiles.
+    // Default method is rk-root (needsImage = true, no extra files), rendered as option tiles.
     expect(find.byType(DropdownButton<String>), findsNothing);
     expect(find.text('Flash method'), findsOneWidget);
     expect(find.text('rk-root'), findsOneWidget);
     expect(find.text('rk-loader'), findsOneWidget);
-    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
-    expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(4));
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Local'), findsOneWidget);
     expect(find.text('Required files'), findsNothing);
@@ -481,8 +481,8 @@ void main() {
 
     expect(find.text('fastboot-th1520'), findsOneWidget);
     expect(find.text('dd-th1520'), findsOneWidget);
-    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
-    expect(find.byIcon(Icons.radio_button_unchecked), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('th1520.tar.xz'), findsOneWidget);
     expect(find.text('custom-uboot.bin'), findsOneWidget);
     expect(
@@ -687,6 +687,8 @@ void main() {
 
     await tester.tap(find.text('T-Head Fastboot (1234:5678)'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
     expect(confirmed?.id, '/dev/bus/usb/001/004');
