@@ -2394,13 +2394,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('4K sector alignment'), findsOneWidget);
-      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+      final align4kCheckbox = find.descendant(
+        of: find
+            .ancestor(
+              of: find.text('4K sector alignment'),
+              matching: find.byType(GestureDetector),
+            )
+            .first,
+        matching: find.byType(Checkbox),
+      );
+      expect(tester.widget<Checkbox>(align4kCheckbox).value, isFalse);
 
       await tester.ensureVisible(find.text('4K sector alignment'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(align4kCheckbox);
       await tester.pumpAndSettle();
-      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      expect(tester.widget<Checkbox>(align4kCheckbox).value, isTrue);
 
       final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
       await tester.ensureVisible(confirmFinder);
@@ -2474,4 +2483,197 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'device dialog shows verify files option only in Online mode and tracks toggle',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      SelectedDevice? confirmed;
+
+      Finder verifyCheckboxFinder() => find.descendant(
+        of: find
+            .ancestor(
+              of: find.text('Verify file checksums'),
+              matching: find.byType(GestureDetector),
+            )
+            .first,
+        matching: find.byType(Checkbox),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 672,
+                height: 384,
+                child: DeviceIdentifyContent(
+                  onConfirm: (device) => confirmed = device,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verify file checksums'), findsOneWidget);
+      expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isTrue);
+
+      await tester.tap(verifyCheckboxFinder());
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isFalse);
+
+      await tester.tap(find.text('Local'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify file checksums'), findsNothing);
+
+      await tester.tap(find.text('Online'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify file checksums'), findsOneWidget);
+      expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isFalse);
+
+      // Switching to a different SoC resets verifyFiles to true and hides when needsImage is false.
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('Radxa ROCK 5'),
+        ),
+        120,
+        scrollable: find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('Radxa ROCK 5'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Verify file checksums'), findsOneWidget);
+      expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isTrue);
+
+      await tester.tap(find.text('RockUSB SPL Loader'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify file checksums'), findsNothing);
+
+      await tester.tap(find.text('Disk Write (Root)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify file checksums'), findsOneWidget);
+      expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isTrue);
+
+      await tester.ensureVisible(find.text('Verify file checksums'));
+      await tester.pumpAndSettle();
+      await tester.tap(verifyCheckboxFinder());
+      await tester.pumpAndSettle();
+      final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+      await tester.ensureVisible(confirmFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmFinder);
+      await tester.pumpAndSettle();
+
+      expect(confirmed?.flashVia, 'dd-root');
+      expect(confirmed?.verifyFiles, isFalse);
+    },
+  );
+
+  testWidgets(
+    'device dialog restores verifyFiles from initialSelection and localizes in zh',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final groups = (await const MockInstallerCore().listDeviceGroups())
+          .getOrThrow();
+      final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
+      SelectedDevice? confirmed;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            locale: const Locale('zh'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 672,
+                height: 384,
+                child: DeviceIdentifyContent(
+                  initialSelection: SelectedDevice(
+                    group: jh7110,
+                    model: 'visionfive-2',
+                    flashVia: 'dd-whole',
+                    verifyFiles: false,
+                  ),
+                  onConfirm: (device) => confirmed = device,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('启用文件校验'), findsOneWidget);
+      final zhVerifyCheckbox = find.descendant(
+        of: find
+            .ancestor(
+              of: find.text('启用文件校验'),
+              matching: find.byType(GestureDetector),
+            )
+            .first,
+        matching: find.byType(Checkbox),
+      );
+      expect(tester.widget<Checkbox>(zhVerifyCheckbox).value, isFalse);
+
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await tester.pumpAndSettle();
+      expect(confirmed?.verifyFiles, isFalse);
+    },
+  );
+
+  test('preview flash skips verifying phase when verifyFiles is false', () async {
+    const core = MockInstallerCore(flashTickInterval: Duration.zero);
+    final groups = (await core.listDeviceGroups()).getOrThrow();
+    final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
+    final target = (await core.listTargets()).getOrThrow().firstWhere(
+      (t) => t.kind == TargetKindDto.block,
+    );
+    final device = SelectedDevice(
+      group: jh7110,
+      model: 'visionfive-2',
+      flashVia: 'dd-whole',
+      verifyFiles: false,
+    );
+
+    final statuses = (await core
+            .flash(source: CatalogDeviceSource(device), target: target)
+            .toList())
+        .map((e) => e.getOrThrow())
+        .toList();
+
+    expect(statuses.any((s) => s.phase == FlashPhase.verifying), isFalse);
+    expect(statuses.last.totalSteps, 5);
+    expect(statuses.last.stepIndex, 5);
+    expect(statuses.last.phase, FlashPhase.completed);
+    expect(statuses.last.message, contains('verification skipped'));
+  });
 }

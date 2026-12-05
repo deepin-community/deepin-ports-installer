@@ -38,6 +38,12 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
           (selectedMethod?.supportsSectorSize ?? false)
       ? ', ${source.device.sectorSize}B sectors'
       : '';
+  final isOnlineImage = !isExtraOnly && !isLocalImage;
+  final verifyFiles =
+      source is! CatalogDeviceSource || source.device.verifyFiles;
+  final skipVerifySuffix = isOnlineImage && !verifyFiles
+      ? ', verification skipped'
+      : '';
 
   final List<_PreviewTick> ticks;
   final int totalSteps;
@@ -144,7 +150,9 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
     final versionLabel = selectedOnline != null
         ? '${selectedOnline.variant} (${selectedOnline.formattedDate})'
         : 'latest online image';
-    totalSteps = needsSync ? 6 : 5;
+    totalSteps = (verifyFiles ? 5 : 4) + (needsSync ? 1 : 0);
+    final writeStepIndex = verifyFiles ? 5 : 4;
+    final syncStepIndex = writeStepIndex + 1;
     ticks = [
       (
         phase: FlashPhase.preparing,
@@ -188,35 +196,37 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
         stepIndex: 3,
         message: 'Extracting archive for $sourceLabel (preview)...',
       ),
-      (
-        phase: FlashPhase.verifying,
-        progress: 0.65,
-        stepIndex: 4,
-        message: 'Verifying checksums for $sourceLabel (preview)...',
-      ),
-      (
-        phase: FlashPhase.verifying,
-        progress: 0.72,
-        stepIndex: 4,
-        message: 'Checksums verified for $sourceLabel (preview).',
-      ),
+      if (verifyFiles) ...[
+        (
+          phase: FlashPhase.verifying,
+          progress: 0.65,
+          stepIndex: 4,
+          message: 'Verifying checksums for $sourceLabel (preview)...',
+        ),
+        (
+          phase: FlashPhase.verifying,
+          progress: 0.72,
+          stepIndex: 4,
+          message: 'Checksums verified for $sourceLabel (preview).',
+        ),
+      ],
       (
         phase: FlashPhase.writing,
         progress: 0.85,
-        stepIndex: 5,
+        stepIndex: writeStepIndex,
         message: 'Writing $sourceLabel to $targetId (preview)...',
       ),
       (
         phase: FlashPhase.writing,
         progress: 1.0,
-        stepIndex: 5,
+        stepIndex: writeStepIndex,
         message: 'Writing $sourceLabel to $targetId (preview)...',
       ),
       if (needsSync)
         (
           phase: FlashPhase.syncing,
           progress: null,
-          stepIndex: 6,
+          stepIndex: syncStepIndex,
           message: 'Syncing $targetId (preview)...',
         ),
     ];
@@ -244,7 +254,7 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
       stepIndex: totalSteps,
       totalSteps: totalSteps,
       message:
-          'Preview flash completed ($sourceLabel -> $targetId$sectorSuffix). Real flashing is not connected yet.',
+          'Preview flash completed ($sourceLabel -> $targetId$sectorSuffix$skipVerifySuffix). Real flashing is not connected yet.',
     ),
   );
 }

@@ -25,6 +25,8 @@
   "flashMethodSectionTitle": "刷写方式",
   "align4kLabel": "启用 4K 对齐",
   "align4kHelp": "使用 4096 字节扇区（4Kn），通常为 UFS 模块强制要求。",
+  "verifyFilesLabel": "启用文件校验",
+  "verifyFilesHelp": "刷写前校验文件完整性（SHA-256）。",
   "requiredFilesSectionTitle": "所需文件",
   "failedToScanTargets": "扫描目标设备失败：{error}",
   "refreshLabel": "刷新",

@@ -64,6 +64,7 @@ class SelectedDevice {
     this.localImagePath,
     this.extraFiles = const {},
     this.sectorSize = defaultSectorSize,
+    this.verifyFiles = true,
   });
 
   final DeviceGroupDto group;
@@ -73,6 +74,7 @@ class SelectedDevice {
   final String? localImagePath;
   final Map<String, String> extraFiles;
   final int sectorSize;
+  final bool verifyFiles;
 
   static const _extraFilesEquality = MapEquality<String, String>();
 
@@ -92,6 +94,7 @@ class SelectedDevice {
           onlineImage == other.onlineImage &&
           localImagePath == other.localImagePath &&
           sectorSize == other.sectorSize &&
+          verifyFiles == other.verifyFiles &&
           _extraFilesEquality.equals(extraFiles, other.extraFiles);
 
   @override
@@ -103,6 +106,7 @@ class SelectedDevice {
     onlineImage,
     localImagePath,
     sectorSize,
+    verifyFiles,
     _extraFilesEquality.hash(extraFiles),
   );
 }

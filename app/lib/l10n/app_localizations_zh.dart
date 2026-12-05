@@ -89,6 +89,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get align4kHelp => '使用 4096 字节扇区（4Kn），通常为 UFS 模块强制要求。';
 
   @override
+  String get verifyFilesLabel => '启用文件校验';
+
+  @override
+  String get verifyFilesHelp => '刷写前校验文件完整性（SHA-256）。';
+
+  @override
   String get requiredFilesSectionTitle => '所需文件';
 
   @override

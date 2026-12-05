@@ -32,6 +32,8 @@
   "flashMethodSectionTitle": "Flash method",
   "align4kLabel": "4K sector alignment",
   "align4kHelp": "Use 4096-byte sectors (4Kn), typically required by UFS modules.",
+  "verifyFilesLabel": "Verify file checksums",
+  "verifyFilesHelp": "Verify SHA-256 checksums before flashing.",
   "requiredFilesSectionTitle": "Required files",
   "failedToScanTargets": "Failed to scan targets: {error}",
   "@failedToScanTargets": {

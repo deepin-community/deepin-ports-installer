@@ -249,6 +249,18 @@ abstract class AppLocalizations {
   /// **'Use 4096-byte sectors (4Kn), typically required by UFS modules.'**
   String get align4kHelp;
 
+  /// No description provided for @verifyFilesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify file checksums'**
+  String get verifyFilesLabel;
+
+  /// No description provided for @verifyFilesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify SHA-256 checksums before flashing.'**
+  String get verifyFilesHelp;
+
   /// No description provided for @requiredFilesSectionTitle.
   ///
   /// In en, this message translates to:

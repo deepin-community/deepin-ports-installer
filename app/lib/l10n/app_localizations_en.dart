@@ -91,6 +91,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use 4096-byte sectors (4Kn), typically required by UFS modules.';
 
   @override
+  String get verifyFilesLabel => 'Verify file checksums';
+
+  @override
+  String get verifyFilesHelp => 'Verify SHA-256 checksums before flashing.';
+
+  @override
   String get requiredFilesSectionTitle => 'Required files';
 
   @override

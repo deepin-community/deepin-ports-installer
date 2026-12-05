@@ -45,6 +45,7 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.selectedOnlineImage,
     required this.localImagePath,
     required this.sectorSize,
+    required this.verifyFiles,
     required this.extraFiles,
     required this.isPickingFile,
     required this.canConfirm,
@@ -53,6 +54,7 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.onRetryImages,
     required this.onSelectMethod,
     required this.onSelectSectorSize,
+    required this.onToggleVerifyFiles,
     required this.onPickLocalImage,
     required this.onClearLocalImage,
     required this.onPickExtraFile,
@@ -68,6 +70,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
   final int sectorSize;
+  final bool verifyFiles;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
   final bool canConfirm;
@@ -76,6 +79,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
   final ValueChanged<int> onSelectSectorSize;
+  final ValueChanged<bool> onToggleVerifyFiles;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
   final ValueChanged<ExtraRequirementDto> onPickExtraFile;
@@ -170,12 +174,14 @@ class DeviceOptionsPane extends StatelessWidget {
                         selectedOnlineImage: selectedOnlineImage,
                         localImagePath: localImagePath,
                         sectorSize: sectorSize,
+                        verifyFiles: verifyFiles,
                         extraFiles: extraFiles,
                         isPickingFile: isPickingFile,
                         onSelectOnlineImage: onSelectOnlineImage,
                         onRetryImages: onRetryImages,
                         onSelectMethod: onSelectMethod,
                         onSelectSectorSize: onSelectSectorSize,
+                        onToggleVerifyFiles: onToggleVerifyFiles,
                         onPickLocalImage: onPickLocalImage,
                         onClearLocalImage: onClearLocalImage,
                         onPickExtraFile: onPickExtraFile,
@@ -200,12 +206,14 @@ class _DeviceOptionsBody extends StatelessWidget {
     required this.selectedOnlineImage,
     required this.localImagePath,
     required this.sectorSize,
+    required this.verifyFiles,
     required this.extraFiles,
     required this.isPickingFile,
     required this.onSelectOnlineImage,
     required this.onRetryImages,
     required this.onSelectMethod,
     required this.onSelectSectorSize,
+    required this.onToggleVerifyFiles,
     required this.onPickLocalImage,
     required this.onClearLocalImage,
     required this.onPickExtraFile,
@@ -220,12 +228,14 @@ class _DeviceOptionsBody extends StatelessWidget {
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
   final int sectorSize;
+  final bool verifyFiles;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
   final ValueChanged<ImageDto> onSelectOnlineImage;
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
   final ValueChanged<int> onSelectSectorSize;
+  final ValueChanged<bool> onToggleVerifyFiles;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
   final ValueChanged<ExtraRequirementDto> onPickExtraFile;
@@ -242,8 +252,10 @@ class _DeviceOptionsBody extends StatelessWidget {
         method != null && method.needsImage && !useLocalImage;
     final showLocalImagePicker =
         method != null && method.needsImage && useLocalImage;
+    final showVerifyFilesOption = showOnlineVersionPicker;
     final showSectorSizeSelector = method != null && method.supportsSectorSize;
     final hasImageSection = showLocalImagePicker || showOnlineVersionPicker;
+    final hasOptionsSection = showVerifyFilesOption || showSectorSizeSelector;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -317,17 +329,29 @@ class _DeviceOptionsBody extends StatelessWidget {
                           ),
                         ],
                       ],
-                      if (showSectorSizeSelector) ...[
+                      if (hasOptionsSection) ...[
                         if (hasImageSection ||
                             showMethodSelector ||
                             method.extras.isNotEmpty)
                           const SizedBox(height: 14),
-                        _Align4kCheckboxTile(
-                          checked: sectorSize == sectorSize4k,
-                          onChanged: (enabled) => onSelectSectorSize(
-                            enabled ? sectorSize4k : defaultSectorSize,
+                        if (showVerifyFilesOption)
+                          _OptionCheckboxTile(
+                            label: l10n.verifyFilesLabel,
+                            helpMessage: l10n.verifyFilesHelp,
+                            checked: verifyFiles,
+                            onChanged: onToggleVerifyFiles,
                           ),
-                        ),
+                        if (showVerifyFilesOption && showSectorSizeSelector)
+                          const SizedBox(height: 8),
+                        if (showSectorSizeSelector)
+                          _OptionCheckboxTile(
+                            label: l10n.align4kLabel,
+                            helpMessage: l10n.align4kHelp,
+                            checked: sectorSize == sectorSize4k,
+                            onChanged: (enabled) => onSelectSectorSize(
+                              enabled ? sectorSize4k : defaultSectorSize,
+                            ),
+                          ),
                       ],
                     ],
                   ],
@@ -348,16 +372,22 @@ class _DeviceOptionsBody extends StatelessWidget {
   }
 }
 
-class _Align4kCheckboxTile extends StatelessWidget {
-  const _Align4kCheckboxTile({required this.checked, required this.onChanged});
+class _OptionCheckboxTile extends StatelessWidget {
+  const _OptionCheckboxTile({
+    required this.label,
+    required this.helpMessage,
+    required this.checked,
+    required this.onChanged,
+  });
 
+  final String label;
+  final String helpMessage;
   final bool checked;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final l10n = context.l10n;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -373,7 +403,7 @@ class _Align4kCheckboxTile extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        l10n.align4kLabel,
+                        label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -384,7 +414,7 @@ class _Align4kCheckboxTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    HelpBubbleIcon(message: l10n.align4kHelp),
+                    HelpBubbleIcon(message: helpMessage),
                   ],
                 ),
               ),
