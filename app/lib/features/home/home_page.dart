@@ -1,7 +1,9 @@
+import 'package:flutter_confetti/flutter_confetti.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../core/models/flash_state.dart';
 import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/catalog_l10n.dart';
@@ -28,8 +30,25 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage> {
   final _targetShakeKey = GlobalKey<_ShakeBoxState>();
   final _flashShakeKey = GlobalKey<_ShakeBoxState>();
+  final List<OverlayEntry> _confettiEntries = [];
+  final List<ConfettiController> _confettiControllers = [];
   bool _isSnackBarVisible = false;
   int _snackBarToken = 0;
+
+  @override
+  void dispose() {
+    for (final controller in _confettiControllers) {
+      controller.kill();
+    }
+    _confettiControllers.clear();
+    for (final entry in _confettiEntries) {
+      if (entry.mounted) {
+        entry.remove();
+      }
+    }
+    _confettiEntries.clear();
+    super.dispose();
+  }
 
   Future<void> _openDeviceDialog() async {
     final selected = await showDeviceIdentifyDialog(context);
@@ -68,9 +87,53 @@ class _HomePageState extends ConsumerState<HomePage> {
         await ref.read(installerStateProvider.notifier).startFlashPreview();
     if (!mounted) return;
     result.fold(
-      (status) => _showMessage(status.message),
+      (status) {
+        if (status.phase == FlashPhase.completed) {
+          _launchSuccessConfetti();
+        }
+        _showMessage(status.message);
+      },
       (error) => _showMessage(error.message),
     );
+  }
+
+  void _launchSuccessConfetti() {
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+
+    const baseOptions = ConfettiOptions(
+      particleCount: 45,
+      spread: 55,
+      startVelocity: 40,
+      gravity: 0.9,
+      y: 0.88,
+      particleDuration: Duration(milliseconds: 2400),
+    );
+
+    final cannons = [
+      baseOptions.copyWith(angle: 60, x: 0.08),
+      baseOptions.copyWith(angle: 120, x: 0.92),
+    ];
+
+    for (final options in cannons) {
+      late final ConfettiController controller;
+      controller = Confetti.launch(
+        context,
+        options: options,
+        insertInOverlay: (entry) {
+          _confettiEntries.add(entry);
+          overlay.insert(entry);
+        },
+        onFinished: (entry) {
+          _confettiEntries.remove(entry);
+          _confettiControllers.remove(controller);
+          if (entry.mounted) {
+            entry.remove();
+          }
+        },
+      );
+      _confettiControllers.add(controller);
+    }
   }
 
   void _showMessage(String message) {

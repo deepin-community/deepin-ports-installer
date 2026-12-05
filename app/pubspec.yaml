@@ -41,6 +41,7 @@ dependencies:
   file_picker: ^13.4.1
   result_dart: ^2.2.0
   collection: ^1.19.1
+  flutter_confetti: ^0.9.2
 
 dev_dependencies:
   flutter_test:

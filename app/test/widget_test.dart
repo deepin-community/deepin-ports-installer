@@ -17,6 +17,7 @@ import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
+import 'package:flutter_confetti/flutter_confetti.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2124,5 +2125,122 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.byType(AppDialog), findsNothing);
+  });
+
+  testWidgets('launches confetti cannons on flash success and settles cleanly',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final controller = StreamController<AppResult<FlashStatus>>();
+    addTearDown(() {
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider
+              .overrideWithValue(_StreamingFlashCore(controller)),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select device'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('VisionFive 2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select target'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mock USB Drive'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Flash!'));
+    await tester.pump();
+    expect(find.byType(Confetti), findsNothing);
+
+    controller.add(
+      const Success(
+        FlashStatus(
+          phase: FlashPhase.completed,
+          progress: 1.0,
+          stepIndex: 5,
+          totalSteps: 5,
+          message: 'Flash finished successfully.',
+        ),
+      ),
+    );
+    await controller.close();
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(Confetti), findsNWidgets(2));
+    expect(find.text('Flash finished successfully.'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.byType(Confetti), findsNothing);
+  });
+
+  testWidgets('does not launch confetti when flash fails', (tester) async {
+    setDesktopWindowSize(tester);
+    final controller = StreamController<AppResult<FlashStatus>>();
+    addTearDown(() {
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider
+              .overrideWithValue(_StreamingFlashCore(controller)),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select device'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('VisionFive 2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select target'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mock USB Drive'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Flash!'));
+    await tester.pump();
+
+    controller.add(const Failure(FlashError('Write failed on /dev/sdb')));
+    await controller.close();
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(Confetti), findsNothing);
+    expect(find.text('Write failed on /dev/sdb'), findsOneWidget);
   });
 }
