@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
 
-import '../../src/rust/frb_generated.dart';
 import '../error/app_error.dart';
+import 'gen/frb_generated.dart';
 
 AsyncAppResult<Unit>? _initFuture;
 

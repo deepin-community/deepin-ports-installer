@@ -1,11 +1,11 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
 
-import '../../src/rust/api.dart' as rust_api;
 import '../error/app_error.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
+import '../rust/gen/api.dart' as rust_api;
 import '../rust/rust_bridge.dart';
 import 'flash_preview_stream.dart';
 import 'installer_core.dart';
