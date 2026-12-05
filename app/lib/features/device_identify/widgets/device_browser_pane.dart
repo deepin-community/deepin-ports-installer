@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/device.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/async_state_switcher.dart';
 import 'underline_tab_bar.dart';
 
 enum _ArchTab {
@@ -115,15 +116,16 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
           onSelect: (tab) => setState(() => _activeTab = tab),
         ),
         Expanded(
-          child: widget.asyncGroups.when(
-            loading: () => const Center(
+          child: AsyncValueSwitcher<List<DeviceGroup>>(
+            value: widget.asyncGroups,
+            loading: (_) => const Center(
               child: SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
-            error: (error, _) => Center(
+            error: (_, error, _) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -146,7 +148,7 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
                 ),
               ),
             ),
-            data: (_) => visibleGroups.isEmpty
+            data: (_, _) => visibleGroups.isEmpty
                 ? Center(
                     child: Text(
                       'No matching devices.',

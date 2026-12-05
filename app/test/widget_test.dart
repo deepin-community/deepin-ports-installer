@@ -1645,4 +1645,192 @@ void main() {
     expect(find.text('最新'), findsOneWidget);
     expect(find.text('25-crimson-preview'), findsOneWidget);
   });
+
+  testWidgets(
+      'loading states stay visible for minimum duration on fast async responses and during refresh',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    // 1. TargetSelectContent holds loading indicator across fast resolution and Refresh.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 320,
+              child: TargetSelectContent(
+                onCancel: () {},
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Mock USB Drive'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Mock USB Drive'), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(find.text('Mock USB Drive'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // Select a target, then tap Refresh -> Confirm disables and spinner shows.
+    await tester.tap(find.text('Mock USB Drive'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNotNull,
+    );
+
+    await tester.tap(find.text('Refresh'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      isNull,
+    );
+
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.text('Mock USB Drive'), findsOneWidget);
+
+    // 2. DeviceIdentifyContent right pane holds Loading image versions... across fast resolution.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Loading image versions...'), findsOneWidget);
+    expect(find.text('25-crimson-preview'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Loading image versions...'), findsOneWidget);
+    expect(find.text('25-crimson-preview'), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(find.text('25-crimson-preview'), findsOneWidget);
+  });
+
+  testWidgets('slow async response exceeding minimum duration displays without extra delay',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final slowTargets = Completer<List<TargetDevice>>();
+    final core = _ScriptedTargetsCore([() => slowTargets.future]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(core),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 480,
+              height: 320,
+              child: TargetSelectContent(
+                onCancel: () {},
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    slowTargets.complete(const [
+      TargetDevice(
+        id: '/dev/sdb',
+        name: 'Slow USB Drive',
+        description: '/dev/sdb',
+        sizeBytes: 32000000000,
+        busType: 'USB',
+      ),
+    ]);
+
+    // Allow microtask + 150ms cross-fade, well under another 300ms delay.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.text('Slow USB Drive'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('closing TargetSelectDialog early during loading settles cleanly',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: DeepinPortsInstallerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Select a device first so TargetSelectDialog can open.
+    await tester.tap(find.text('Select device'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    // Open TargetSelectDialog and cancel it after 50ms (mid-hold).
+    await tester.tap(find.text('Select target'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+  });
 }

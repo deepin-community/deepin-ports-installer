@@ -5,6 +5,7 @@ import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/async_state_switcher.dart';
 
 /// Target drive selection view, decoupled from the dialog shell so it can be
 /// embedded inside [AppDialog] or hosted independently.
@@ -59,6 +60,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
         ? AsyncData(widget.targets!)
         : ref.watch(targetsProvider);
     final targets = asyncTargets.maybeWhen(
+      skipLoadingOnRefresh: false,
       data: (value) => _filterTargets(value, effectiveKind),
       orElse: () => const <TargetDevice>[],
     );
@@ -70,15 +72,16 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: asyncTargets.when(
-              loading: () => const Center(
+            child: AsyncValueSwitcher<List<TargetDevice>>(
+              value: asyncTargets,
+              loading: (_) => const Center(
                 child: SizedBox(
                   width: 24,
                   height: 24,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               ),
-              error: (error, _) => Center(
+              error: (_, error, _) => Center(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -101,7 +104,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                   ),
                 ),
               ),
-              data: (value) {
+              data: (_, value) {
                 final filtered = _filterTargets(value, effectiveKind);
                 if (filtered.isEmpty) {
                   final isUsbKind = effectiveKind == TargetKind.fastboot ||

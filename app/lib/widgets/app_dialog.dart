@@ -41,8 +41,9 @@ class AppDialog extends StatelessWidget {
 }
 
 /// Displays [contentBuilder] inside an [AppDialog] with a 200ms fade + scale
-/// transition, snapshotting the dialog during animation so Impeller composites
-/// a single raster image instead of re-rasterizing scaled text glyphs per frame.
+/// transition, snapshotting the dialog while closing so Impeller composites a
+/// single raster image during dismissal without freezing live loading spinners
+/// while opening.
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   required double width,
@@ -119,8 +120,10 @@ class _AppDialogTransitionState extends State<_AppDialogTransition> {
   }
 
   void _updateSnapshotting() {
+    // Only snapshot while closing; snapshotting during forward would freeze
+    // frame 0 (often a loading spinner) until the 200ms open animation ends.
     _snapshotController.allowSnapshotting =
-        !kIsWeb && widget.animation.isAnimating;
+        !kIsWeb && widget.animation.status == AnimationStatus.reverse;
   }
 
   @override

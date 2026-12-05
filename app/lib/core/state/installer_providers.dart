@@ -29,24 +29,34 @@ final installerCoreProvider = Provider<InstallerCore>(
 
 Duration? _noRetry(int retryCount, Object error) => null;
 
+const _kMinLoadingDuration = Duration(milliseconds: 280);
+
+Future<T> _minLoading<T>(Future<T> future) async {
+  final delay = Future<void>.delayed(_kMinLoadingDuration);
+  try {
+    return await future;
+  } finally {
+    await delay;
+  }
+}
+
 typedef DeviceImageKey = ({DeviceArch arch, String soc});
 
 final deviceGroupsProvider = FutureProvider<List<DeviceGroup>>(
-  (ref) => ref.watch(installerCoreProvider).listDeviceGroups(),
+  (ref) => _minLoading(ref.watch(installerCoreProvider).listDeviceGroups()),
   retry: _noRetry,
 );
 
 final deviceImagesProvider =
     FutureProvider.family<List<OnlineImage>, DeviceImageKey>(
-  (ref, key) => ref.watch(installerCoreProvider).listImages(
-        arch: key.arch,
-        soc: key.soc,
-      ),
+  (ref, key) => _minLoading(
+    ref.watch(installerCoreProvider).listImages(arch: key.arch, soc: key.soc),
+  ),
   retry: _noRetry,
 );
 
 final targetsProvider = FutureProvider.autoDispose<List<TargetDevice>>(
-  (ref) => ref.watch(installerCoreProvider).listTargets(),
+  (ref) => _minLoading(ref.watch(installerCoreProvider).listTargets()),
   retry: _noRetry,
 );
 

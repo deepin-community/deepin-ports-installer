@@ -100,6 +100,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   }
 
   OnlineImage? _resolveOnlineImage(AsyncValue<List<OnlineImage>> asyncImages) {
+    if (asyncImages.isLoading) return null;
     final list = asyncImages.asData?.value;
     if (list == null || list.isEmpty) return null;
     final selected = _selectedOnlineImage;

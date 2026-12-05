@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/device.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/async_state_switcher.dart';
 
 /// Compact online image version selector showing loading, error/retry, empty,
 /// and a sharp-bordered dropdown overlay listing available builds newest first.
@@ -98,8 +99,10 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
     final palette = context.palette;
     final l10n = context.l10n;
 
-    return widget.asyncImages.when(
-      loading: () => _StatusBox(
+    return AsyncValueSwitcher<List<OnlineImage>>(
+      value: widget.asyncImages,
+      alignment: Alignment.centerLeft,
+      loading: (_) => _StatusBox(
         child: Row(
           children: [
             const SizedBox(
@@ -119,7 +122,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
           ],
         ),
       ),
-      error: (_, _) => _StatusBox(
+      error: (_, _, _) => _StatusBox(
         child: Row(
           children: [
             Icon(Icons.error_outline_rounded, size: 16, color: palette.danger),
@@ -150,7 +153,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
           ],
         ),
       ),
-      data: (images) {
+      data: (_, images) {
         if (images.isEmpty) {
           return _StatusBox(
             child: Text(
@@ -313,7 +316,7 @@ class _StatusBox extends StatelessWidget {
     final palette = context.palette;
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 42),
+      constraints: const BoxConstraints(minHeight: 54),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
