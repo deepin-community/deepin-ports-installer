@@ -35,7 +35,7 @@ struct LsblkDevice {
     vendor: Option<String>,
     mountpoint: Option<String>,
     #[serde(default)]
-    mountpoints: Vec<String>,
+    mountpoints: Vec<Option<String>>,
     subsystems: Option<String>,
     tran: Option<String>,
     pttype: Option<String>,
@@ -65,11 +65,15 @@ impl LsblkDevice {
 
         // Newer `lsblk` versions list every mount point in `mountpoints`;
         // `mountpoint` only holds the first one and remains as a fallback.
-        let paths: Vec<&str> = if self.mountpoints.is_empty() {
-            self.mountpoint.iter().map(String::as_str).collect()
-        } else {
-            self.mountpoints.iter().map(String::as_str).collect()
-        };
+        let mut paths: Vec<&str> = self
+            .mountpoints
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        if paths.is_empty() {
+            paths.extend(self.mountpoint.iter().map(String::as_str));
+        }
 
         paths
             .into_iter()
@@ -148,6 +152,7 @@ mod tests {
                 "name": "/dev/nvme0n1",
                 "model": "SAMSUNG",
                 "mountpoint": null,
+                "mountpoints": [null],
                 "subsystems": "block:nvme:pci",
                 "tran": "nvme",
                 "type": "disk",
@@ -193,6 +198,27 @@ mod tests {
                 "name": "/dev/ram0",
                 "type": "disk",
                 "size": 0
+            },
+            {
+                "name": "/dev/zram0",
+                "label": "zram0",
+                "mountpoint": "[SWAP]",
+                "mountpoints": ["[SWAP]"],
+                "subsystems": "block",
+                "type": "disk",
+                "size": 16460021760,
+                "ro": false,
+                "rm": false,
+                "hotplug": false
+            },
+            {
+                "name": "/dev/nbd0",
+                "mountpoints": [null],
+                "subsystems": "block",
+                "type": "disk",
+                "size": 0,
+                "ro": false,
+                "rm": false
             },
             {
                 "name": "/dev/dm-0",

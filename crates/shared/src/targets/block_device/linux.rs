@@ -79,7 +79,7 @@ struct Device {
 }
 
 impl Device {
-    /// Start a row from an `lsblk` name, dropping loop/optical/RAM devices.
+    /// Start a row from an `lsblk` name, dropping loop/optical/RAM/NBD devices.
     fn new(name: &str) -> Option<Self> {
         let name = resolve_device(name);
 
@@ -181,10 +181,10 @@ fn resolve_device(name: &str) -> PathBuf {
     }
 }
 
-/// Whether the device is a loop device, optical drive or RAM disk.
+/// Whether the device is a loop device, optical drive, RAM disk or network block device.
 fn is_ignored(device: &Path) -> bool {
     let device = device.to_string_lossy();
-    ["/dev/loop", "/dev/sr", "/dev/ram"]
+    ["/dev/loop", "/dev/sr", "/dev/ram", "/dev/zram", "/dev/nbd"]
         .iter()
         .any(|prefix| device.starts_with(prefix))
 }
@@ -241,5 +241,33 @@ mod tests {
         );
         assert_eq!(describe(None, None, Some("  "), "/dev/sdb"), "/dev/sdb");
         assert_eq!(describe(None, Some(""), None, "/dev/sda"), "/dev/sda");
+    }
+
+    #[test]
+    fn ignores_virtual_non_target_devices() {
+        for ignored in [
+            "/dev/loop0",
+            "/dev/sr0",
+            "/dev/ram0",
+            "/dev/zram0",
+            "/dev/zram1",
+            "/dev/nbd0",
+        ] {
+            assert!(is_ignored(Path::new(ignored)), "{ignored} should be ignored");
+            assert!(Device::new(ignored).is_none());
+        }
+
+        assert!(Device::new("zram0").is_none());
+
+        for kept in [
+            "/dev/sda",
+            "/dev/nvme0n1",
+            "/dev/mmcblk0",
+            "/dev/vda",
+            "/dev/dm-0",
+        ] {
+            assert!(!is_ignored(Path::new(kept)), "{kept} should not be ignored");
+            assert!(Device::new(kept).is_some());
+        }
     }
 }
