@@ -30,11 +30,49 @@ class ImageVersionPicker extends StatefulWidget {
   State<ImageVersionPicker> createState() => _ImageVersionPickerState();
 }
 
-class _ImageVersionPickerState extends State<ImageVersionPicker> {
+class _ImageVersionPickerState extends State<ImageVersionPicker>
+    with SingleTickerProviderStateMixin {
   final OverlayPortalController _controller = OverlayPortalController();
+  late final AnimationController _menuController;
+  late final CurvedAnimation _menuCurve;
+  late final Animation<double> _arrowTurns;
   bool _isOpen = false;
   Rect? _anchorRect;
   Size _overlaySize = Size.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _menuController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+      reverseDuration: const Duration(milliseconds: 120),
+    );
+    _menuCurve = CurvedAnimation(
+      parent: _menuController,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    _arrowTurns = Tween<double>(begin: 0.0, end: 0.5).animate(_menuCurve);
+    _menuController.addStatusListener(_handleMenuStatusChanged);
+  }
+
+  void _handleMenuStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed &&
+        !_isOpen &&
+        mounted &&
+        _controller.isShowing) {
+      _controller.hide();
+    }
+  }
+
+  @override
+  void dispose() {
+    _menuController.removeStatusListener(_handleMenuStatusChanged);
+    _menuCurve.dispose();
+    _menuController.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant ImageVersionPicker oldWidget) {
@@ -42,11 +80,13 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
     final oldList = oldWidget.asyncImages.asData?.value.getOrNull();
     final newList = widget.asyncImages.asData?.value.getOrNull();
     final listChanged = !listEquals(oldList, newList);
-    if (_isOpen && (listChanged || newList == null || newList.length <= 1)) {
+    if ((_isOpen || _controller.isShowing) &&
+        (listChanged || newList == null || newList.length <= 1)) {
       _isOpen = false;
+      _menuController.reset();
       if (_controller.isShowing) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _controller.isShowing) {
+          if (mounted && !_isOpen && _controller.isShowing) {
             _controller.hide();
           }
         });
@@ -75,6 +115,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
     if (!_controller.isShowing) {
       _controller.show();
     }
+    _menuController.forward();
   }
 
   void _closeMenu() {
@@ -82,7 +123,9 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
     if (_isOpen) {
       setState(() => _isOpen = false);
     }
-    if (_controller.isShowing) {
+    if (_menuController.status != AnimationStatus.dismissed) {
+      _menuController.reverse();
+    } else if (_controller.isShowing) {
       _controller.hide();
     }
   }
@@ -200,12 +243,13 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
                     ),
                     if (canExpand) ...[
                       const SizedBox(width: 6),
-                      Icon(
-                        _isOpen
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 18,
-                        color: palette.textSoft,
+                      RotationTransition(
+                        turns: _arrowTurns,
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: palette.textSoft,
+                        ),
                       ),
                     ],
                   ],
@@ -285,24 +329,30 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
       ),
     );
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: _closeMenu,
+    return IgnorePointer(
+      ignoring: !_isOpen,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _closeMenu,
+            ),
           ),
-        ),
-        Positioned(
-          left: anchorRect.left,
-          width: anchorRect.width,
-          top: openAbove ? null : anchorRect.bottom + verticalGap,
-          bottom: openAbove
-              ? _overlaySize.height - anchorRect.top + verticalGap
-              : null,
-          child: menu,
-        ),
-      ],
+          Positioned(
+            left: anchorRect.left,
+            width: anchorRect.width,
+            top: openAbove ? null : anchorRect.bottom + verticalGap,
+            bottom: openAbove
+                ? _overlaySize.height - anchorRect.top + verticalGap
+                : null,
+            child: FadeTransition(
+              opacity: _menuCurve,
+              child: menu,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1860,4 +1860,107 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppDialog), findsNothing);
   });
+
+  testWidgets(
+      'online image dropdown fades in/out and rotates arrow icon smoothly',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('visionfive-2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final arrowRotationFinder = find.ancestor(
+      of: find.byIcon(Icons.keyboard_arrow_down_rounded),
+      matching: find.byType(RotationTransition),
+    );
+    expect(arrowRotationFinder, findsOneWidget);
+    expect(
+      tester.widget<RotationTransition>(arrowRotationFinder).turns.value,
+      0.0,
+    );
+
+    // Open menu -> starts at 0.0 and fades/rotates mid-animation before reaching full open.
+    await tester.tap(find.text('25-crimson-preview'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+
+    final menuFadeFinder = find
+        .ancestor(
+          of: find.byType(ListView),
+          matching: find.byType(FadeTransition),
+        )
+        .first;
+    expect(menuFadeFinder, findsOneWidget);
+    final midOpenOpacity =
+        tester.widget<FadeTransition>(menuFadeFinder).opacity.value;
+    final midOpenTurns =
+        tester.widget<RotationTransition>(arrowRotationFinder).turns.value;
+    expect(midOpenOpacity, greaterThan(0.0));
+    expect(midOpenOpacity, lessThan(1.0));
+    expect(midOpenTurns, greaterThan(0.0));
+    expect(midOpenTurns, lessThan(0.5));
+
+    await tester.pumpAndSettle();
+    expect(tester.widget<FadeTransition>(menuFadeFinder).opacity.value, 1.0);
+    expect(
+      tester.widget<RotationTransition>(arrowRotationFinder).turns.value,
+      0.5,
+    );
+
+    // Select an option -> menu fades out and arrow rotates back before hiding.
+    await tester.tap(find.text('23-beige-preview'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+
+    final midCloseMenuFadeFinder = find
+        .ancestor(
+          of: find.byType(ListView),
+          matching: find.byType(FadeTransition),
+        )
+        .first;
+    expect(midCloseMenuFadeFinder, findsOneWidget);
+    final midCloseOpacity =
+        tester.widget<FadeTransition>(midCloseMenuFadeFinder).opacity.value;
+    final midCloseTurns =
+        tester.widget<RotationTransition>(arrowRotationFinder).turns.value;
+    expect(midCloseOpacity, greaterThan(0.0));
+    expect(midCloseOpacity, lessThan(1.0));
+    expect(midCloseTurns, greaterThan(0.0));
+    expect(midCloseTurns, lessThan(0.5));
+
+    await tester.pumpAndSettle();
+    expect(find.byType(ListView), findsNothing);
+    expect(
+      tester.widget<RotationTransition>(arrowRotationFinder).turns.value,
+      0.0,
+    );
+  });
 }
