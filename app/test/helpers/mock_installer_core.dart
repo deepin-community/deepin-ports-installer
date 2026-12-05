@@ -1,11 +1,10 @@
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/repository/flash_preview_stream.dart';
+import 'package:deepin_ports_installer/core/repository/installer_core.dart';
 import 'package:result_dart/result_dart.dart';
-
-import '../error/app_error.dart';
-import '../models/device.dart';
-import '../models/flash_state.dart';
-import '../models/target.dart';
-import 'flash_preview_stream.dart';
-import 'installer_core.dart';
 
 /// Preview-only [InstallerCore] implementation with embedded mock catalog and
 /// sample removable targets.

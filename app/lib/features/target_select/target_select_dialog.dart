@@ -25,32 +25,3 @@ Future<TargetDevice?> showTargetSelectDialog(
     ),
   );
 }
-
-/// Dialog wrapper pairing [AppDialog] with [TargetSelectContent].
-class TargetSelectDialog extends StatelessWidget {
-  const TargetSelectDialog({
-    super.key,
-    this.targets,
-    this.initialSelection,
-    this.requiredKind,
-  });
-
-  final List<TargetDevice>? targets;
-  final TargetDevice? initialSelection;
-  final TargetKind? requiredKind;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppDialog(
-      width: _targetDialogWidth,
-      height: _targetDialogHeight,
-      child: TargetSelectContent(
-        targets: targets,
-        initialSelection: initialSelection,
-        requiredKind: requiredKind,
-        onCancel: () => Navigator.of(context).pop(),
-        onConfirm: (target) => Navigator.of(context).pop(target),
-      ),
-    );
-  }
-}

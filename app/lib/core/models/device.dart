@@ -5,13 +5,8 @@ import 'target.dart';
 
 /// Supported CPU architectures matching `crates/shared/src/catalog/arch.rs`.
 enum DeviceArch {
-  riscv('RISC-V', 'riscv'),
-  arm64('ARM64', 'arm64');
-
-  const DeviceArch(this.label, this.slug);
-
-  final String label;
-  final String slug;
+  riscv,
+  arm64,
 }
 
 /// Supported flash methods matching `crates/shared/src/catalog/flash.rs`.
@@ -131,10 +126,6 @@ class DeviceGroup {
   final List<String> links;
   final List<FlashMethod> flashMethods;
 
-  List<String> get flashVia => [
-        for (final method in flashMethods) method.id,
-      ];
-
   /// Returns the matching [FlashMethod] for [flashVia], falling back to the
   /// first available method when omitted or unmatched.
   FlashMethod? resolveFlashMethod(String? flashVia) {
@@ -245,12 +236,6 @@ class SelectedDevice {
   FlashMethod? get selectedFlashMethod => group.resolveFlashMethod(flashVia);
 
   TargetKind? get requiredTargetKind => selectedFlashMethod?.via.targetKind;
-
-  bool isSameDevice(DeviceGroup otherGroup, String otherModel) {
-    return group.arch == otherGroup.arch &&
-        group.soc == otherGroup.soc &&
-        model == otherModel;
-  }
 
   @override
   bool operator ==(Object other) =>

@@ -20,8 +20,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.textFaint,
     required this.textInverse,
     required this.primary,
-    required this.primaryHover,
-    required this.primaryActive,
     required this.primarySoft,
     required this.primaryBorder,
     required this.primaryText,
@@ -47,8 +45,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color textFaint;
   final Color textInverse;
   final Color primary;
-  final Color primaryHover;
-  final Color primaryActive;
   final Color primarySoft;
   final Color primaryBorder;
   final Color primaryText;
@@ -74,8 +70,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
     textFaint: Color(0xFF9CA3AF),
     textInverse: Color(0xFFFFFFFF),
     primary: Color(0xFF3B82F6),
-    primaryHover: Color(0xFF2563EB),
-    primaryActive: Color(0xFF1D4ED8),
     primarySoft: Color(0xFFEFF6FF),
     primaryBorder: Color(0xFF60A5FA),
     primaryText: Color(0xFF2563EB),
@@ -103,8 +97,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? textFaint,
     Color? textInverse,
     Color? primary,
-    Color? primaryHover,
-    Color? primaryActive,
     Color? primarySoft,
     Color? primaryBorder,
     Color? primaryText,
@@ -130,8 +122,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
       textFaint: textFaint ?? this.textFaint,
       textInverse: textInverse ?? this.textInverse,
       primary: primary ?? this.primary,
-      primaryHover: primaryHover ?? this.primaryHover,
-      primaryActive: primaryActive ?? this.primaryActive,
       primarySoft: primarySoft ?? this.primarySoft,
       primaryBorder: primaryBorder ?? this.primaryBorder,
       primaryText: primaryText ?? this.primaryText,
@@ -162,8 +152,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
       textFaint: Color.lerp(textFaint, other.textFaint, t)!,
       textInverse: Color.lerp(textInverse, other.textInverse, t)!,
       primary: Color.lerp(primary, other.primary, t)!,
-      primaryHover: Color.lerp(primaryHover, other.primaryHover, t)!,
-      primaryActive: Color.lerp(primaryActive, other.primaryActive, t)!,
       primarySoft: Color.lerp(primarySoft, other.primarySoft, t)!,
       primaryBorder: Color.lerp(primaryBorder, other.primaryBorder, t)!,
       primaryText: Color.lerp(primaryText, other.primaryText, t)!,

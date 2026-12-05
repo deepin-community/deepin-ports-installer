@@ -20,28 +20,3 @@ Future<SelectedDevice?> showDeviceIdentifyDialog(BuildContext context) {
     ),
   );
 }
-
-/// Dialog wrapper pairing [AppDialog] with [DeviceIdentifyContent].
-class DeviceIdentifyDialog extends StatelessWidget {
-  const DeviceIdentifyDialog({
-    super.key,
-    this.groups,
-    this.initialSelection,
-  });
-
-  final List<DeviceGroup>? groups;
-  final SelectedDevice? initialSelection;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppDialog(
-      width: _deviceDialogWidth,
-      height: _deviceDialogHeight,
-      child: DeviceIdentifyContent(
-        groups: groups,
-        initialSelection: initialSelection,
-        onConfirm: (device) => Navigator.of(context).pop(device),
-      ),
-    );
-  }
-}

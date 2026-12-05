@@ -102,14 +102,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ? Icons.usb_rounded
                 : Icons.storage_rounded));
 
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        // border: Border.all(color: palette.border),
-      ),
-      child: Scaffold(
-        body: Stack(
-          children: [
+    return Scaffold(
+      body: Stack(
+        children: [
             Column(
               children: [
                 AppHeaderBar(window: widget.window),
@@ -258,7 +253,6 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ],
         ),
-      ),
     );
   }
 }

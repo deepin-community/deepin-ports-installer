@@ -7,7 +7,6 @@ import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:deepin_ports_installer/core/repository/installer_core.dart';
-import 'package:deepin_ports_installer/core/repository/mock_installer_core.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
 import 'package:deepin_ports_installer/features/home/widgets/flash_progress_bar.dart';
@@ -23,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'helpers/mock_installer_core.dart';
 
 class _FakeWindow extends Window {
   _FakeWindow() : super.borrowed(0);

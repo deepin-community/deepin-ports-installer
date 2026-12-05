@@ -50,13 +50,12 @@ Future<T?> showAppDialog<T>({
   required double height,
   required WidgetBuilder contentBuilder,
   required String barrierLabel,
-  bool barrierDismissible = true,
 }) {
   final palette = context.palette;
 
   return showGeneralDialog<T>(
     context: context,
-    barrierDismissible: barrierDismissible,
+    barrierDismissible: true,
     barrierLabel: barrierLabel,
     barrierColor: palette.overlay,
     transitionDuration: const Duration(milliseconds: 200),

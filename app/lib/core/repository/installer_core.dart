@@ -5,8 +5,8 @@ import '../models/target.dart';
 
 /// Boundary between the Flutter UI and the installer backend.
 ///
-/// Backed by [RustInstallerCore] in production and [MockInstallerCore] for
-/// preview/tests; fallible operations return [AsyncAppResult] or
+/// Backed by `RustInstallerCore` in production and `MockInstallerCore` for
+/// tests; fallible operations return [AsyncAppResult] or
 /// `Stream<AppResult<...>>` instead of throwing.
 abstract interface class InstallerCore {
   AsyncAppResult<List<DeviceGroup>> listDeviceGroups();

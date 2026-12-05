@@ -16,7 +16,6 @@ void main() {
     final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
     expect(jh7110.arch, DeviceArch.riscv);
     expect(jh7110.devices, contains('visionfive-2'));
-    expect(jh7110.flashVia, ['dd-whole']);
     expect(jh7110.flashMethods, hasLength(1));
     expect(jh7110.flashMethods.single.via, FlashViaKind.ddWhole);
     expect(jh7110.flashMethods.single.id, 'dd-whole');

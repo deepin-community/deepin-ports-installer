@@ -126,9 +126,6 @@ class InstallerState {
 
   bool get isFlashing => lastFlashStatus?.phase.isActive ?? false;
 
-  bool get canFlash =>
-      selectedSource != null && selectedTarget != null && !isFlashing;
-
   InstallerState copyWith({
     Object? selectedSource = _unset,
     Object? selectedTarget = _unset,
@@ -182,16 +179,6 @@ class InstallerNotifier extends Notifier<InstallerState> {
       selectedTarget: target,
       lastFlashStatus: null,
     );
-  }
-
-  void dismissFlashStatus() {
-    if (state.isFlashing) return;
-    state = state.copyWith(lastFlashStatus: null);
-  }
-
-  void clearSelection() {
-    if (state.isFlashing) return;
-    state = const InstallerState();
   }
 
   AsyncAppResult<FlashStatus> startFlashPreview() async {

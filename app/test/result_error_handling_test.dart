@@ -6,7 +6,6 @@ import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:deepin_ports_installer/core/repository/installer_core.dart';
-import 'package:deepin_ports_installer/core/repository/mock_installer_core.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
@@ -16,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
+
+import 'helpers/mock_installer_core.dart';
 
 class _FailingCore implements InstallerCore {
   _FailingCore({
