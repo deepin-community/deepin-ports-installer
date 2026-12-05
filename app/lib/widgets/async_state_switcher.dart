@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Cross-fades cleanly between [AsyncValue] loading, error, and data states.
+import '../core/error/app_error.dart';
+
+/// Cross-fades cleanly between [AsyncValue] loading, [AppError], and data
+/// states for providers returning [AppResult].
 ///
 /// Sets `skipLoadingOnRefresh: false` by default so explicit refresh/retry
 /// actions visibly enter the loading state instead of appearing frozen on the
 /// previous state.
-class AsyncValueSwitcher<T> extends StatelessWidget {
+class AsyncValueSwitcher<T extends Object> extends StatelessWidget {
   const AsyncValueSwitcher({
     super.key,
     required this.value,
@@ -18,10 +21,9 @@ class AsyncValueSwitcher<T> extends StatelessWidget {
     this.skipLoadingOnRefresh = false,
   });
 
-  final AsyncValue<T> value;
+  final AsyncValue<AppResult<T>> value;
   final WidgetBuilder loading;
-  final Widget Function(BuildContext context, Object error, StackTrace stack)
-      error;
+  final Widget Function(BuildContext context, AppError error) error;
   final Widget Function(BuildContext context, T data) data;
   final AlignmentGeometry alignment;
   final Duration duration;
@@ -37,11 +39,17 @@ class AsyncValueSwitcher<T> extends StatelessWidget {
       ),
       error: (err, stack) => KeyedSubtree(
         key: const ValueKey('error'),
-        child: error(context, err, stack),
+        child: error(context, AppError.fromObject(err, stack)),
       ),
-      data: (items) => KeyedSubtree(
-        key: const ValueKey('data'),
-        child: data(context, items),
+      data: (result) => result.fold(
+        (items) => KeyedSubtree(
+          key: const ValueKey('data'),
+          child: data(context, items),
+        ),
+        (err) => KeyedSubtree(
+          key: const ValueKey('error'),
+          child: error(context, err),
+        ),
       ),
     );
 

@@ -1,4 +1,8 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:result_dart/result_dart.dart';
+
 import '../../src/rust/api.dart' as rust_api;
+import '../error/app_error.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
@@ -20,35 +24,48 @@ class RustInstallerCore implements InstallerCore {
   final Duration flashTickInterval;
 
   @override
-  Future<List<DeviceGroup>> listDeviceGroups() async {
-    await ensureRustBridgeInitialized();
-    final dtos = await rust_api.listDeviceGroups();
-    return dtos.map(_mapDeviceGroup).toList(growable: false);
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() {
+    return _runBridgeCall(
+      () async {
+        final dtos = await rust_api.listDeviceGroups();
+        return dtos.map(_mapDeviceGroup).toList(growable: false);
+      },
+      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
+    );
   }
 
   @override
-  Future<List<OnlineImage>> listImages({
+  AsyncAppResult<List<OnlineImage>> listImages({
     required DeviceArch arch,
     required String soc,
-  }) async {
-    await ensureRustBridgeInitialized();
+  }) {
     final archDto = switch (arch) {
       DeviceArch.riscv => rust_api.DeviceArchDto.riscv,
       DeviceArch.arm64 => rust_api.DeviceArchDto.arm64,
     };
-    final dtos = await rust_api.listImages(arch: archDto, soc: soc);
-    return dtos.map(_mapOnlineImage).toList(growable: false);
+    return _runBridgeCall(
+      () async {
+        final dtos = await rust_api.listImages(arch: archDto, soc: soc);
+        return dtos.map(_mapOnlineImage).toList(growable: false);
+      },
+      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
+    );
   }
 
   @override
-  Future<List<TargetDevice>> listTargets() async {
-    await ensureRustBridgeInitialized();
-    final dtos = await rust_api.listTargets(includeAll: includeAllTargets);
-    return dtos.map(_mapTargetDevice).toList(growable: false);
+  AsyncAppResult<List<TargetDevice>> listTargets() {
+    return _runBridgeCall(
+      () async {
+        final dtos = await rust_api.listTargets(includeAll: includeAllTargets);
+        return dtos.map(_mapTargetDevice).toList(growable: false);
+      },
+      mapError: (msg, err, st) =>
+          TargetScanError(msg, cause: err, stackTrace: st),
+    );
   }
 
   @override
-  Stream<FlashStatus> flash({
+  Stream<AppResult<FlashStatus>> flash({
     required ImageSource source,
     required TargetDevice target,
   }) {
@@ -57,6 +74,28 @@ class RustInstallerCore implements InstallerCore {
       target: target,
       tickInterval: flashTickInterval,
     );
+  }
+
+  AsyncAppResult<T> _runBridgeCall<T extends Object>(
+    Future<T> Function() call, {
+    required AppError Function(String message, Object cause, StackTrace stack)
+        mapError,
+  }) {
+    return ensureRustBridgeInitialized().flatMap(
+      (_) => guardAsync(
+        call,
+        onError: (error, stackTrace) =>
+            mapError(_formatRustError(error), error, stackTrace),
+      ),
+    );
+  }
+
+  static String _formatRustError(Object error) {
+    return switch (error) {
+      AnyhowException(:final message) => message,
+      PanicException(:final message) => message,
+      _ => '$error',
+    };
   }
 
   static DeviceGroup _mapDeviceGroup(rust_api.DeviceGroupDto dto) {

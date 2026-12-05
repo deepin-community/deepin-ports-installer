@@ -63,11 +63,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       return;
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    final status =
+    final result =
         await ref.read(installerStateProvider.notifier).startFlashPreview();
-    if (mounted && status != null) {
-      _showMessage(status.message);
-    }
+    if (!mounted) return;
+    result.fold(
+      (status) => _showMessage(status.message),
+      (error) => _showMessage(error.message),
+    );
   }
 
   void _showMessage(String message) {

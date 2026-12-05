@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
@@ -20,7 +21,7 @@ class ImageVersionPicker extends StatefulWidget {
     required this.onRetry,
   });
 
-  final AsyncValue<List<OnlineImage>> asyncImages;
+  final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
   final OnlineImage? selectedImage;
   final ValueChanged<OnlineImage> onSelect;
   final VoidCallback onRetry;
@@ -38,8 +39,8 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
   @override
   void didUpdateWidget(covariant ImageVersionPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldList = oldWidget.asyncImages.asData?.value;
-    final newList = widget.asyncImages.asData?.value;
+    final oldList = oldWidget.asyncImages.asData?.value.getOrNull();
+    final newList = widget.asyncImages.asData?.value.getOrNull();
     final listChanged = !listEquals(oldList, newList);
     if (_isOpen && (listChanged || newList == null || newList.length <= 1)) {
       _isOpen = false;
@@ -122,7 +123,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker> {
           ],
         ),
       ),
-      error: (_, _, _) => _StatusBox(
+      error: (_, _) => _StatusBox(
         child: Row(
           children: [
             Icon(Icons.error_outline_rounded, size: 16, color: palette.danger),

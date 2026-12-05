@@ -1,3 +1,6 @@
+import 'package:result_dart/result_dart.dart';
+
+import '../error/app_error.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
@@ -9,9 +12,10 @@ typedef _PreviewTick = ({
   String message,
 });
 
-/// Emits a simulated multi-step [FlashStatus] stream so the UI progress bar
-/// and hover bubble can be exercised end-to-end before real flashing lands.
-Stream<FlashStatus> previewFlashStream({
+/// Emits a simulated multi-step [FlashStatus] stream wrapped in [AppResult] so
+/// the UI progress bar and hover bubble can be exercised end-to-end before
+/// real flashing lands.
+Stream<AppResult<FlashStatus>> previewFlashStream({
   required ImageSource source,
   required TargetDevice target,
   Duration tickInterval = const Duration(milliseconds: 220),
@@ -204,24 +208,28 @@ Stream<FlashStatus> previewFlashStream({
   }
 
   for (final tick in ticks) {
-    yield FlashStatus(
-      phase: tick.phase,
-      progress: tick.progress,
-      stepIndex: tick.stepIndex,
-      totalSteps: totalSteps,
-      message: tick.message,
+    yield Success(
+      FlashStatus(
+        phase: tick.phase,
+        progress: tick.progress,
+        stepIndex: tick.stepIndex,
+        totalSteps: totalSteps,
+        message: tick.message,
+      ),
     );
     if (tickInterval > Duration.zero) {
       await Future<void>.delayed(tickInterval);
     }
   }
 
-  yield FlashStatus(
-    phase: FlashPhase.completed,
-    progress: 1.0,
-    stepIndex: totalSteps,
-    totalSteps: totalSteps,
-    message:
-        'Preview flash completed ($sourceLabel -> $targetId). Real flashing is not connected yet.',
+  yield Success(
+    FlashStatus(
+      phase: FlashPhase.completed,
+      progress: 1.0,
+      stepIndex: totalSteps,
+      totalSteps: totalSteps,
+      message:
+          'Preview flash completed ($sourceLabel -> $targetId). Real flashing is not connected yet.',
+    ),
   );
 }

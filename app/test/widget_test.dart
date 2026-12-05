@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:deepin_ports_installer/app.dart';
+import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
@@ -20,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
 import 'package:window_manager/window_manager.dart';
 
 class _FakeWindow extends Window {
@@ -43,28 +45,29 @@ class _FakeWindow extends Window {
 class _ScriptedTargetsCore implements InstallerCore {
   _ScriptedTargetsCore(this._results);
 
-  final List<Future<List<TargetDevice>> Function()> _results;
+  final List<AsyncAppResult<List<TargetDevice>> Function()> _results;
   int calls = 0;
 
   @override
-  Future<List<DeviceGroup>> listDeviceGroups() async => const [];
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() async =>
+      const Success([]);
 
   @override
-  Future<List<OnlineImage>> listImages({
+  AsyncAppResult<List<OnlineImage>> listImages({
     required DeviceArch arch,
     required String soc,
   }) async =>
-      const [];
+      const Success([]);
 
   @override
-  Future<List<TargetDevice>> listTargets() {
+  AsyncAppResult<List<TargetDevice>> listTargets() {
     final index = calls < _results.length ? calls : _results.length - 1;
     calls++;
     return _results[index]();
   }
 
   @override
-  Stream<FlashStatus> flash({
+  Stream<AppResult<FlashStatus>> flash({
     required ImageSource source,
     required TargetDevice target,
   }) async* {}
@@ -73,24 +76,25 @@ class _ScriptedTargetsCore implements InstallerCore {
 class _StreamingFlashCore implements InstallerCore {
   _StreamingFlashCore(this._controller);
 
-  final StreamController<FlashStatus> _controller;
+  final StreamController<AppResult<FlashStatus>> _controller;
   final _delegate = const MockInstallerCore();
 
   @override
-  Future<List<DeviceGroup>> listDeviceGroups() => _delegate.listDeviceGroups();
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() =>
+      _delegate.listDeviceGroups();
 
   @override
-  Future<List<OnlineImage>> listImages({
+  AsyncAppResult<List<OnlineImage>> listImages({
     required DeviceArch arch,
     required String soc,
   }) =>
       _delegate.listImages(arch: arch, soc: soc);
 
   @override
-  Future<List<TargetDevice>> listTargets() => _delegate.listTargets();
+  AsyncAppResult<List<TargetDevice>> listTargets() => _delegate.listTargets();
 
   @override
-  Stream<FlashStatus> flash({
+  Stream<AppResult<FlashStatus>> flash({
     required ImageSource source,
     required TargetDevice target,
   }) =>
@@ -100,15 +104,16 @@ class _StreamingFlashCore implements InstallerCore {
 class _ScriptedImagesCore implements InstallerCore {
   _ScriptedImagesCore(this._results);
 
-  final List<Future<List<OnlineImage>> Function()> _results;
+  final List<AsyncAppResult<List<OnlineImage>> Function()> _results;
   final _delegate = const MockInstallerCore();
   int calls = 0;
 
   @override
-  Future<List<DeviceGroup>> listDeviceGroups() => _delegate.listDeviceGroups();
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() =>
+      _delegate.listDeviceGroups();
 
   @override
-  Future<List<OnlineImage>> listImages({
+  AsyncAppResult<List<OnlineImage>> listImages({
     required DeviceArch arch,
     required String soc,
   }) {
@@ -118,10 +123,10 @@ class _ScriptedImagesCore implements InstallerCore {
   }
 
   @override
-  Future<List<TargetDevice>> listTargets() => _delegate.listTargets();
+  AsyncAppResult<List<TargetDevice>> listTargets() => _delegate.listTargets();
 
   @override
-  Stream<FlashStatus> flash({
+  Stream<AppResult<FlashStatus>> flash({
     required ImageSource source,
     required TargetDevice target,
   }) =>
@@ -274,7 +279,9 @@ void main() {
           installerCoreProvider.overrideWithValue(const MockInstallerCore()),
           filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
             pickedTitles.add(dialogTitle);
-            return scriptedPaths.removeAt(0);
+            final path = scriptedPaths.removeAt(0);
+            if (path == null) return const Success(FilePickCancelled());
+            return Success(FilePicked(path));
           }),
         ],
         child: MaterialApp(
@@ -434,7 +441,7 @@ void main() {
         overrides: [
           installerCoreProvider.overrideWithValue(const MockInstallerCore()),
           filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
-            return '/tmp/deepin-jh7110.img';
+            return const Success(FilePicked('/tmp/deepin-jh7110.img'));
           }),
         ],
         child: MaterialApp(
@@ -517,7 +524,7 @@ void main() {
   testWidgets('device dialog restores flashVia, localImagePath, and extraFiles from initialSelection',
       (tester) async {
     setDesktopWindowSize(tester);
-    final groups = await const MockInstallerCore().listDeviceGroups();
+    final groups = (await const MockInstallerCore().listDeviceGroups()).getOrThrow();
     final th1520 = groups.firstWhere((g) => g.soc == 'th1520');
     final restored = SelectedDevice(
       group: th1520,
@@ -981,11 +988,11 @@ void main() {
     tester,
   ) async {
     setDesktopWindowSize(tester);
-    final firstLoad = Completer<List<TargetDevice>>();
+    final firstLoad = Completer<AppResult<List<TargetDevice>>>();
     final core = _ScriptedTargetsCore([
       () => firstLoad.future,
-      () async => Future<List<TargetDevice>>.error('lsblk unavailable'),
-      () async => const [
+      () async => const Failure(TargetScanError('lsblk unavailable')),
+      () async => const Success([
         TargetDevice(
           id: '/dev/bus/usb/001/004',
           name: 'T-Head Fastboot (1234:5678)',
@@ -994,7 +1001,7 @@ void main() {
           busType: 'USB',
           kind: TargetKind.fastboot,
         ),
-      ],
+      ]),
     ]);
 
     TargetDevice? confirmed;
@@ -1023,7 +1030,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     // First load completes with empty list, then Refresh hits error state.
-    firstLoad.complete(const []);
+    firstLoad.complete(const Success([]));
     await tester.pumpAndSettle();
     expect(find.text('No target drives detected.'), findsOneWidget);
 
@@ -1073,7 +1080,7 @@ void main() {
       'bottom flash progress bar shows live step and progress bubble on hover',
       (tester) async {
     setDesktopWindowSize(tester);
-    final controller = StreamController<FlashStatus>();
+    final controller = StreamController<AppResult<FlashStatus>>();
     addTearDown(() {
       if (!controller.isClosed) {
         unawaited(controller.close());
@@ -1116,12 +1123,14 @@ void main() {
     await tester.pump();
 
     controller.add(
-      const FlashStatus(
-        phase: FlashPhase.downloading,
-        progress: 0.35,
-        stepIndex: 2,
-        totalSteps: 5,
-        message: 'Downloading visionfive-2 image...',
+      const Success(
+        FlashStatus(
+          phase: FlashPhase.downloading,
+          progress: 0.35,
+          stepIndex: 2,
+          totalSteps: 5,
+          message: 'Downloading visionfive-2 image...',
+        ),
       ),
     );
     await tester.pump();
@@ -1159,12 +1168,14 @@ void main() {
 
     // Update stream while hovered -> bubble reflects live step & progress.
     controller.add(
-      const FlashStatus(
-        phase: FlashPhase.writing,
-        progress: 0.82,
-        stepIndex: 5,
-        totalSteps: 5,
-        message: 'Writing visionfive-2 to /dev/sdb...',
+      const Success(
+        FlashStatus(
+          phase: FlashPhase.writing,
+          progress: 0.82,
+          stepIndex: 5,
+          totalSteps: 5,
+          message: 'Writing visionfive-2 to /dev/sdb...',
+        ),
       ),
     );
     await tester.pump();
@@ -1194,12 +1205,14 @@ void main() {
     // Complete flash -> controls re-enabled; SnackBar covers progress bar
     // and suppresses the hover bubble until dismissed.
     controller.add(
-      const FlashStatus(
-        phase: FlashPhase.completed,
-        progress: 1.0,
-        stepIndex: 5,
-        totalSteps: 5,
-        message: 'Flash finished successfully.',
+      const Success(
+        FlashStatus(
+          phase: FlashPhase.completed,
+          progress: 1.0,
+          stepIndex: 5,
+          totalSteps: 5,
+          message: 'Flash finished successfully.',
+        ),
       ),
     );
     await controller.close();
@@ -1347,12 +1360,13 @@ void main() {
       (tester) async {
     setDesktopWindowSize(tester);
     const core = MockInstallerCore();
-    final groups = await core.listDeviceGroups();
+    final groups = (await core.listDeviceGroups()).getOrThrow();
     final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
-    final images = await core.listImages(
+    final images = (await core.listImages(
       arch: DeviceArch.riscv,
       soc: 'jh7110',
-    );
+    ))
+        .getOrThrow();
     final olderImage = images.last;
     SelectedDevice? confirmed;
 
@@ -1405,7 +1419,7 @@ void main() {
         overrides: [
           installerCoreProvider.overrideWithValue(const MockInstallerCore()),
           filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
-            return '/tmp/local.img';
+            return const Success(FilePicked('/tmp/local.img'));
           }),
         ],
         child: MaterialApp(
@@ -1507,12 +1521,12 @@ void main() {
       'online image picker handles loading, error/retry, empty list, and local fallback',
       (tester) async {
     setDesktopWindowSize(tester);
-    final firstLoad = Completer<List<OnlineImage>>();
+    final firstLoad = Completer<AppResult<List<OnlineImage>>>();
     final core = _ScriptedImagesCore([
       () => firstLoad.future,
-      () async => Future<List<OnlineImage>>.error('index unavailable'),
-      () async => const <OnlineImage>[],
-      () async => const [
+      () async => const Failure(CatalogError('index unavailable')),
+      () async => const Success(<OnlineImage>[]),
+      () async => const Success([
             OnlineImage(
               arch: DeviceArch.riscv,
               device: 'jh7110',
@@ -1521,7 +1535,7 @@ void main() {
               date: '20250603-113217',
               link: 'https://example.com/jh7110.tar.xz',
             ),
-          ],
+          ]),
     ]);
 
     await tester.pumpWidget(
@@ -1529,7 +1543,7 @@ void main() {
         overrides: [
           installerCoreProvider.overrideWithValue(core),
           filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
-            return '/tmp/fallback.img';
+            return const Success(FilePicked('/tmp/fallback.img'));
           }),
         ],
         child: MaterialApp(
@@ -1562,8 +1576,8 @@ void main() {
     expect(find.text('Loading image versions...'), findsOneWidget);
     expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
 
-    // Complete first load with empty list? No, trigger error by completing with error.
-    firstLoad.completeError('network timeout');
+    // Complete first load with error.
+    firstLoad.complete(const Failure(CatalogError('network timeout')));
     await tester.pumpAndSettle();
     expect(find.text('Failed to load image versions.'), findsOneWidget);
     expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
@@ -1752,7 +1766,7 @@ void main() {
   testWidgets('slow async response exceeding minimum duration displays without extra delay',
       (tester) async {
     setDesktopWindowSize(tester);
-    final slowTargets = Completer<List<TargetDevice>>();
+    final slowTargets = Completer<AppResult<List<TargetDevice>>>();
     final core = _ScriptedTargetsCore([() => slowTargets.future]);
 
     await tester.pumpWidget(
@@ -1779,7 +1793,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    slowTargets.complete(const [
+    slowTargets.complete(const Success([
       TargetDevice(
         id: '/dev/sdb',
         name: 'Slow USB Drive',
@@ -1787,7 +1801,7 @@ void main() {
         sizeBytes: 32000000000,
         busType: 'USB',
       ),
-    ]);
+    ]));
 
     // Allow microtask + 150ms cross-fade, well under another 300ms delay.
     await tester.pump();

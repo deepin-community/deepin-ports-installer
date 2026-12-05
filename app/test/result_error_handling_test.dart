@@ -1,0 +1,390 @@
+import 'dart:async';
+
+import 'package:deepin_ports_installer/app.dart';
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/repository/installer_core.dart';
+import 'package:deepin_ports_installer/core/repository/mock_installer_core.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
+
+class _FailingCore implements InstallerCore {
+  _FailingCore({
+    required this.onListDeviceGroups,
+    required this.onFlash,
+  });
+
+  final AsyncAppResult<List<DeviceGroup>> Function() onListDeviceGroups;
+  final Stream<AppResult<FlashStatus>> Function() onFlash;
+  final _delegate = const MockInstallerCore();
+
+  @override
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() => onListDeviceGroups();
+
+  @override
+  AsyncAppResult<List<OnlineImage>> listImages({
+    required DeviceArch arch,
+    required String soc,
+  }) =>
+      _delegate.listImages(arch: arch, soc: soc);
+
+  @override
+  AsyncAppResult<List<TargetDevice>> listTargets() => _delegate.listTargets();
+
+  @override
+  Stream<AppResult<FlashStatus>> flash({
+    required ImageSource source,
+    required TargetDevice target,
+  }) =>
+      onFlash();
+}
+
+void main() {
+  void setDesktopWindowSize(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 480);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+  }
+
+  group('AppError and guard helpers', () {
+    test('guardSync captures thrown objects and preserves existing AppError',
+        () {
+      final ok = guardSync(() => 42);
+      expect(ok.getOrNull(), 42);
+
+      final custom = const CatalogError('catalog corrupted');
+      final preserved = guardSync<int>(() => throw custom);
+      expect(preserved.exceptionOrNull(), same(custom));
+
+      final wrapped = guardSync<int>(
+        () => throw StateError('bad state'),
+        onError: (err, st) =>
+            TargetScanError('scan failed: $err', cause: err, stackTrace: st),
+      );
+      expect(wrapped.exceptionOrNull(), isA<TargetScanError>());
+      expect(wrapped.exceptionOrNull()!.message, contains('bad state'));
+    });
+
+    test('guardAsync and guardAsyncResult wrap failures without double-wrapping',
+        () async {
+      final asyncOk = await guardAsync(() async => 'ready');
+      expect(asyncOk.getOrNull(), 'ready');
+
+      final asyncErr = await guardAsync<String>(
+        () async => throw Exception('boom'),
+        onError: (err, st) => BridgeInitError('init: $err', cause: err),
+      );
+      expect(asyncErr.exceptionOrNull(), isA<BridgeInitError>());
+
+      final innerFail = await guardAsyncResult<String>(
+        () async => const Failure(CatalogError('missing index')),
+      );
+      expect(innerFail.exceptionOrNull(), const CatalogError('missing index'));
+
+      final thrownInResult = await guardAsyncResult<String>(
+        () async => throw 'raw error',
+      );
+      expect(thrownInResult.exceptionOrNull(), isA<UnexpectedError>());
+      expect(thrownInResult.exceptionOrNull()!.message, 'raw error');
+    });
+
+    test('guardResultStream and toResultStream convert stream errors to Failure',
+        () async {
+      final raw = Stream<int>.fromIterable([1, 2]).map((n) {
+        if (n == 2) throw StateError('io broken');
+        return n;
+      });
+      final results = await raw
+          .toResultStream(
+            onError: (err, st) => FlashError('stream: $err', cause: err),
+          )
+          .toList();
+
+      expect(results, hasLength(2));
+      expect(results[0].getOrNull(), 1);
+      expect(results[1].exceptionOrNull(), isA<FlashError>());
+
+      final guarded = await guardResultStream<int>(
+        Stream<AppResult<int>>.error('unexpected stream abort'),
+        onError: (err, st) => FlashError('$err', cause: err, stackTrace: st),
+      ).toList();
+      expect(guarded, hasLength(1));
+      expect(guarded.single.exceptionOrNull(), isA<FlashError>());
+      expect(guarded.single.exceptionOrNull()!.message, 'unexpected stream abort');
+    });
+  });
+
+  group('InstallerNotifier Result error handling', () {
+    test('returns Failure when preconditions are missing or flash fails',
+        () async {
+      final groups = (await const MockInstallerCore().listDeviceGroups()).getOrThrow();
+      final targets = (await const MockInstallerCore().listTargets()).getOrThrow();
+      late Stream<AppResult<FlashStatus>> nextFlashStream;
+
+      final container = ProviderContainer(
+        overrides: [
+          installerCoreProvider.overrideWithValue(
+            _FailingCore(
+              onListDeviceGroups: () async => Success(groups),
+              onFlash: () => nextFlashStream,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(installerStateProvider.notifier);
+
+      // Missing device.
+      final noDevice = await notifier.startFlashPreview();
+      expect(noDevice.exceptionOrNull(), isA<FlashError>());
+      expect(
+        noDevice.exceptionOrNull()!.message,
+        'Please select a device first.',
+      );
+
+      // Missing target.
+      notifier.selectDevice(
+        SelectedDevice(group: groups.first, model: groups.first.devices.first),
+      );
+      final noTarget = await notifier.startFlashPreview();
+      expect(noTarget.exceptionOrNull(), isA<FlashError>());
+      expect(
+        noTarget.exceptionOrNull()!.message,
+        'Please select a target drive first.',
+      );
+
+      // Stream yields progress then Failure -> preserves step/progress on failed status.
+      notifier.selectTarget(targets.first);
+      nextFlashStream = Stream<AppResult<FlashStatus>>.fromIterable([
+        const Success(
+          FlashStatus(
+            phase: FlashPhase.writing,
+            progress: 0.45,
+            stepIndex: 3,
+            totalSteps: 4,
+            message: 'Writing...',
+          ),
+        ),
+        const Failure(FlashError('Device disconnected during write')),
+      ]);
+
+      final failedResult = await notifier.startFlashPreview();
+      expect(failedResult.isError(), isTrue);
+      expect(
+        failedResult.exceptionOrNull(),
+        const FlashError('Device disconnected during write'),
+      );
+      final lastStatus = container.read(installerStateProvider).lastFlashStatus!;
+      expect(lastStatus.phase, FlashPhase.failed);
+      expect(lastStatus.progress, 0.45);
+      expect(lastStatus.stepIndex, 3);
+      expect(lastStatus.totalSteps, 4);
+      expect(lastStatus.message, 'Device disconnected during write');
+
+      // Empty stream returns explicit Failure instead of null.
+      nextFlashStream = const Stream<AppResult<FlashStatus>>.empty();
+      final emptyResult = await notifier.startFlashPreview();
+      expect(emptyResult.exceptionOrNull(), isA<FlashError>());
+    });
+  });
+
+  group('UI Result error handling', () {
+    testWidgets('DeviceBrowserPane displays CatalogError and recovers on Retry',
+        (tester) async {
+      setDesktopWindowSize(tester);
+      var attempts = 0;
+      const mockCore = MockInstallerCore();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installerCoreProvider.overrideWithValue(
+              _FailingCore(
+                onListDeviceGroups: () async {
+                  attempts++;
+                  if (attempts == 1) {
+                    return const Failure(CatalogError('devices.toml unreadable'));
+                  }
+                  return mockCore.listDeviceGroups();
+                },
+                onFlash: () => const Stream.empty(),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 672,
+                height: 384,
+                child: DeviceIdentifyContent(onConfirm: (_) {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Failed to load devices: devices.toml unreadable'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('visionfive-2'), findsOneWidget);
+      expect(attempts, 2);
+    });
+
+    testWidgets(
+        'DeviceIdentifyContent surfaces FilePickError and ignores FilePickCancelled',
+        (tester) async {
+      setDesktopWindowSize(tester);
+      final outcomes = <AppResult<FilePickOutcome>>[
+        const Success(FilePickCancelled()),
+        const Failure(FilePickError('Portal service unavailable')),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+            filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
+              return outcomes.removeAt(0);
+            }),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 672,
+                height: 384,
+                child: DeviceIdentifyContent(onConfirm: (_) {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('visionfive-2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Local'));
+      await tester.pumpAndSettle();
+
+      // First tap: cancelled -> no error, still placeholder.
+      await tester.tap(find.text('Select local image...'));
+      await tester.pumpAndSettle();
+      expect(find.text('Select local image...'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // Second tap: Failure(FilePickError) -> shows SnackBar message.
+      await tester.tap(find.text('Select local image...'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Portal service unavailable'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('HomePage shows SnackBar when flash stream yields Failure',
+        (tester) async {
+      setDesktopWindowSize(tester);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installerCoreProvider.overrideWithValue(
+              _FailingCore(
+                onListDeviceGroups: () =>
+                    const MockInstallerCore().listDeviceGroups(),
+                onFlash: () => Stream<AppResult<FlashStatus>>.fromIterable([
+                  const Success(
+                    FlashStatus(
+                      phase: FlashPhase.preparing,
+                      progress: 0.1,
+                      stepIndex: 1,
+                      totalSteps: 3,
+                      message: 'Preparing...',
+                    ),
+                  ),
+                  const Failure(
+                    FlashError('Permission denied writing /dev/sdb'),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+          child: DeepinPortsInstallerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select device'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('visionfive-2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+      expect(find.text('visionfive-2'), findsOneWidget);
+
+      await tester.tap(find.text('Select target'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mock USB Drive'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mock USB Drive'), findsOneWidget);
+
+      await tester.tap(find.text('Flash!'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DeepinPortsInstallerApp)),
+      );
+      expect(
+        container.read(installerStateProvider).lastFlashStatus?.phase,
+        FlashPhase.failed,
+      );
+      expect(
+        container.read(installerStateProvider).lastFlashStatus?.message,
+        'Permission denied writing /dev/sdb',
+      );
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Permission denied writing /dev/sdb'),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+}

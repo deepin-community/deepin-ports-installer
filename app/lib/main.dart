@@ -8,7 +8,10 @@ import 'core/rust/rust_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await ensureRustBridgeInitialized();
+  final initResult = await ensureRustBridgeInitialized();
+  initResult.onFailure((error) {
+    debugPrint(error.message);
+  });
   _configureDesktopWindow();
   runApp(
     ProviderScope(

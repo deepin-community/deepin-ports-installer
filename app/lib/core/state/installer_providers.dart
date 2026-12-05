@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
 
+import '../error/app_error.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
@@ -10,12 +14,45 @@ import '../repository/rust_installer_core.dart';
 
 const Object _unset = Object();
 
-/// Injectable native file picker callback; overridden in widget tests.
-typedef FilePickerFn = Future<String?> Function({String? dialogTitle});
+/// Outcome of invoking a native file picker dialog.
+@immutable
+sealed class FilePickOutcome {
+  const FilePickOutcome();
+}
 
-Future<String?> defaultPickFile({String? dialogTitle}) async {
-  final picked = await FilePicker.pickFile(dialogTitle: dialogTitle);
-  return picked?.path;
+/// User selected a file at [path].
+final class FilePicked extends FilePickOutcome {
+  const FilePicked(this.path);
+
+  final String path;
+}
+
+/// User dismissed the file picker without choosing a file.
+final class FilePickCancelled extends FilePickOutcome {
+  const FilePickCancelled();
+}
+
+/// Injectable native file picker callback; overridden in widget tests.
+typedef FilePickerFn = AsyncAppResult<FilePickOutcome> Function({
+  String? dialogTitle,
+});
+
+AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {
+  return guardAsync(
+    () async {
+      final picked = await FilePicker.pickFile(dialogTitle: dialogTitle);
+      final path = picked?.path;
+      if (path == null || path.isEmpty) {
+        return const FilePickCancelled();
+      }
+      return FilePicked(path);
+    },
+    onError: (error, stackTrace) => FilePickError(
+      'Failed to pick file: $error',
+      cause: error,
+      stackTrace: stackTrace,
+    ),
+  );
 }
 
 final filePickerProvider = Provider<FilePickerFn>((ref) => defaultPickFile);
@@ -31,31 +68,32 @@ Duration? _noRetry(int retryCount, Object error) => null;
 
 const _kMinLoadingDuration = Duration(milliseconds: 280);
 
-Future<T> _minLoading<T>(Future<T> future) async {
+AsyncAppResult<T> _minLoading<T extends Object>(
+  AsyncAppResult<T> future,
+) async {
   final delay = Future<void>.delayed(_kMinLoadingDuration);
-  try {
-    return await future;
-  } finally {
-    await delay;
-  }
+  final result = await guardAsyncResult(() => future);
+  await delay;
+  return result;
 }
 
 typedef DeviceImageKey = ({DeviceArch arch, String soc});
 
-final deviceGroupsProvider = FutureProvider<List<DeviceGroup>>(
+final deviceGroupsProvider = FutureProvider<AppResult<List<DeviceGroup>>>(
   (ref) => _minLoading(ref.watch(installerCoreProvider).listDeviceGroups()),
   retry: _noRetry,
 );
 
 final deviceImagesProvider =
-    FutureProvider.family<List<OnlineImage>, DeviceImageKey>(
+    FutureProvider.family<AppResult<List<OnlineImage>>, DeviceImageKey>(
   (ref, key) => _minLoading(
     ref.watch(installerCoreProvider).listImages(arch: key.arch, soc: key.soc),
   ),
   retry: _noRetry,
 );
 
-final targetsProvider = FutureProvider.autoDispose<List<TargetDevice>>(
+final targetsProvider =
+    FutureProvider.autoDispose<AppResult<List<TargetDevice>>>(
   (ref) => _minLoading(ref.watch(installerCoreProvider).listTargets()),
   retry: _noRetry,
 );
@@ -156,29 +194,75 @@ class InstallerNotifier extends Notifier<InstallerState> {
     state = const InstallerState();
   }
 
-  Future<FlashStatus?> startFlashPreview() async {
-    if (state.isFlashing) return null;
-    final source = state.selectedSource;
-    final target = state.selectedTarget;
-    if (source == null || target == null) return null;
-
-    final core = ref.read(installerCoreProvider);
-    try {
-      await for (final status in core.flash(source: source, target: target)) {
-        state = state.copyWith(lastFlashStatus: status);
-      }
-    } catch (error) {
-      state = state.copyWith(
-        lastFlashStatus: FlashStatus(
-          phase: FlashPhase.failed,
-          progress: state.lastFlashStatus?.progress,
-          stepIndex: state.lastFlashStatus?.stepIndex,
-          totalSteps: state.lastFlashStatus?.totalSteps,
-          message: '$error',
-        ),
+  AsyncAppResult<FlashStatus> startFlashPreview() async {
+    if (state.isFlashing) {
+      return const Failure(
+        FlashError('A flash operation is already in progress.'),
       );
     }
-    return state.lastFlashStatus;
+    final source = state.selectedSource;
+    final target = state.selectedTarget;
+    if (source == null) {
+      return const Failure(FlashError('Please select a device first.'));
+    }
+    if (target == null) {
+      return const Failure(FlashError('Please select a target drive first.'));
+    }
+
+    final core = ref.read(installerCoreProvider);
+    state = state.copyWith(lastFlashStatus: null);
+    final stream = guardResultStream(
+      core.flash(source: source, target: target),
+      onError: (error, stackTrace) => FlashError(
+        '$error',
+        cause: error,
+        stackTrace: stackTrace,
+      ),
+    );
+
+    final completer = Completer<AppResult<FlashStatus>>();
+    late final StreamSubscription<AppResult<FlashStatus>> subscription;
+    subscription = stream.listen(
+      (event) {
+        if (completer.isCompleted) return;
+        event.fold(
+          (status) {
+            state = state.copyWith(lastFlashStatus: status);
+          },
+          (error) {
+            state = state.copyWith(
+              lastFlashStatus: FlashStatus(
+                phase: FlashPhase.failed,
+                progress: state.lastFlashStatus?.progress,
+                stepIndex: state.lastFlashStatus?.stepIndex,
+                totalSteps: state.lastFlashStatus?.totalSteps,
+                message: error.message,
+              ),
+            );
+            completer.complete(Failure(error));
+            unawaited(subscription.cancel());
+          },
+        );
+      },
+      onDone: () {
+        if (completer.isCompleted) return;
+        final lastStatus = state.lastFlashStatus;
+        if (lastStatus == null) {
+          completer.complete(
+            const Failure(
+              FlashError('Flash operation ended without reporting a status.'),
+            ),
+          );
+          return;
+        }
+        if (lastStatus.phase == FlashPhase.failed) {
+          completer.complete(Failure(FlashError(lastStatus.message)));
+          return;
+        }
+        completer.complete(Success(lastStatus));
+      },
+    );
+    return completer.future;
   }
 }
 

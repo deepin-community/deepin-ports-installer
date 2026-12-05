@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/async_state_switcher.dart';
@@ -27,7 +28,7 @@ class DeviceBrowserPane extends StatefulWidget {
     required this.onRetry,
   });
 
-  final AsyncValue<List<DeviceGroup>> asyncGroups;
+  final AsyncValue<AppResult<List<DeviceGroup>>> asyncGroups;
   final DeviceGroup? selectedGroup;
   final String? selectedModel;
   final void Function(DeviceGroup group, String model) onSelectDevice;
@@ -93,7 +94,10 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final visibleGroups = widget.asyncGroups.maybeWhen(
-      data: _filterGroups,
+      data: (result) => result.fold(
+        _filterGroups,
+        (_) => const <DeviceGroup>[],
+      ),
       orElse: () => const <DeviceGroup>[],
     );
 
@@ -125,14 +129,14 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
-            error: (_, error, _) => Center(
+            error: (_, error) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Failed to load devices: $error',
+                      'Failed to load devices: ${error.message}',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,

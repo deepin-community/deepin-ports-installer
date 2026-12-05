@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
@@ -57,7 +58,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final List<FlashMethod> methods;
   final FlashMethod? activeMethod;
   final bool useLocalImage;
-  final AsyncValue<List<OnlineImage>> asyncImages;
+  final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
   final OnlineImage? selectedOnlineImage;
   final String? localImagePath;
   final Map<String, String> extraFiles;
@@ -205,7 +206,7 @@ class _DeviceOptionsBody extends StatelessWidget {
   final List<FlashMethod> methods;
   final FlashMethod? activeMethod;
   final bool useLocalImage;
-  final AsyncValue<List<OnlineImage>> asyncImages;
+  final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
   final OnlineImage? selectedOnlineImage;
   final String? localImagePath;
   final Map<String, String> extraFiles;

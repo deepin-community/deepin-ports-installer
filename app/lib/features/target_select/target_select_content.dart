@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
 
+import '../../core/error/app_error.dart';
 import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
@@ -57,11 +59,14 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
     final effectiveKind = widget.requiredKind ??
         ref.watch(installerStateProvider).requiredTargetKind;
     final asyncTargets = widget.targets != null
-        ? AsyncData(widget.targets!)
+        ? AsyncData<AppResult<List<TargetDevice>>>(Success(widget.targets!))
         : ref.watch(targetsProvider);
     final targets = asyncTargets.maybeWhen(
       skipLoadingOnRefresh: false,
-      data: (value) => _filterTargets(value, effectiveKind),
+      data: (result) => result.fold(
+        (value) => _filterTargets(value, effectiveKind),
+        (_) => const <TargetDevice>[],
+      ),
       orElse: () => const <TargetDevice>[],
     );
     final canConfirm = _selected != null && targets.contains(_selected);
@@ -81,14 +86,14 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               ),
-              error: (_, error, _) => Center(
+              error: (_, error) => Center(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Failed to scan targets: $error',
+                        'Failed to scan targets: ${error.message}',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12.5,

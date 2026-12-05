@@ -1,3 +1,6 @@
+import 'package:result_dart/result_dart.dart';
+
+import '../error/app_error.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
@@ -521,21 +524,23 @@ class MockInstallerCore implements InstallerCore {
   };
 
   @override
-  Future<List<DeviceGroup>> listDeviceGroups() async => _groups;
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() async =>
+      const Success(_groups);
 
   @override
-  Future<List<OnlineImage>> listImages({
+  AsyncAppResult<List<OnlineImage>> listImages({
     required DeviceArch arch,
     required String soc,
   }) async {
-    return _imagesByKey[(arch, soc.toLowerCase())] ?? const [];
+    return Success(_imagesByKey[(arch, soc.toLowerCase())] ?? const []);
   }
 
   @override
-  Future<List<TargetDevice>> listTargets() async => _targets;
+  AsyncAppResult<List<TargetDevice>> listTargets() async =>
+      const Success(_targets);
 
   @override
-  Stream<FlashStatus> flash({
+  Stream<AppResult<FlashStatus>> flash({
     required ImageSource source,
     required TargetDevice target,
   }) {

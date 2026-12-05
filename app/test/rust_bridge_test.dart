@@ -9,7 +9,7 @@ void main() {
   const allTargetsCore = RustInstallerCore(includeAllTargets: true);
 
   test('listDeviceGroups loads real embedded devices.toml via FFI', () async {
-    final groups = await core.listDeviceGroups();
+    final groups = (await core.listDeviceGroups()).getOrThrow();
 
     expect(groups, hasLength(12));
 
@@ -62,10 +62,11 @@ void main() {
 
   test('listImages loads embedded images.toml entries newest first via FFI',
       () async {
-    final jh7110Images = await core.listImages(
+    final jh7110Images = (await core.listImages(
       arch: DeviceArch.riscv,
       soc: 'jh7110',
-    );
+    ))
+        .getOrThrow();
     expect(jh7110Images.length, greaterThan(1));
     expect(jh7110Images.first.variant, '25-crimson-preview');
     expect(
@@ -85,17 +86,18 @@ void main() {
       }
     }
 
-    final k1Images = await core.listImages(
+    final k1Images = (await core.listImages(
       arch: DeviceArch.riscv,
       soc: 'k1',
-    );
+    ))
+        .getOrThrow();
     expect(k1Images, isNotEmpty);
     expect(k1Images.every((img) => img.device == 'k1'), isTrue);
   });
 
   test('listTargets scans real local block and USB targets via FFI', () async {
-    final flashable = await core.listTargets();
-    final allTargets = await allTargetsCore.listTargets();
+    final flashable = (await core.listTargets()).getOrThrow();
+    final allTargets = (await allTargetsCore.listTargets()).getOrThrow();
 
     expect(allTargets.length, greaterThanOrEqualTo(flashable.length));
     for (final target in allTargets) {
@@ -108,7 +110,7 @@ void main() {
   test('flash emits preview progress sequence until real flashing is connected',
       () async {
     const fastCore = RustInstallerCore(flashTickInterval: Duration.zero);
-    final groups = await fastCore.listDeviceGroups();
+    final groups = (await fastCore.listDeviceGroups()).getOrThrow();
     final selected = SelectedDevice(
       group: groups.first,
       model: groups.first.devices.first,
@@ -121,9 +123,11 @@ void main() {
       busType: 'USB',
     );
 
-    final statuses = await fastCore
+    final events = await fastCore
         .flash(source: CatalogDeviceSource(selected), target: target)
         .toList();
+    expect(events.every((event) => event.isSuccess()), isTrue);
+    final statuses = events.map((event) => event.getOrThrow()).toList();
 
     expect(statuses.length, greaterThan(1));
     double previousProgress = -1;

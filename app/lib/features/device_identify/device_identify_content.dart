@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
 
+import '../../core/error/app_error.dart';
 import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
@@ -99,9 +101,11 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return false;
   }
 
-  OnlineImage? _resolveOnlineImage(AsyncValue<List<OnlineImage>> asyncImages) {
+  OnlineImage? _resolveOnlineImage(
+    AsyncValue<AppResult<List<OnlineImage>>> asyncImages,
+  ) {
     if (asyncImages.isLoading) return null;
-    final list = asyncImages.asData?.value;
+    final list = asyncImages.asData?.value.getOrNull();
     if (list == null || list.isEmpty) return null;
     final selected = _selectedOnlineImage;
     if (selected != null && list.contains(selected)) {
@@ -110,13 +114,15 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return list.first;
   }
 
-  bool _hasMissingOnlineImage(AsyncValue<List<OnlineImage>> asyncImages) {
+  bool _hasMissingOnlineImage(
+    AsyncValue<AppResult<List<OnlineImage>>> asyncImages,
+  ) {
     final method = _activeMethod;
     if (method == null || !method.needsImage || _useLocalImage) return false;
     return _resolveOnlineImage(asyncImages) == null;
   }
 
-  bool _canConfirmWith(AsyncValue<List<OnlineImage>> asyncImages) {
+  bool _canConfirmWith(AsyncValue<AppResult<List<OnlineImage>>> asyncImages) {
     if (_selectedGroup == null || _selectedModel == null) return false;
     return !_hasMissingLocalImage &&
         !_hasMissingOnlineImage(asyncImages) &&
@@ -152,36 +158,56 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     });
   }
 
-  Future<void> _pickExtraFile(FlashMethod method, ExtraFileRole role) async {
+  Future<void> _runFilePick({
+    required String dialogTitle,
+    required void Function(String path) onPicked,
+  }) async {
     if (_isPickingFile) return;
     final group = _selectedGroup;
     if (group == null) return;
     final expectedArch = group.arch;
     final expectedSoc = group.soc;
+
+    setState(() => _isPickingFile = true);
+    final result = await ref.read(filePickerProvider)(dialogTitle: dialogTitle);
+    if (!mounted) return;
+    setState(() => _isPickingFile = false);
+
+    if (_selectedGroup?.arch != expectedArch ||
+        _selectedGroup?.soc != expectedSoc) {
+      return;
+    }
+
+    result.fold(
+      (outcome) {
+        switch (outcome) {
+          case FilePicked(:final path):
+            setState(() => onPicked(path));
+          case FilePickCancelled():
+            break;
+        }
+      },
+      (error) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(error.message)));
+      },
+    );
+  }
+
+  Future<void> _pickExtraFile(FlashMethod method, ExtraFileRole role) {
     final l10n = context.l10n;
     final dialogTitle = l10n.selectExtraFileDialogTitle(
       role.label(l10n),
       role.hintFor(method.via),
     );
-
-    setState(() => _isPickingFile = true);
-    try {
-      final path = await ref.read(filePickerProvider)(
-        dialogTitle: dialogTitle,
-      );
-      if (!mounted || path == null || path.isEmpty) return;
-      if (_selectedGroup?.arch != expectedArch ||
-          _selectedGroup?.soc != expectedSoc) {
-        return;
-      }
-      setState(() {
+    return _runFilePick(
+      dialogTitle: dialogTitle,
+      onPicked: (path) {
         _extraFilesByVia.putIfAbsent(method.id, () => {})[role.slug] = path;
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isPickingFile = false);
-      }
-    }
+      },
+    );
   }
 
   void _clearExtraFile(FlashMethod method, ExtraFileRole role) {
@@ -190,35 +216,14 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     });
   }
 
-  Future<void> _pickLocalImage() async {
-    if (_isPickingFile) return;
-    final group = _selectedGroup;
-    if (group == null) return;
-    final expectedArch = group.arch;
-    final expectedSoc = group.soc;
-    final dialogTitle = context.l10n.selectLocalImageDialogTitle;
-
-    setState(() => _isPickingFile = true);
-    try {
-      final path = await ref.read(filePickerProvider)(
-        dialogTitle: dialogTitle,
-      );
-      if (!mounted || path == null || path.isEmpty) return;
-      if (_selectedGroup?.arch != expectedArch ||
-          _selectedGroup?.soc != expectedSoc) {
-        return;
-      }
-      setState(() {
-        _localImagePath = path;
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isPickingFile = false);
-      }
-    }
+  Future<void> _pickLocalImage() {
+    return _runFilePick(
+      dialogTitle: context.l10n.selectLocalImageDialogTitle,
+      onPicked: (path) => _localImagePath = path,
+    );
   }
 
-  void _handleConfirm(AsyncValue<List<OnlineImage>> asyncImages) {
+  void _handleConfirm(AsyncValue<AppResult<List<OnlineImage>>> asyncImages) {
     final group = _selectedGroup;
     final model = _selectedModel;
     if (group == null || model == null || !_canConfirmWith(asyncImages)) {
@@ -257,13 +262,15 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final asyncGroups = widget.groups != null
-        ? AsyncData(widget.groups!)
+        ? AsyncData<AppResult<List<DeviceGroup>>>(Success(widget.groups!))
         : ref.watch(deviceGroupsProvider);
     final group = _selectedGroup;
     final asyncImages = group == null
-        ? const AsyncData<List<OnlineImage>>(<OnlineImage>[])
+        ? const AsyncData<AppResult<List<OnlineImage>>>(
+            Success(<OnlineImage>[]),
+          )
         : (widget.images != null
-            ? AsyncData(widget.images!)
+            ? AsyncData<AppResult<List<OnlineImage>>>(Success(widget.images!))
             : ref.watch(
                 deviceImagesProvider((arch: group.arch, soc: group.soc)),
               ));

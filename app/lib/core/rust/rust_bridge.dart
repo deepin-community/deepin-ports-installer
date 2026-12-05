@@ -2,19 +2,23 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:result_dart/result_dart.dart';
 
 import '../../src/rust/frb_generated.dart';
+import '../error/app_error.dart';
 
-Future<void>? _initFuture;
+AsyncAppResult<Unit>? _initFuture;
 
 /// Initializes the generated `flutter_rust_bridge` runtime once per process.
 ///
 /// On Linux, checks the bundled `lib/` directory next to the executable as well
 /// as workspace `target/` directories so both `flutter build linux` bundles and
 /// local `flutter test` / `flutter run` invocations find `libbridge.so`.
-Future<void> ensureRustBridgeInitialized({ExternalLibrary? externalLibrary}) {
+AsyncAppResult<Unit> ensureRustBridgeInitialized({
+  ExternalLibrary? externalLibrary,
+}) {
   if (RustLib.instance.initialized) {
-    return Future.value();
+    return Future.value(const Success(unit));
   }
 
   final pending = _initFuture;
@@ -22,29 +26,41 @@ Future<void> ensureRustBridgeInitialized({ExternalLibrary? externalLibrary}) {
     return pending;
   }
 
-  final future = _doInit(externalLibrary: externalLibrary).catchError((Object err, StackTrace st) {
-    _initFuture = null;
-    Error.throwWithStackTrace(err, st);
+  final future = _doInit(externalLibrary: externalLibrary).then((result) {
+    if (result.isError()) {
+      _initFuture = null;
+    }
+    return result;
   });
   _initFuture = future;
   return future;
 }
 
-Future<void> _doInit({ExternalLibrary? externalLibrary}) async {
-  if (externalLibrary != null) {
-    await RustLib.init(externalLibrary: externalLibrary);
-    return;
-  }
+AsyncAppResult<Unit> _doInit({ExternalLibrary? externalLibrary}) {
+  return guardAsync<Unit>(
+    () async {
+      if (externalLibrary != null) {
+        await RustLib.init(externalLibrary: externalLibrary);
+        return unit;
+      }
 
-  if (!kIsWeb && Platform.isLinux) {
-    final resolved = _findLinuxBridgeLibrary();
-    if (resolved != null) {
-      await RustLib.init(externalLibrary: ExternalLibrary.open(resolved.path));
-      return;
-    }
-  }
+      if (!kIsWeb && Platform.isLinux) {
+        final resolved = _findLinuxBridgeLibrary();
+        if (resolved != null) {
+          await RustLib.init(externalLibrary: ExternalLibrary.open(resolved.path));
+          return unit;
+        }
+      }
 
-  await RustLib.init();
+      await RustLib.init();
+      return unit;
+    },
+    onError: (err, st) => BridgeInitError(
+      'Failed to initialize Rust bridge: $err',
+      cause: err,
+      stackTrace: st,
+    ),
+  );
 }
 
 File? _findLinuxBridgeLibrary() {
