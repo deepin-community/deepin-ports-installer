@@ -5,14 +5,13 @@
 //! token on stdout, and serves the closed set of operations in
 //! [`shared::sidecar_protocol::Request`].
 
-use std::fmt::Write as _;
 use std::future::Future;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
 use std::pin::{Pin, pin};
 
 use futures_util::{SinkExt, StreamExt};
-use shared::fsx::Amount;
+use shared::Amount;
 use shared::sidecar_protocol::{FlashUpdate, Handshake, Reply, Request};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{Duration, Instant, timeout};
@@ -24,7 +23,7 @@ use tokio_tungstenite::tungstenite::http::{Response as HttpResponse, StatusCode}
 use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 
 use crate::driver;
-use crate::{Error, Result};
+use crate::Error;
 
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(120);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
@@ -35,7 +34,7 @@ enum Flow {
 }
 
 /// Run the sidecar until the client stops it or disconnects.
-pub fn serve() -> Result<()> {
+pub fn serve() -> Result<(), Error> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -57,50 +56,137 @@ pub fn serve() -> Result<()> {
         stdout.flush().map_err(Error::Io)?;
         drop(stdout);
 
-        serve_socket(accept_client(listener, &handshake.token).await?).await
+        Session::accept(listener, &handshake.token)
+            .await?
+            .serve()
+            .await
     })
 }
 
-// The tungstenite handshake callback must return a full HTTP response as its
-// error type; boxing it would require wrapping the callback.
-#[allow(clippy::result_large_err)]
-async fn accept_client(listener: TcpListener, token: &str) -> Result<WebSocketStream<TcpStream>> {
-    let (stream, _) = timeout(ACCEPT_TIMEOUT, listener.accept())
+struct Session(WebSocketStream<TcpStream>);
+
+impl Session {
+    // The tungstenite handshake callback must return a full HTTP response as its
+    // error type; boxing it would require wrapping the callback.
+    #[allow(clippy::result_large_err)]
+    async fn accept(listener: TcpListener, token: &str) -> Result<Self, Error> {
+        let (stream, _) = timeout(ACCEPT_TIMEOUT, listener.accept())
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(Error::Io)?;
+
+        let socket = accept_hdr_async(
+            stream,
+            |request: &HandshakeRequest, response: HandshakeResponse| {
+                if authorized(request, token) {
+                    Ok(response)
+                } else {
+                    Err(unauthorized())
+                }
+            },
+        )
         .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(Error::Io)?;
+        .map_err(|err| Error::Protocol(format!("handshake failed: {err}")))?;
 
-    accept_hdr_async(
-        stream,
-        |request: &HandshakeRequest, response: HandshakeResponse| {
-            if authorized(request, token) {
-                Ok(response)
-            } else {
-                Err(unauthorized())
+        Ok(Self(socket))
+    }
+
+    async fn serve(mut self) -> Result<(), Error> {
+        while let Some(message) = self.0.next().await {
+            let text = match message.map_err(Error::WebSocket)? {
+                Message::Text(text) => text,
+                Message::Close(_) => break,
+                _ => continue,
+            };
+
+            if matches!(self.handle_request(text.as_str()).await?, Flow::Stop) {
+                break;
             }
-        },
-    )
-    .await
-    .map_err(|err| Error::Protocol(format!("handshake failed: {err}")))
-}
+        }
 
-async fn serve_socket(mut socket: WebSocketStream<TcpStream>) -> Result<()> {
-    while let Some(message) = socket.next().await {
-        let text = match message.map_err(Error::WebSocket)? {
-            Message::Text(text) => text,
-            Message::Close(_) => break,
-            _ => continue,
-        };
+        Ok(())
+    }
 
-        if matches!(
-            handle_request(&mut socket, text.as_str()).await?,
-            Flow::Stop
-        ) {
-            break;
+    async fn handle_request(&mut self, text: &str) -> Result<Flow, Error> {
+        let request: Request = serde_json::from_str(text)
+            .map_err(|err| Error::Protocol(format!("invalid request: {err}")))?;
+
+        match request {
+            Request::Flash { plan } => {
+                let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
+                self.drive_flash(
+                    rx,
+                    driver::write(&plan, |update| {
+                        tx.send_modify(|state| match update {
+                            FlashUpdate::Write(amount) => state.write = Some(amount),
+                            FlashUpdate::Sync => state.syncing = true,
+                        });
+                    }),
+                )
+                .await
+            }
+            Request::Shutdown => Ok(Flow::Stop),
         }
     }
 
-    Ok(())
+    async fn send_reply(&mut self, reply: &Reply) -> Result<(), Error> {
+        let json = serde_json::to_string(reply)?;
+        self.0
+            .send(Message::Text(json.into()))
+            .await
+            .map_err(Error::WebSocket)
+    }
+
+    async fn drive_flash(
+        &mut self,
+        mut rx: tokio::sync::watch::Receiver<FlashState>,
+        write: impl Future<Output = Result<(), Error>>,
+    ) -> Result<Flow, Error> {
+        let mut write = pin!(write);
+        let mut progress_open = true;
+        let mut relay = ProgressRelay::default();
+        let mut throttle = pin!(tokio::time::sleep(Duration::ZERO));
+
+        let outcome = loop {
+            tokio::select! {
+                result = &mut write => break result,
+                changed = rx.changed(), if progress_open => {
+                    match changed {
+                        Ok(()) => {
+                            let state = *rx.borrow_and_update();
+                            relay.flush(self, state, &mut throttle, false).await?;
+                        }
+                        Err(_) => progress_open = false,
+                    }
+                }
+                () = &mut throttle, if relay.pending_progress => {
+                    relay.pending_progress = false;
+                    let state = *rx.borrow_and_update();
+                    relay.flush(self, state, &mut throttle, true).await?;
+                }
+                incoming = self.0.next() => {
+                    match incoming {
+                        Some(Ok(Message::Close(_))) | None => return Ok(Flow::Stop),
+                        Some(Err(err)) => return Err(Error::WebSocket(err)),
+                        Some(Ok(_)) => {}
+                    }
+                }
+            }
+        };
+
+        let state = *rx.borrow_and_update();
+        relay.flush(self, state, &mut throttle, true).await?;
+
+        let reply = match outcome {
+            Ok(()) => Reply::Ok,
+            Err(err) => Reply::Error {
+                message: shared::format_error_chain(&err),
+            },
+        };
+
+        self.send_reply(&reply).await?;
+        Ok(Flow::Continue)
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -120,11 +206,11 @@ struct ProgressRelay {
 impl ProgressRelay {
     async fn flush(
         &mut self,
-        socket: &mut WebSocketStream<TcpStream>,
+        session: &mut Session,
         state: FlashState,
         throttle: &mut Pin<&mut tokio::time::Sleep>,
         force_write: bool,
-    ) -> Result<()> {
+    ) -> Result<(), Error> {
         if let Some(amount) = state.write
             && self.last_sent_write != Some(amount)
         {
@@ -137,7 +223,7 @@ impl ProgressRelay {
                 };
 
             if can_send {
-                send_reply(socket, &Reply::Progress { amount }).await?;
+                session.send_reply(&Reply::Progress { amount }).await?;
                 self.last_sent_write = Some(amount);
                 self.last_sent = Some(now);
                 self.pending_progress = false;
@@ -149,94 +235,12 @@ impl ProgressRelay {
         }
 
         if state.syncing && !self.sent_sync {
-            send_reply(socket, &Reply::Sync).await?;
+            session.send_reply(&Reply::Sync).await?;
             self.sent_sync = true;
         }
 
         Ok(())
     }
-}
-
-async fn handle_request(socket: &mut WebSocketStream<TcpStream>, text: &str) -> Result<Flow> {
-    let request: Request = serde_json::from_str(text)
-        .map_err(|err| Error::Protocol(format!("invalid request: {err}")))?;
-
-    match request {
-        Request::Flash { plan } => {
-            let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
-            drive_flash(
-                socket,
-                rx,
-                driver::write(&plan, |update| {
-                    tx.send_modify(|state| match update {
-                        FlashUpdate::Write(amount) => state.write = Some(amount),
-                        FlashUpdate::Sync => state.syncing = true,
-                    });
-                }),
-            )
-            .await
-        }
-        Request::Shutdown => Ok(Flow::Stop),
-    }
-}
-
-async fn send_reply(socket: &mut WebSocketStream<TcpStream>, reply: &Reply) -> Result<()> {
-    let json = serde_json::to_string(reply)?;
-    socket
-        .send(Message::Text(json.into()))
-        .await
-        .map_err(Error::WebSocket)
-}
-
-async fn drive_flash(
-    socket: &mut WebSocketStream<TcpStream>,
-    mut rx: tokio::sync::watch::Receiver<FlashState>,
-    write: impl Future<Output = Result<()>>,
-) -> Result<Flow> {
-    let mut write = pin!(write);
-    let mut progress_open = true;
-    let mut relay = ProgressRelay::default();
-    let mut throttle = pin!(tokio::time::sleep(Duration::ZERO));
-
-    let outcome = loop {
-        tokio::select! {
-            result = &mut write => break result,
-            changed = rx.changed(), if progress_open => {
-                match changed {
-                    Ok(()) => {
-                        let state = *rx.borrow_and_update();
-                        relay.flush(socket, state, &mut throttle, false).await?;
-                    }
-                    Err(_) => progress_open = false,
-                }
-            }
-            () = &mut throttle, if relay.pending_progress => {
-                relay.pending_progress = false;
-                let state = *rx.borrow_and_update();
-                relay.flush(socket, state, &mut throttle, true).await?;
-            }
-            incoming = socket.next() => {
-                match incoming {
-                    Some(Ok(Message::Close(_))) | None => return Ok(Flow::Stop),
-                    Some(Err(err)) => return Err(Error::WebSocket(err)),
-                    Some(Ok(_)) => {}
-                }
-            }
-        }
-    };
-
-    let state = *rx.borrow_and_update();
-    relay.flush(socket, state, &mut throttle, true).await?;
-
-    let reply = match outcome {
-        Ok(()) => Reply::Ok,
-        Err(err) => Reply::Error {
-            message: err.to_string(),
-        },
-    };
-
-    send_reply(socket, &reply).await?;
-    Ok(Flow::Continue)
 }
 
 fn authorized(request: &HandshakeRequest, token: &str) -> bool {
@@ -254,23 +258,19 @@ fn unauthorized() -> ErrorResponse {
         .expect("the unauthorized response is always valid")
 }
 
-fn random_token() -> Result<String> {
+fn random_token() -> Result<String, Error> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)?;
-
-    let mut token = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(token, "{byte:02x}");
-    }
-    Ok(token)
+    Ok(shared::encode_hex(&bytes))
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::TcpStream as StdTcpStream;
+    use std::sync::Arc;
     use std::thread;
 
-    use shared::sidecar_protocol::FlashPlan;
+    use shared::sidecar_protocol::{FlashPlan, SectorSize};
     use tokio_tungstenite::tungstenite;
 
     use super::*;
@@ -278,11 +278,11 @@ mod tests {
 
     type Socket = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<StdTcpStream>>;
 
-    fn spawn_server<T, F, Fut>(task: F) -> (Handshake, thread::JoinHandle<Result<T>>)
+    fn spawn_server<T, F, Fut>(task: F) -> (Handshake, thread::JoinHandle<Result<T, Error>>)
     where
         T: Send + 'static,
-        F: FnOnce(WebSocketStream<TcpStream>) -> Fut + Send + 'static,
-        Fut: Future<Output = Result<T>>,
+        F: FnOnce(Session) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<T, Error>>,
     {
         let (tx, rx) = std::sync::mpsc::channel();
         let server = thread::spawn(move || {
@@ -298,16 +298,16 @@ mod tests {
                     };
                     let token = handshake.token.clone();
                     tx.send(handshake).unwrap();
-                    let socket = accept_client(listener, &token).await?;
-                    task(socket).await
+                    let session = Session::accept(listener, &token).await?;
+                    task(session).await
                 })
         });
 
         (rx.recv().unwrap(), server)
     }
 
-    fn start() -> (Handshake, thread::JoinHandle<Result<()>>) {
-        spawn_server(serve_socket)
+    fn start() -> (Handshake, thread::JoinHandle<Result<(), Error>>) {
+        spawn_server(Session::serve)
     }
 
     fn connect(handshake: &Handshake) -> Socket {
@@ -350,7 +350,7 @@ mod tests {
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target: target.clone(),
-            sector_size: shared::sidecar_protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: SectorSize::default(),
             artifacts: vec![shared::catalog::Artifact {
                 path: image,
                 role: shared::catalog::Role::Disk,
@@ -376,7 +376,7 @@ mod tests {
         assert!(saw_sync);
         assert_eq!(
             progress.last(),
-            Some(&shared::fsx::Amount::new(
+            Some(&Amount::new(
                 payload.len() as u64,
                 Some(payload.len() as u64)
             ))
@@ -399,7 +399,7 @@ mod tests {
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target,
-            sector_size: shared::sidecar_protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: SectorSize::default(),
             artifacts: Vec::new(),
         };
         send_request(&mut socket, &Request::Flash { plan });
@@ -414,8 +414,42 @@ mod tests {
     }
 
     #[test]
+    fn error_reply_includes_underlying_source_cause() {
+        let dir = TestDir::new("server", "error-chain");
+        let missing_image = dir.join("missing.img");
+        let target = dir.join("target.bin");
+        std::fs::write(&target, b"placeholder").unwrap();
+
+        let (handshake, server) = start();
+        let mut socket = connect(&handshake);
+
+        let plan = FlashPlan {
+            via: shared::catalog::FlashVia::DdWhole,
+            target,
+            sector_size: SectorSize::default(),
+            artifacts: vec![shared::catalog::Artifact {
+                path: missing_image.clone(),
+                role: shared::catalog::Role::Disk,
+                size: 16,
+            }],
+        };
+        send_request(&mut socket, &Request::Flash { plan });
+
+        match read_reply(&mut socket) {
+            Reply::Error { message } => {
+                assert!(message.contains("failed to read"), "{message}");
+                assert!(message.contains(':'), "expected chained cause in `{message}`");
+            }
+            other => panic!("unexpected reply: {other:?}"),
+        }
+
+        send_request(&mut socket, &Request::Shutdown);
+        server.join().unwrap().unwrap();
+    }
+
+    #[test]
     fn throttles_burst_progress_and_flushes_final_amount() {
-        let (handshake, server) = spawn_server(|mut socket| async move {
+        let (handshake, server) = spawn_server(|mut session| async move {
             let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 for done in 1..=20u64 {
@@ -424,7 +458,7 @@ mod tests {
                 }
                 Ok(())
             };
-            drive_flash(&mut socket, rx, write).await
+            session.drive_flash(rx, write).await
         });
 
         let mut client = connect(&handshake);
@@ -444,21 +478,34 @@ mod tests {
 
     #[test]
     fn emits_sync_immediately_without_waiting_for_throttle() {
-        let (handshake, server) = spawn_server(|mut socket| async move {
+        let first_received = Arc::new(tokio::sync::Notify::new());
+        let notify_server = Arc::clone(&first_received);
+
+        let (handshake, server) = spawn_server(|mut session| async move {
             let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 tx.send_modify(|state| state.write = Some(Amount::new(10, Some(20))));
-                tokio::task::yield_now().await;
+                notify_server.notified().await;
                 tx.send_modify(|state| state.write = Some(Amount::new(20, Some(20))));
                 tx.send_modify(|state| state.syncing = true);
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 Ok(())
             };
-            drive_flash(&mut socket, rx, write).await
+            session.drive_flash(rx, write).await
         });
 
         let mut client = connect(&handshake);
         let mut replies = Vec::new();
+        let first = read_reply(&mut client);
+        assert_eq!(
+            first,
+            Reply::Progress {
+                amount: Amount::new(10, Some(20))
+            }
+        );
+        replies.push(first);
+        first_received.notify_one();
+
         let sync_start = Instant::now();
         let mut sync_elapsed = None;
         loop {
@@ -490,8 +537,7 @@ mod tests {
         assert!(matches!(server.join().unwrap(), Ok(Flow::Continue)));
     }
 
-    fn run_disconnect_case(close_cleanly: bool) -> (Result<Flow>, bool) {
-        use std::sync::Arc;
+    fn run_disconnect_case(close_cleanly: bool) -> (Result<Flow, Error>, bool) {
         use std::sync::atomic::{AtomicBool, Ordering};
 
         struct DropFlag(Arc<AtomicBool>);
@@ -505,14 +551,14 @@ mod tests {
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
 
-        let (handshake, server) = spawn_server(move |mut socket| async move {
+        let (handshake, server) = spawn_server(move |mut session| async move {
             let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 let _guard = DropFlag(worker_cancelled);
                 tx.send_modify(|state| state.write = Some(Amount::new(1, Some(2))));
-                std::future::pending::<Result<()>>().await
+                std::future::pending::<Result<(), Error>>().await
             };
-            drive_flash(&mut socket, rx, write).await
+            session.drive_flash(rx, write).await
         });
 
         let mut client = connect(&handshake);

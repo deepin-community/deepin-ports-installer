@@ -7,14 +7,16 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "windows")]
-mod windows;
 
 #[cfg(target_os = "linux")]
 pub(crate) use linux::scan;
+
 #[cfg(target_os = "macos")]
-pub(crate) use macos::scan;
+pub(crate) fn scan() -> Result<Vec<crate::targets::Target>, crate::targets::Error> {
+    todo!("enumerate block devices on macOS via IORegistry / DiskArbitration")
+}
+
 #[cfg(target_os = "windows")]
-pub(crate) use windows::scan;
+pub(crate) fn scan() -> Result<Vec<crate::targets::Target>, crate::targets::Error> {
+    todo!("enumerate block devices on Windows via SetupDi / DeviceIoControl")
+}

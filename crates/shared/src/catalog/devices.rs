@@ -1,9 +1,10 @@
 use std::path::Path;
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::contains_ignore_case;
-use crate::catalog::{Arch, FlashVia, Result};
+use crate::catalog::{Arch, Error, FlashVia};
 
 /// One `[[devices]]` entry from `devices.toml`: a set of device models that
 /// share the same architecture, platform and SoC.
@@ -42,7 +43,7 @@ impl DeviceGroup {
 ///
 /// Every field is optional; text fields are matched case-insensitively as
 /// substrings, so `vision` matches `visionfive-2`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DeviceQuery<'a> {
     pub arch: Option<Arch>,
 
@@ -74,29 +75,39 @@ struct DevicesFile {
 
 const EMBEDDED_DEVICES: &str = include_str!("../../assets/devices.toml");
 
+static EMBEDDED: LazyLock<DeviceIndex> = LazyLock::new(|| {
+    DeviceIndex::parse(EMBEDDED_DEVICES).expect("bundled assets/devices.toml must be valid")
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeviceIndex {
     groups: Vec<DeviceGroup>,
 }
 
 impl DeviceIndex {
-    pub fn parse(document: &str) -> Result<Self> {
+    pub fn parse(document: &str) -> Result<Self, Error> {
         let file: DevicesFile = toml::from_str(document)?;
         Ok(Self {
             groups: file.devices,
         })
     }
 
-    pub fn parse_file(path: impl AsRef<Path>) -> Result<Self> {
+    pub fn parse_file(path: impl AsRef<Path>) -> Result<Self, Error> {
         Self::parse(&crate::fsx::read_to_string(path.as_ref())?)
     }
 
-    pub fn embedded() -> Result<Self> {
-        Self::parse(EMBEDDED_DEVICES)
+    pub fn embedded() -> &'static Self {
+        &EMBEDDED
     }
 
     pub fn groups(&self) -> &[DeviceGroup] {
         &self.groups
+    }
+
+    pub fn find_by_soc(&self, arch: Arch, soc: &str) -> Option<&DeviceGroup> {
+        self.groups
+            .iter()
+            .find(|group| group.arch == arch && group.soc.eq_ignore_ascii_case(soc))
     }
 
     /// Whether `model` is a documented device of the `soc` on `arch`.
@@ -104,32 +115,15 @@ impl DeviceIndex {
     /// This bridges a user-facing device model (e.g. `visionfive-2`) to an
     /// image-group slug (e.g. `jh7110`) published as the SoC.
     pub fn maps_to(&self, model: &str, arch: Arch, soc: &str) -> bool {
-        self.groups.iter().any(|group| {
-            group.arch == arch && group.soc.eq_ignore_ascii_case(soc) && group.covers(model)
-        })
+        self.find_by_soc(arch, soc)
+            .is_some_and(|group| group.covers(model))
     }
 
-    pub fn filter(&self, query: &DeviceQuery<'_>) -> impl Iterator<Item = &DeviceGroup> {
+    pub fn filter<'a>(
+        &'a self,
+        query: &'a DeviceQuery<'a>,
+    ) -> impl Iterator<Item = &'a DeviceGroup> {
         self.groups.iter().filter(move |group| query.matches(group))
-    }
-
-    pub fn filtered(&self, query: &DeviceQuery<'_>) -> Self {
-        Self::from(self.filter(query).cloned().collect::<Vec<_>>())
-    }
-
-    pub fn to_json(&self) -> Result<String> {
-        Ok(serde_json::to_string_pretty(&self.groups)?)
-    }
-
-    pub fn to_toml(&self) -> Result<String> {
-        #[derive(Serialize)]
-        struct Document<'a> {
-            devices: &'a [DeviceGroup],
-        }
-
-        Ok(toml::to_string_pretty(&Document {
-            devices: &self.groups,
-        })?)
     }
 }
 
@@ -168,6 +162,11 @@ mod tests {
     "#;
 
     #[test]
+    fn embedded_loads_and_is_non_empty() {
+        assert!(!DeviceIndex::embedded().groups().is_empty());
+    }
+
+    #[test]
     fn parses_groups_in_file_order() {
         let index = DeviceIndex::parse(SAMPLE).unwrap();
         assert_eq!(index.groups().len(), 2);
@@ -185,14 +184,6 @@ mod tests {
         assert_eq!(second.devices, ["phytium-pi"]);
         assert!(second.links.is_empty());
         assert!(second.flash_via.is_empty());
-    }
-
-    #[test]
-    fn to_toml_round_trips_devices_layout() {
-        let index = DeviceIndex::parse(SAMPLE).unwrap();
-        let rendered = index.to_toml().unwrap();
-
-        assert_eq!(DeviceIndex::parse(&rendered).unwrap(), index);
     }
 
     #[test]

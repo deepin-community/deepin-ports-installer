@@ -19,14 +19,14 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::targets::{BusType, Enumerator, Mountpoint, PartitionTable, Target};
-use crate::targets::{Error, Result};
+use crate::targets::Error;
+use crate::targets::{BusType, Enumerator, Mountpoint, PartitionTable, Target, join_words};
 
 const LSBLK: &str = "lsblk";
 
 const DISK_PATH_DIR: &str = "/dev/disk/by-path";
 
-pub(crate) fn scan() -> Result<Vec<Target>> {
+pub(crate) fn scan() -> Result<Vec<Target>, Error> {
     let mut targets = match json::scan() {
         Ok(targets) => targets,
         Err(_) => pairs::scan()?,
@@ -36,7 +36,7 @@ pub(crate) fn scan() -> Result<Vec<Target>> {
     Ok(targets)
 }
 
-fn run_lsblk(args: &[&str]) -> Result<String> {
+fn run_lsblk(args: &[&str]) -> Result<String, Error> {
     let output = Command::new(LSBLK)
         .args(args)
         .output()
@@ -61,9 +61,6 @@ struct Device {
     /// Device node, e.g. `/dev/sdb`, already resolved and filtered.
     name: PathBuf,
 
-    /// Kernel device path; defaults to `name` when the backend reports none.
-    raw: Option<PathBuf>,
-
     label: Option<String>,
     vendor: Option<String>,
     model: Option<String>,
@@ -84,7 +81,6 @@ impl Device {
         let name = resolve_device(name);
 
         (!is_ignored(&name)).then(|| Self {
-            raw: Some(name.clone()),
             name,
             ..Self::default()
         })
@@ -105,19 +101,21 @@ impl Device {
     }
 
     fn into_target(self, enumerator: Enumerator) -> Target {
-        let transport = self.transport.as_ref();
-
-        Target {
-            enumerator,
-            bus_type: transport.cloned().unwrap_or_else(BusType::unreported),
-            bus_version: None,
-            description: describe(
+        let fallback = self.name.display().to_string();
+        let description = join_words(
+            &[
                 self.label.as_deref(),
                 self.vendor.as_deref(),
                 self.model.as_deref(),
-                &self.name.display().to_string(),
-            ),
-            raw: self.raw.unwrap_or_else(|| self.name.clone()),
+            ],
+            &fallback,
+        );
+
+        Target {
+            enumerator,
+            bus_type: self.transport.unwrap_or_else(BusType::unreported),
+            bus_version: None,
+            description,
             device: self.name,
             device_path: None,
             size: self.size,
@@ -128,8 +126,6 @@ impl Device {
             is_system: !self.is_removable && !self.is_virtual,
             is_virtual: self.is_virtual,
             is_removable: self.is_removable,
-            is_card: None,
-            is_uas: None,
             partition_table: self.partition_table,
         }
     }
@@ -150,26 +146,6 @@ fn text_is_true(value: &str) -> bool {
         value.trim().to_ascii_lowercase().as_str(),
         "" | "0" | "false" | "no" | "off"
     )
-}
-
-/// Join labels, vendor and model into a single description.
-fn describe(
-    label: Option<&str>,
-    vendor: Option<&str>,
-    model: Option<&str>,
-    fallback: &str,
-) -> String {
-    let parts: Vec<&str> = [label, vendor, model]
-        .into_iter()
-        .flatten()
-        .flat_map(str::split_whitespace)
-        .collect();
-
-    if parts.is_empty() {
-        fallback.to_owned()
-    } else {
-        parts.join(" ")
-    }
 }
 
 fn resolve_device(name: &str) -> PathBuf {
@@ -231,16 +207,14 @@ mod tests {
     #[test]
     fn describes_devices_from_labels_vendor_and_model() {
         assert_eq!(
-            describe(
-                Some("DEEPIN"),
-                Some("SanDisk"),
-                Some("Ultra  USB"),
+            join_words(
+                &[Some("DEEPIN"), Some("SanDisk"), Some("Ultra  USB")],
                 "/dev/sdb"
             ),
             "DEEPIN SanDisk Ultra USB"
         );
-        assert_eq!(describe(None, None, Some("  "), "/dev/sdb"), "/dev/sdb");
-        assert_eq!(describe(None, Some(""), None, "/dev/sda"), "/dev/sda");
+        assert_eq!(join_words(&[None, None, Some("  ")], "/dev/sdb"), "/dev/sdb");
+        assert_eq!(join_words(&[None, Some(""), None], "/dev/sda"), "/dev/sda");
     }
 
     #[test]

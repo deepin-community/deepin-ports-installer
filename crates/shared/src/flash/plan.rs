@@ -2,66 +2,142 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::Amount;
 use crate::catalog::{Artifact, FlashVia, Role};
-use crate::flash::{Error, Phase, Prepared, Progress, Result, Source};
-use crate::fsx::Amount;
-use crate::sidecar_protocol::{DEFAULT_SECTOR_SIZE, FlashPlan, FlashUpdate, is_supported_sector_size};
+use crate::flash::{Error, Phase, Prepared, Progress, Source};
 use crate::sidecar_client::{Client, LaunchOptions};
+use crate::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
 
-/// Build the [`FlashPlan`] that writes `prepared` and `extras` to `target`.
-///
-/// When `via` is provided and `source` lists allowed `flash_via` methods, `via`
-/// must be one of them. Otherwise, `via` defaults to the first listed method,
-/// or is inferred from a single whole-disk image or ISO.
-///
-/// When `sector_size` is provided, it must be `512` or `4096` and `via` must be
-/// a GPT-partitioned `dd-*` method.
-pub fn plan(
-    source: &Source,
-    prepared: &Prepared,
-    extras: &[(Role, PathBuf)],
-    via: Option<FlashVia>,
-    target: &Path,
-    sector_size: Option<u64>,
-) -> Result<FlashPlan> {
-    let (soc, allowed) = match source {
-        Source::Remote { image, flash_via } => {
-            (Some(image.device.as_str()), flash_via.as_slice())
-        }
-        Source::Local { .. } => (None, &[][..]),
-    };
-
-    let via = select_via(soc, allowed, &prepared.artifacts, via)?;
-    let sector_size = resolve_sector_size(via, sector_size)?;
-    let extra_artifacts = resolve_extras(via, extras)?;
-    let artifacts = assemble_artifacts(via, &extra_artifacts, &prepared.artifacts)?;
-
-    Ok(FlashPlan {
-        via,
-        target: target.to_path_buf(),
-        sector_size,
-        artifacts,
-    })
+/// Inputs required to build a [`FlashPlan`].
+#[derive(Debug, Clone, Copy)]
+pub struct PlanRequest<'a> {
+    pub source: &'a Source,
+    pub prepared: &'a Prepared,
+    pub extras: &'a [(Role, PathBuf)],
+    pub via: Option<FlashVia>,
+    pub target: &'a Path,
+    pub sector_size: Option<SectorSize>,
 }
 
-fn resolve_sector_size(via: FlashVia, requested: Option<u64>) -> Result<u64> {
-    let Some(sector_size) = requested else {
-        return Ok(DEFAULT_SECTOR_SIZE);
-    };
+impl PlanRequest<'_> {
+    /// Build the [`FlashPlan`] that writes `self.prepared` and `self.extras` to `self.target`.
+    ///
+    /// When `via` is provided and `source` lists allowed `flash_via` methods, `via`
+    /// must be one of them. Otherwise, `via` defaults to the first listed method,
+    /// or is inferred from a single whole-disk image or ISO.
+    ///
+    /// When `sector_size` is provided, `via` must be a GPT-partitioned `dd-*` method.
+    pub fn build(&self) -> Result<FlashPlan, Error> {
+        let via = self.select_via()?;
+        let sector_size = self.resolve_sector_size(via)?;
+        let extra_artifacts = self.resolve_extras(via)?;
+        let artifacts = self.assemble_artifacts(via, &extra_artifacts)?;
 
-    if !is_supported_sector_size(sector_size) {
-        return Err(Error::InvalidSectorSize { sector_size });
-    }
-    if !via.supports_sector_size() {
-        return Err(Error::UnsupportedSectorSize { via });
+        Ok(FlashPlan {
+            via,
+            target: self.target.to_path_buf(),
+            sector_size,
+            artifacts,
+        })
     }
 
-    Ok(sector_size)
+    fn select_via(&self) -> Result<FlashVia, Error> {
+        let (soc, allowed) = match self.source {
+            Source::Remote(remote) => (
+                Some(remote.image.device.as_str()),
+                remote.flash_via.as_slice(),
+            ),
+            Source::Local { .. } => (None, &[][..]),
+        };
+
+        if let Some(via) = self.via {
+            if !allowed.is_empty() && !allowed.contains(&via) {
+                return Err(Error::UnsupportedFlashVia {
+                    via,
+                    soc: soc.unwrap_or_default().to_owned(),
+                });
+            }
+            return Ok(via);
+        }
+
+        if let Some(&via) = allowed.first() {
+            return Ok(via);
+        }
+
+        match self.prepared.artifacts.as_slice() {
+            [artifact] if artifact.role == Role::Disk => Ok(FlashVia::DdWhole),
+            [artifact] if artifact.role == Role::Iso => Ok(FlashVia::IsoWrite),
+            _ => Err(Error::MissingFlashVia),
+        }
+    }
+
+    fn resolve_sector_size(&self, via: FlashVia) -> Result<SectorSize, Error> {
+        let Some(sector_size) = self.sector_size else {
+            return Ok(SectorSize::default());
+        };
+
+        if !via.supports_sector_size() {
+            return Err(Error::UnsupportedSectorSize { via });
+        }
+
+        Ok(sector_size)
+    }
+
+    fn resolve_extras(&self, via: FlashVia) -> Result<Vec<Artifact>, Error> {
+        let required = via.required_roles();
+        let mut resolved = Vec::with_capacity(self.extras.len());
+
+        for (role, path) in self.extras {
+            if resolved
+                .iter()
+                .any(|artifact: &Artifact| artifact.role == *role)
+            {
+                return Err(Error::DuplicateExtra { role: *role });
+            }
+            if !required.contains(role) {
+                return Err(Error::UnexpectedExtra { via, role: *role });
+            }
+
+            let metadata = crate::fsx::metadata(path)?;
+            if !metadata.is_file() {
+                return Err(Error::NotAFile { path: path.clone() });
+            }
+
+            resolved.push(Artifact {
+                path: path.clone(),
+                role: *role,
+                size: metadata.len(),
+            });
+        }
+
+        Ok(resolved)
+    }
+
+    fn assemble_artifacts(&self, via: FlashVia, extras: &[Artifact]) -> Result<Vec<Artifact>, Error> {
+        let required = via.required_roles();
+        let mut artifacts = Vec::with_capacity(required.len());
+
+        for &role in required {
+            let found = extras
+                .iter()
+                .chain(self.prepared.artifacts.iter())
+                .find(|artifact| artifact.role == role)
+                .cloned();
+
+            match found {
+                Some(artifact) => artifacts.push(artifact),
+                None if role.is_extra() => return Err(Error::MissingExtra { via, role }),
+                None => return Err(Error::MissingArtifact { via, role }),
+            }
+        }
+
+        Ok(artifacts)
+    }
 }
 
 impl FlashPlan {
     /// Launch the privileged sidecar and execute this plan, reporting write and sync progress.
-    pub fn execute<F>(&self, mut progress: F) -> Result<()>
+    pub fn execute<F>(&self, mut progress: F) -> Result<(), Error>
     where
         F: FnMut(Progress),
     {
@@ -84,97 +160,16 @@ impl FlashPlan {
     }
 }
 
-fn select_via(
-    soc: Option<&str>,
-    allowed: &[FlashVia],
-    artifacts: &[Artifact],
-    requested: Option<FlashVia>,
-) -> Result<FlashVia> {
-    if let Some(via) = requested {
-        if !allowed.is_empty() && !allowed.contains(&via) {
-            return Err(Error::UnsupportedFlashVia {
-                via,
-                soc: soc.unwrap_or_default().to_owned(),
-            });
-        }
-        return Ok(via);
-    }
-
-    if let Some(&via) = allowed.first() {
-        return Ok(via);
-    }
-
-    match artifacts {
-        [artifact] if artifact.role == Role::Disk => Ok(FlashVia::DdWhole),
-        [artifact] if artifact.role == Role::Iso => Ok(FlashVia::IsoWrite),
-        _ => Err(Error::MissingFlashVia),
-    }
-}
-
-fn resolve_extras(via: FlashVia, extras: &[(Role, PathBuf)]) -> Result<Vec<Artifact>> {
-    let required = via.required_roles();
-    let mut resolved = Vec::with_capacity(extras.len());
-
-    for (role, path) in extras {
-        if resolved
-            .iter()
-            .any(|artifact: &Artifact| artifact.role == *role)
-        {
-            return Err(Error::DuplicateExtra { role: *role });
-        }
-        if !required.contains(role) {
-            return Err(Error::UnexpectedExtra { via, role: *role });
-        }
-
-        let metadata = crate::fsx::metadata(path)?;
-        if !metadata.is_file() {
-            return Err(Error::NotAFile { path: path.clone() });
-        }
-
-        resolved.push(Artifact {
-            path: path.clone(),
-            role: *role,
-            size: metadata.len(),
-        });
-    }
-
-    Ok(resolved)
-}
-
-fn assemble_artifacts(
-    via: FlashVia,
-    extras: &[Artifact],
-    prepared: &[Artifact],
-) -> Result<Vec<Artifact>> {
-    let required = via.required_roles();
-    let mut artifacts = Vec::with_capacity(required.len());
-
-    for &role in required {
-        let found = extras
-            .iter()
-            .chain(prepared.iter())
-            .find(|artifact| artifact.role == role)
-            .cloned();
-
-        match found {
-            Some(artifact) => artifacts.push(artifact),
-            None if role.is_extra() => return Err(Error::MissingExtra { via, role }),
-            None => return Err(Error::MissingArtifact { via, role }),
-        }
-    }
-
-    Ok(artifacts)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::{Arch, Image};
+    use crate::flash::RemoteSource;
     use crate::testutils::Workspace;
     use std::path::PathBuf;
 
     fn remote_source(flash_via: &[FlashVia]) -> Source {
-        Source::Remote {
+        Source::Remote(RemoteSource {
             image: Image {
                 arch: Arch::Riscv,
                 device: "jh7110".into(),
@@ -184,7 +179,7 @@ mod tests {
                 link: "https://example.com/image.img".into(),
             },
             flash_via: flash_via.to_vec(),
-        }
+        })
     }
 
     fn local_source() -> Source {
@@ -205,7 +200,7 @@ mod tests {
                     size: 42,
                 })
                 .collect(),
-            unverified: Vec::new(),
+            verified: true,
         }
     }
 
@@ -224,31 +219,42 @@ mod tests {
     fn builds_the_job_from_the_device_group() {
         let source = remote_source(&[FlashVia::DdWhole]);
         let prepared = prepared_with(&[Role::Disk]);
-        let plan = plan(
-            &source,
-            &prepared,
-            &[],
-            Some(FlashVia::DdWhole),
-            Path::new("/dev/sdb"),
-            None,
-        )
+        let built = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: Some(FlashVia::DdWhole),
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
         .unwrap();
 
-        assert_eq!(plan.via, FlashVia::DdWhole);
-        assert_eq!(plan.target, PathBuf::from("/dev/sdb"));
-        assert_eq!(plan.sector_size, DEFAULT_SECTOR_SIZE);
-        assert_eq!(plan.artifacts, prepared.artifacts);
+        assert_eq!(built.via, FlashVia::DdWhole);
+        assert_eq!(built.target, PathBuf::from("/dev/sdb"));
+        assert_eq!(built.sector_size, SectorSize::Bytes512);
+        assert_eq!(built.artifacts, prepared.artifacts);
     }
 
     #[test]
     fn defaults_to_the_device_groups_preferred_method() {
         let source = remote_source(&[FlashVia::DdBootRoot, FlashVia::Fastboot]);
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
-        let plan = plan(&source, &prepared, &[], None, Path::new("/dev/sdb"), None).unwrap();
+        let built = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: None,
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
+        .unwrap();
 
-        assert_eq!(plan.via, FlashVia::DdBootRoot);
+        assert_eq!(built.via, FlashVia::DdBootRoot);
         assert_eq!(
-            plan.artifacts
+            built
+                .artifacts
                 .iter()
                 .map(|artifact| artifact.role)
                 .collect::<Vec<_>>(),
@@ -260,14 +266,15 @@ mod tests {
     fn refuses_a_method_the_device_does_not_list() {
         let source = remote_source(&[FlashVia::DdWhole]);
         let prepared = prepared_with(&[Role::Disk]);
-        let error = plan(
-            &source,
-            &prepared,
-            &[],
-            Some(FlashVia::Fastboot),
-            Path::new("/dev/sdb"),
-            None,
-        )
+        let error = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: Some(FlashVia::Fastboot),
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
         .unwrap_err();
 
         assert!(matches!(
@@ -283,25 +290,27 @@ mod tests {
     fn infers_the_write_method_for_local_whole_disk_and_iso() {
         let source = local_source();
 
-        let disk_plan = plan(
-            &source,
-            &prepared_with(&[Role::Disk]),
-            &[],
-            None,
-            Path::new("/dev/sdb"),
-            None,
-        )
+        let disk_plan = PlanRequest {
+            source: &source,
+            prepared: &prepared_with(&[Role::Disk]),
+            extras: &[],
+            via: None,
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
         .unwrap();
         assert_eq!(disk_plan.via, FlashVia::DdWhole);
 
-        let iso_plan = plan(
-            &source,
-            &prepared_with(&[Role::Iso]),
-            &[],
-            None,
-            Path::new("/dev/sdb"),
-            None,
-        )
+        let iso_plan = PlanRequest {
+            source: &source,
+            prepared: &prepared_with(&[Role::Iso]),
+            extras: &[],
+            via: None,
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
         .unwrap();
         assert_eq!(iso_plan.via, FlashVia::IsoWrite);
     }
@@ -311,33 +320,46 @@ mod tests {
         let source = local_source();
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
 
-        let error = plan(&source, &prepared, &[], None, Path::new("/dev/sdb"), None).unwrap_err();
+        let error = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: None,
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
+        .unwrap_err();
         assert!(matches!(error, Error::MissingFlashVia));
 
-        let plan = plan(
-            &source,
-            &prepared,
-            &[],
-            Some(FlashVia::Fastboot),
-            Path::new("/dev/sdb"),
-            None,
-        )
+        let built = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: Some(FlashVia::Fastboot),
+            target: Path::new("/dev/sdb"),
+            sector_size: None,
+        }
+        .build()
         .unwrap();
-        assert_eq!(plan.via, FlashVia::Fastboot);
+        assert_eq!(built.via, FlashVia::Fastboot);
     }
 
     #[test]
     fn plans_extra_files_in_flash_order() {
         let root = Workspace::new("deepin-ports-plan", "extras-ok");
         let extras = write_extras(&root, &[Role::Uboot]);
-        let built = plan(
-            &remote_source(&[FlashVia::FastbootTh1520]),
-            &prepared_with(&[Role::Root, Role::Boot]),
-            &extras,
-            None,
-            Path::new("/dev/null"),
-            None,
-        )
+        let prepared = prepared_with(&[Role::Root, Role::Boot]);
+        let source = remote_source(&[FlashVia::FastbootTh1520]);
+        let built = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &extras,
+            via: None,
+            target: Path::new("/dev/null"),
+            sector_size: None,
+        }
+        .build()
         .unwrap();
 
         let roles: Vec<Role> = built
@@ -355,9 +377,18 @@ mod tests {
         let rk_loader = remote_source(&[FlashVia::RkLoader]);
         let rk_root = remote_source(&[FlashVia::RkRoot]);
         let target = Path::new("/dev/null");
+        let empty = Prepared::default();
 
         assert!(matches!(
-            plan(&rk_loader, &Prepared::default(), &[], None, target, None),
+            PlanRequest {
+                source: &rk_loader,
+                prepared: &empty,
+                extras: &[],
+                via: None,
+                target,
+                sector_size: None,
+            }
+            .build(),
             Err(Error::MissingExtra {
                 via: FlashVia::RkLoader,
                 role: Role::Loader,
@@ -365,30 +396,35 @@ mod tests {
         ));
 
         let rk_extras = write_extras(&root, &[Role::Loader]);
+        let boot_only = prepared_with(&[Role::Boot]);
         assert!(matches!(
-            plan(
-                &rk_root,
-                &prepared_with(&[Role::Boot]),
-                &[],
-                None,
+            PlanRequest {
+                source: &rk_root,
+                prepared: &boot_only,
+                extras: &[],
+                via: None,
                 target,
-                None
-            ),
+                sector_size: None,
+            }
+            .build(),
             Err(Error::MissingArtifact {
                 via: FlashVia::RkRoot,
                 role: Role::Root,
             })
         ));
 
+        let dd_whole = remote_source(&[FlashVia::DdWhole]);
+        let disk_only = prepared_with(&[Role::Disk]);
         assert!(matches!(
-            plan(
-                &remote_source(&[FlashVia::DdWhole]),
-                &prepared_with(&[Role::Disk]),
-                &rk_extras,
-                None,
-                Path::new("/dev/sdb"),
-                None,
-            ),
+            PlanRequest {
+                source: &dd_whole,
+                prepared: &disk_only,
+                extras: &rk_extras,
+                via: None,
+                target: Path::new("/dev/sdb"),
+                sector_size: None,
+            }
+            .build(),
             Err(Error::UnexpectedExtra {
                 via: FlashVia::DdWhole,
                 role: Role::Loader,
@@ -396,30 +432,34 @@ mod tests {
         ));
 
         let loader_path = rk_extras[0].1.clone();
+        let dup_extras = [
+            (Role::Loader, loader_path.clone()),
+            (Role::Loader, loader_path),
+        ];
         assert!(matches!(
-            plan(
-                &rk_loader,
-                &Prepared::default(),
-                &[
-                    (Role::Loader, loader_path.clone()),
-                    (Role::Loader, loader_path),
-                ],
-                None,
+            PlanRequest {
+                source: &rk_loader,
+                prepared: &empty,
+                extras: &dup_extras,
+                via: None,
                 target,
-                None,
-            ),
+                sector_size: None,
+            }
+            .build(),
             Err(Error::DuplicateExtra { role: Role::Loader })
         ));
 
+        let dir_extras = [(Role::Loader, root.to_path_buf())];
         assert!(matches!(
-            plan(
-                &rk_loader,
-                &Prepared::default(),
-                &[(Role::Loader, root.path().to_path_buf())],
-                None,
+            PlanRequest {
+                source: &rk_loader,
+                prepared: &empty,
+                extras: &dir_extras,
+                via: None,
                 target,
-                None,
-            ),
+                sector_size: None,
+            }
+            .build(),
             Err(Error::NotAFile { .. })
         ));
     }
@@ -430,49 +470,40 @@ mod tests {
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
         let target = Path::new("/dev/sdb");
 
-        let built_4k = plan(
-            &source,
-            &prepared,
-            &[],
-            Some(FlashVia::DdBootRoot),
+        let built_4k = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: Some(FlashVia::DdBootRoot),
             target,
-            Some(4096),
-        )
+            sector_size: Some(SectorSize::Bytes4096),
+        }
+        .build()
         .unwrap();
-        assert_eq!(built_4k.sector_size, 4096);
+        assert_eq!(built_4k.sector_size, SectorSize::Bytes4096);
 
-        let built_512 = plan(
-            &source,
-            &prepared,
-            &[],
-            Some(FlashVia::DdBootRoot),
+        let built_512 = PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &[],
+            via: Some(FlashVia::DdBootRoot),
             target,
-            Some(512),
-        )
+            sector_size: Some(SectorSize::Bytes512),
+        }
+        .build()
         .unwrap();
-        assert_eq!(built_512.sector_size, 512);
+        assert_eq!(built_512.sector_size, SectorSize::Bytes512);
 
         assert!(matches!(
-            plan(
-                &source,
-                &prepared,
-                &[],
-                Some(FlashVia::DdBootRoot),
+            PlanRequest {
+                source: &source,
+                prepared: &prepared,
+                extras: &[],
+                via: Some(FlashVia::Fastboot),
                 target,
-                Some(1024),
-            ),
-            Err(Error::InvalidSectorSize { sector_size: 1024 })
-        ));
-
-        assert!(matches!(
-            plan(
-                &source,
-                &prepared,
-                &[],
-                Some(FlashVia::Fastboot),
-                target,
-                Some(4096),
-            ),
+                sector_size: Some(SectorSize::Bytes4096),
+            }
+            .build(),
             Err(Error::UnsupportedSectorSize {
                 via: FlashVia::Fastboot
             })

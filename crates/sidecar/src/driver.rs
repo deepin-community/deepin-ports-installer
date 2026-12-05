@@ -10,14 +10,16 @@ use std::fmt::Display;
 use std::path::Path;
 use std::time::Duration;
 
-use shared::fsx::{self, Amount};
+use shared::Amount;
+use shared::catalog::{Artifact, FlashVia, Role};
+use shared::fsx;
 use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
-use shared::targets::rockusb::DeviceInfo;
+use shared::targets::usb::{self, DeviceInfo};
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::{Instant, sleep};
 
-use crate::{Error, Result};
+use crate::Error;
 
 mod fastboot;
 mod partitions;
@@ -66,11 +68,16 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> Progress<'a, F> {
     }
 }
 
+pub(super) fn require_artifact(artifacts: &[Artifact], role: Role) -> Result<&Artifact, Error> {
+    Artifact::by_role(artifacts, role)
+        .ok_or_else(|| Error::InvalidPlan(format!("missing `{role}` artifact")))
+}
+
 pub(super) async fn sync_target<F: FnMut(FlashUpdate) + ?Sized>(
     target: &File,
     target_path: &Path,
     progress: &mut Progress<'_, F>,
-) -> Result<()> {
+) -> Result<(), Error> {
     progress.sync();
     target
         .sync_all()
@@ -86,7 +93,7 @@ pub(super) async fn copy(
     buf: &mut [u8],
     max_bytes: Option<u64>,
     mut on_chunk: impl FnMut(u64),
-) -> Result<()> {
+) -> Result<(), Error> {
     let mut copied = 0u64;
     loop {
         let read = src
@@ -122,9 +129,9 @@ pub(super) async fn open_usb_device<D, I, E1, E2>(
     target: &Path,
     kind: &str,
     wrap_err: fn(String) -> Error,
-    mut enumerate: impl AsyncFnMut() -> std::result::Result<I, E1>,
-    mut open: impl AsyncFnMut(DeviceInfo) -> std::result::Result<D, E2>,
-) -> Result<(D, DeviceInfo)>
+    mut enumerate: impl AsyncFnMut() -> Result<I, E1>,
+    mut open: impl AsyncFnMut(DeviceInfo) -> Result<D, E2>,
+) -> Result<(D, DeviceInfo), Error>
 where
     I: Iterator<Item = DeviceInfo>,
     E1: Display,
@@ -134,7 +141,7 @@ where
         .await
         .map_err(|err| wrap_err(format!("failed to enumerate USB devices: {err}")))?;
     let info = devices
-        .find(|info| shared::targets::matches(info, target))
+        .find(|info| usb::matches(info, target))
         .ok_or_else(|| {
             wrap_err(format!(
                 "no {kind} USB device matching `{}` found",
@@ -152,9 +159,9 @@ pub(super) async fn reconnect_usb_device<D, I, E1, E2>(
     previous: &DeviceInfo,
     kind: &str,
     wrap_err: fn(String) -> Error,
-    mut enumerate: impl AsyncFnMut() -> std::result::Result<I, E1>,
-    mut open: impl AsyncFnMut(DeviceInfo) -> std::result::Result<D, E2>,
-) -> Result<D>
+    mut enumerate: impl AsyncFnMut() -> Result<I, E1>,
+    mut open: impl AsyncFnMut(DeviceInfo) -> Result<D, E2>,
+) -> Result<D, Error>
 where
     I: Iterator<Item = DeviceInfo>,
 {
@@ -163,7 +170,7 @@ where
 
     loop {
         if let Ok(mut devices) = enumerate().await
-            && let Some(info) = devices.find(|info| shared::targets::same_port(previous, info))
+            && let Some(info) = devices.find(|info| usb::same_port(previous, info))
             && let Ok(device) = open(info).await
         {
             return Ok(device);
@@ -178,22 +185,37 @@ where
     }
 }
 
-pub(crate) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
+pub(crate) async fn write(
+    plan: &FlashPlan,
+    mut progress: impl FnMut(FlashUpdate),
+) -> Result<(), Error> {
     match plan.via {
-        shared::catalog::FlashVia::DdWhole | shared::catalog::FlashVia::IsoWrite => {
-            whole::write(plan, &mut progress).await
+        FlashVia::DdWhole | FlashVia::IsoWrite => whole::write(plan, &mut progress).await,
+        FlashVia::DdBootRoot => {
+            partitions::write(partitions::Mode::BootRoot, plan, &mut progress).await
         }
-        shared::catalog::FlashVia::DdBootRoot
-        | shared::catalog::FlashVia::DdEfiRoot
-        | shared::catalog::FlashVia::DdRoot
-        | shared::catalog::FlashVia::DdTh1520
-        | shared::catalog::FlashVia::DdA733 => partitions::write(plan, &mut progress).await,
-        shared::catalog::FlashVia::Fastboot
-        | shared::catalog::FlashVia::FastbootTh1520
-        | shared::catalog::FlashVia::FastbootSpacemit => fastboot::write(plan, &mut progress).await,
-        shared::catalog::FlashVia::RkLoader
-        | shared::catalog::FlashVia::RkRoot
-        | shared::catalog::FlashVia::RkSpi
-        | shared::catalog::FlashVia::RkIdbloaderUboot => rk::write(plan, &mut progress).await,
+        FlashVia::DdEfiRoot => {
+            partitions::write(partitions::Mode::EfiRoot, plan, &mut progress).await
+        }
+        FlashVia::DdRoot => partitions::write(partitions::Mode::Root, plan, &mut progress).await,
+        FlashVia::DdTh1520 => {
+            partitions::write(partitions::Mode::Th1520, plan, &mut progress).await
+        }
+        FlashVia::DdA733 => partitions::write(partitions::Mode::A733, plan, &mut progress).await,
+        FlashVia::Fastboot => {
+            fastboot::write(fastboot::Mode::Standard, plan, &mut progress).await
+        }
+        FlashVia::FastbootTh1520 => {
+            fastboot::write(fastboot::Mode::Th1520, plan, &mut progress).await
+        }
+        FlashVia::FastbootSpacemit => {
+            fastboot::write(fastboot::Mode::Spacemit, plan, &mut progress).await
+        }
+        FlashVia::RkLoader => rk::write(rk::Mode::Loader, plan, &mut progress).await,
+        FlashVia::RkRoot => rk::write(rk::Mode::Root, plan, &mut progress).await,
+        FlashVia::RkSpi => rk::write(rk::Mode::Spi, plan, &mut progress).await,
+        FlashVia::RkIdbloaderUboot => {
+            rk::write(rk::Mode::IdbloaderUboot, plan, &mut progress).await
+        }
     }
 }

@@ -1,9 +1,10 @@
 //! Temporary sibling paths, committed into place once complete.
 
 use std::ffi::{OsStr, OsString};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::fsx::{Error, Result};
+use crate::fsx::Error;
 
 /// What happens to an uncommitted sibling when it is dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,7 @@ pub enum Mode {
 /// directory.
 #[derive(Debug)]
 pub struct Sibling {
+    destination: PathBuf,
     path: PathBuf,
     mode: Mode,
     committed: bool,
@@ -38,7 +40,8 @@ impl Sibling {
     ///
     /// A destination without a file name of its own (the filesystem root, or a
     /// path ending in `..`) falls back to `.part` in its place.
-    pub fn new(destination: &Path, mode: Mode) -> Self {
+    pub fn new(destination: impl Into<PathBuf>, mode: Mode) -> Self {
+        let destination = destination.into();
         let mut name = OsString::from(".");
         name.push(
             destination
@@ -47,8 +50,10 @@ impl Sibling {
         );
         name.push(".part");
 
+        let path = destination.with_file_name(name);
         Self {
-            path: destination.with_file_name(name),
+            destination,
+            path,
             mode,
             committed: false,
         }
@@ -58,30 +63,31 @@ impl Sibling {
         &self.path
     }
 
-    pub fn commit_file(mut self, destination: &Path) -> Result<()> {
-        if destination.exists() {
-            std::fs::remove_file(destination)
-                .map_err(|source| Error::write(destination, source))?;
+    pub fn commit_file(mut self) -> Result<(), Error> {
+        match std::fs::remove_file(&self.destination) {
+            Ok(()) => {}
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(source) => return Err(Error::write(&self.destination, source)),
         }
 
-        rename(&self.path, destination)?;
+        rename(&self.path, &self.destination)?;
         self.committed = true;
         Ok(())
     }
 
-    pub fn commit_dir(mut self, destination: &Path) -> Result<()> {
-        if destination.exists() {
-            std::fs::remove_dir_all(destination)
-                .map_err(|source| Error::write(destination, source))?;
+    pub fn commit_dir(mut self) -> Result<(), Error> {
+        if std::fs::symlink_metadata(&self.destination).is_ok() {
+            std::fs::remove_dir_all(&self.destination)
+                .map_err(|source| Error::write(&self.destination, source))?;
         }
 
-        rename(&self.path, destination)?;
+        rename(&self.path, &self.destination)?;
         self.committed = true;
         Ok(())
     }
 }
 
-fn rename(from: &Path, to: &Path) -> Result<()> {
+fn rename(from: &Path, to: &Path) -> Result<(), Error> {
     std::fs::rename(from, to).map_err(|source| Error::write(to, source))
 }
 
@@ -108,11 +114,11 @@ mod tests {
     #[test]
     fn names_the_sibling_after_the_destination() {
         assert_eq!(
-            Sibling::new(Path::new("/tmp/image.tar.xz"), Mode::Keep).path(),
+            Sibling::new("/tmp/image.tar.xz", Mode::Keep).path(),
             Path::new("/tmp/.image.tar.xz.part")
         );
         assert_eq!(
-            Sibling::new(Path::new("/cache/images/deepin-k1"), Mode::Discard).path(),
+            Sibling::new("/cache/images/deepin-k1", Mode::Discard).path(),
             Path::new("/cache/images/.deepin-k1.part")
         );
     }
@@ -121,19 +127,19 @@ mod tests {
     fn commits_files_and_directories_into_place() {
         let root = Workspace::new("deepin-ports-fsx", "commit");
 
-        let file = Sibling::new(&root.join("image.img"), Mode::Keep);
+        let file = Sibling::new(root.join("image.img"), Mode::Keep);
         std::fs::write(file.path(), b"new").unwrap();
         std::fs::write(root.join("image.img"), b"old").unwrap();
-        file.commit_file(&root.join("image.img")).unwrap();
+        file.commit_file().unwrap();
 
         assert_eq!(std::fs::read(root.join("image.img")).unwrap(), b"new");
         assert!(!root.join(".image.img.part").exists());
 
-        let directory = Sibling::new(&root.join("unpacked"), Mode::Discard);
+        let directory = Sibling::new(root.join("unpacked"), Mode::Discard);
         std::fs::create_dir_all(directory.path()).unwrap();
         std::fs::write(directory.path().join("artifact"), b"payload").unwrap();
         std::fs::create_dir_all(root.join("unpacked")).unwrap();
-        directory.commit_dir(&root.join("unpacked")).unwrap();
+        directory.commit_dir().unwrap();
 
         assert_eq!(
             std::fs::read(root.join("unpacked/artifact")).unwrap(),
@@ -146,12 +152,12 @@ mod tests {
     fn discards_or_keeps_an_uncommitted_sibling() {
         let root = Workspace::new("deepin-ports-fsx", "drop");
 
-        let kept = Sibling::new(&root.join("kept.img"), Mode::Keep);
+        let kept = Sibling::new(root.join("kept.img"), Mode::Keep);
         std::fs::write(kept.path(), b"partial").unwrap();
         drop(kept);
         assert!(root.join(".kept.img.part").exists());
 
-        let discarded = Sibling::new(&root.join("discarded"), Mode::Discard);
+        let discarded = Sibling::new(root.join("discarded"), Mode::Discard);
         std::fs::create_dir_all(discarded.path()).unwrap();
         drop(discarded);
         assert!(!root.join(".discarded.part").exists());
@@ -164,10 +170,10 @@ mod tests {
         // The destination is a file, so replacing it with a directory fails
         // after the staging directory was built.
         std::fs::write(root.join("unpacked"), b"file").unwrap();
-        let sibling = Sibling::new(&root.join("unpacked"), Mode::Discard);
+        let sibling = Sibling::new(root.join("unpacked"), Mode::Discard);
         std::fs::create_dir_all(sibling.path()).unwrap();
 
-        assert!(sibling.commit_dir(&root.join("unpacked")).is_err());
+        assert!(sibling.commit_dir().is_err());
         assert!(root.join("unpacked").is_file());
         assert!(!root.join(".unpacked.part").exists());
     }

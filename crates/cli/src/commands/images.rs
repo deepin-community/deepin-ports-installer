@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::Args;
 
 use shared::catalog::{ImageIndex, ImageQuery};
@@ -24,21 +24,18 @@ pub struct ImagesArgs {
 }
 
 pub fn run(args: ImagesArgs) -> Result<()> {
-    let index = ImageIndex::embedded().context("failed to load embedded image index")?;
-
-    let filtered = index.filtered(&ImageQuery {
-        arch: args.filters.arch,
+    let index = ImageIndex::embedded();
+    let matched = index.filter(&ImageQuery {
         device: args.device.as_deref(),
-        variant: args.filters.variant.as_deref(),
-        date: args.filters.date.as_deref(),
+        filter: (&args.filters).into(),
         latest: args.latest,
     });
 
     log::debug!(
         "matched {} of {} image(s)",
-        filtered.images().len(),
+        matched.len(),
         index.images().len()
     );
 
-    render::images(&filtered, args.output.format)
+    render::images(&matched, args.output.format)
 }

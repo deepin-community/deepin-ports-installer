@@ -18,3 +18,15 @@ impl Amount {
             .map(|total| self.done.saturating_mul(100) / total)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn computes_percent_safely() {
+        assert_eq!(Amount::new(50, Some(200)).percent(), Some(25));
+        assert_eq!(Amount::new(50, Some(0)).percent(), None);
+        assert_eq!(Amount::new(50, None).percent(), None);
+    }
+}

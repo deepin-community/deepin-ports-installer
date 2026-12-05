@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::Args;
 use humansize::{BINARY, format_size};
-use shared::catalog::date;
-use shared::fetch::download::{self, Progress};
-use shared::flash::{self, Source, SourceOptions};
+use shared::catalog::{ImageFilter, date};
+use shared::fetch::{self, DownloadOptions};
+use shared::flash::RemoteSource;
 
 use crate::cli::ImageFilterArgs;
 use crate::render;
@@ -29,14 +29,12 @@ pub struct DownloadArgs {
 }
 
 pub fn run(args: DownloadArgs, quiet: bool) -> Result<()> {
-    let options = SourceOptions::from(&args.filters);
-    let Source::Remote { image, .. } = flash::remote(&args.device, &options)
-        .context("failed to resolve a downloadable image")?
-    else {
-        unreachable!("flash::remote only returns Source::Remote");
-    };
+    let filter = ImageFilter::from(&args.filters);
+    let remote = RemoteSource::resolve(&args.device, &filter)
+        .context("failed to resolve a downloadable image")?;
+    let image = remote.image;
 
-    let dest = download::destination(args.output.as_deref(), &image.link)?;
+    let dest = fetch::destination(args.output.as_deref(), &image.link)?;
 
     log::info!(
         "downloading {} for {} (built {}, {}) to {}",
@@ -47,36 +45,30 @@ pub fn run(args: DownloadArgs, quiet: bool) -> Result<()> {
         dest.display()
     );
 
-    let bar = render::download_bar(image.size, quiet);
-    let mut last = 0;
-
-    let progress = |progress: Progress| {
-        if let Some(total) = progress.total {
-            bar.set_length(total);
-        }
-        bar.set_position(progress.done);
-
-        if bar.is_hidden()
-            && let Some(percent) = progress.percent()
-            && percent >= last + 10
-        {
-            last = percent;
-            log::info!("{percent}%");
-        }
+    let mut bar = render::PhaseBar::new(quiet);
+    let options = DownloadOptions {
+        expected_size: (image.size > 0).then_some(image.size),
+        force: args.force,
     };
 
-    tokio::runtime::Runtime::new()
+    let outcome = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
         .context("failed to start async runtime")?
-        .block_on(download::download(
-            &image.link,
-            image.size,
-            &dest,
-            args.force,
-            progress,
-        ))
-        .context("failed to download image")?;
+        .block_on(fetch::download(&image.link, &dest, options, |amount| {
+            bar.update("downloading", amount);
+        }));
 
     bar.finish_and_clear();
+
+    match outcome {
+        Ok(()) => {}
+        Err(fetch::Error::AlreadyExists { path }) => {
+            bail!("`{}` already exists (use `--force` to overwrite)", path.display())
+        }
+        Err(err) => return Err(err).context("failed to download image"),
+    }
+
     log::info!("wrote {}", dest.display());
 
     Ok(())

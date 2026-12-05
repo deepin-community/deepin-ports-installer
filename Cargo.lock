@@ -311,8 +311,11 @@ dependencies = [
  "indicatif",
  "libc",
  "log",
+ "serde",
+ "serde_json",
  "shared",
  "tokio",
+ "toml",
 ]
 
 [[package]]

@@ -4,13 +4,20 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::fsx::{Mode, Sibling};
 use url::Url;
 
-use crate::fetch::paths;
-use crate::fetch::{Error, Result};
+use crate::Amount;
+use crate::fetch::{Error, cache_dir, ensure_success, is_directory, response_from};
+use crate::fsx::{Mode, Sibling};
 
-pub use crate::fsx::Amount as Progress;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DownloadOptions {
+    /// Expected total size in bytes, used to detect stale partials and short responses.
+    pub expected_size: Option<u64>,
+
+    /// Overwrite an existing destination file.
+    pub force: bool,
+}
 
 #[derive(Clone, Copy)]
 struct RetryPolicy {
@@ -42,12 +49,12 @@ impl RetryPolicy {
     }
 }
 
-pub fn destination(output: Option<&Path>, url: &str) -> Result<PathBuf> {
+pub fn destination(output: Option<&Path>, url: &str) -> Result<PathBuf, Error> {
     let file_name = file_name(url).ok_or_else(|| Error::LinkFileName(url.to_owned()))?;
 
     match output {
-        None => Ok(paths::cache_dir()?.join("images").join(file_name)),
-        Some(path) if paths::is_directory(path) => Ok(path.join(file_name)),
+        None => Ok(cache_dir()?.join("images").join(file_name)),
+        Some(path) if is_directory(path) => Ok(path.join(file_name)),
         Some(path) => Ok(path.to_path_buf()),
     }
 }
@@ -55,207 +62,222 @@ pub fn destination(output: Option<&Path>, url: &str) -> Result<PathBuf> {
 /// Download `url` to `dest` via a `.part` sibling, resuming via HTTP `Range`.
 pub async fn download<F>(
     url: &str,
-    size: u64,
     dest: &Path,
-    force: bool,
+    options: DownloadOptions,
     progress: F,
-) -> Result<()>
+) -> Result<(), Error>
 where
-    F: FnMut(Progress),
+    F: FnMut(Amount),
 {
-    download_with_policy(url, size, dest, force, progress, RetryPolicy::default()).await
+    Downloader {
+        url,
+        dest,
+        options,
+        policy: RetryPolicy::default(),
+        progress,
+    }
+    .run()
+    .await
 }
 
-async fn download_with_policy<F>(
-    url: &str,
-    size: u64,
-    dest: &Path,
-    force: bool,
-    mut progress: F,
+struct Downloader<'a, F> {
+    url: &'a str,
+    dest: &'a Path,
+    options: DownloadOptions,
     policy: RetryPolicy,
-) -> Result<()>
-where
-    F: FnMut(Progress),
-{
-    if !force && dest.exists() {
-        return Err(Error::AlreadyExists {
-            path: dest.to_path_buf(),
-        });
-    }
+    progress: F,
+}
 
-    crate::fsx::create_parents(dest)?;
+impl<F: FnMut(Amount)> Downloader<'_, F> {
+    async fn run(mut self) -> Result<(), Error> {
+        if !self.options.force && self.dest.exists() {
+            return Err(Error::AlreadyExists {
+                path: self.dest.to_path_buf(),
+            });
+        }
 
-    let temporary = Sibling::new(dest, Mode::Keep);
-    let temp = temporary.path();
-    let expected = (size > 0).then_some(size);
+        crate::fsx::create_parents(self.dest)?;
 
-    // Resume wherever a previous run stopped, unless the leftover is already
-    // as large as the file we expect (a stale partial from another build).
-    let mut offset = partial_size(temp);
-    if expected.is_some_and(|total| offset >= total) {
-        let _ = std::fs::remove_file(temp);
-        offset = 0;
-    }
+        let temporary = Sibling::new(self.dest, Mode::Keep);
+        let temp = temporary.path();
+        let expected = self.options.expected_size.filter(|&size| size > 0);
 
-    let mut high_water_mark = offset;
-    let mut stalled = 0u32;
-    let mut attempts = 0u32;
+        // Resume wherever a previous run stopped, unless the leftover is already
+        // as large as the file we expect (a stale partial from another build).
+        let mut offset = partial_size(temp);
+        if expected.is_some_and(|total| offset >= total) {
+            let _ = std::fs::remove_file(temp);
+            offset = 0;
+        }
 
-    let written = loop {
-        attempts += 1;
+        let mut high_water_mark = offset;
+        let mut stalled = 0u32;
+        let mut attempts = 0u32;
 
-        let (response, start_offset) = match open_response(url, temp, offset).await {
-            Ok(pair) => pair,
-            Err(error) => {
-                if !is_retryable(&error)
-                    || stalled >= policy.stalled_retries
-                    || attempts >= policy.total_attempts
-                {
-                    return Err(error);
+        let written = loop {
+            attempts += 1;
+
+            let (response, start_offset) = match self.open_response(temp, offset).await {
+                Ok(pair) => pair,
+                Err(error) => {
+                    if !error.is_retryable()
+                        || stalled >= self.policy.stalled_retries
+                        || attempts >= self.policy.total_attempts
+                    {
+                        return Err(error);
+                    }
+
+                    stalled += 1;
+                    tokio::time::sleep(self.policy.backoff(stalled)).await;
+                    offset = partial_size(temp);
+                    high_water_mark = high_water_mark.min(offset);
+                    continue;
                 }
+            };
 
-                stalled += 1;
-                tokio::time::sleep(policy.backoff(stalled)).await;
-                offset = partial_size(temp);
-                high_water_mark = high_water_mark.min(offset);
-                continue;
+            let total = response
+                .content_length()
+                .and_then(|length| length.checked_add(start_offset))
+                .or(expected);
+
+            let mut file = open_partial(temp, start_offset)?;
+            (self.progress)(Amount::new(start_offset, total));
+
+            let (written, body_err) = self
+                .write_body(&mut file, response, temp, start_offset, total)
+                .await?;
+
+            match body_err {
+                None => {
+                    if let Err(source) = std::io::Write::flush(&mut file) {
+                        drop(file);
+                        return Err(crate::fsx::Error::write(temp, source).into());
+                    }
+                    drop(file);
+                    break written;
+                }
+                Some(error) => {
+                    let _ = std::io::Write::flush(&mut file);
+                    drop(file);
+
+                    if !error.is_retryable() || attempts >= self.policy.total_attempts {
+                        return Err(error);
+                    }
+
+                    // `reqwest` turns premature TCP/TLS EOF before `Content-Length`
+                    // into a body error (`end of file before message length reached`)
+                    // and leaves recovery to the caller. Whenever bytes were written
+                    // beyond our high-water mark, resume right away via `Range`.
+                    if written > high_water_mark {
+                        high_water_mark = written;
+                        stalled = 0;
+                        offset = written;
+                    } else {
+                        if stalled >= self.policy.stalled_retries {
+                            return Err(error);
+                        }
+                        stalled += 1;
+                        tokio::time::sleep(self.policy.backoff(stalled)).await;
+                        offset = written;
+                    }
+                }
             }
         };
 
-        let total = response
-            .content_length()
-            .and_then(|length| length.checked_add(start_offset))
-            .or(expected);
+        if let Some(expected) = expected
+            && written < expected
+        {
+            return Err(Error::Incomplete {
+                url: self.url.to_owned(),
+                downloaded: written,
+                expected,
+            });
+        }
 
-        let mut file = open_partial(temp, start_offset)?;
-        progress(Progress::new(start_offset, total));
+        temporary.commit_file()?;
+        Ok(())
+    }
 
-        let (written, body_err) =
-            write_body(&mut file, response, temp, url, start_offset, total, &mut progress)
-                .await?;
+    async fn open_response(&self, temp: &Path, offset: u64) -> Result<(reqwest::Response, u64), Error> {
+        let response = response_from(self.url, offset).await?;
+        self.reconcile(response, temp, offset).await
+    }
 
-        match body_err {
-            None => {
-                if let Err(source) = std::io::Write::flush(&mut file) {
-                    drop(file);
-                    return Err(crate::fsx::Error::write(temp, source).into());
-                }
-                drop(file);
-                break written;
+    /// Reconcile a possibly-ranged response with the offset we asked to resume
+    /// from, returning the response to stream and the offset its body starts at.
+    ///
+    /// A server that ignores the range, or reports it unsatisfiable, is handled by
+    /// restarting from the beginning so the resulting file is always contiguous.
+    async fn reconcile(
+        &self,
+        response: reqwest::Response,
+        temp: &Path,
+        offset: u64,
+    ) -> Result<(reqwest::Response, u64), Error> {
+        use reqwest::StatusCode;
+
+        if offset == 0 {
+            return ensure_success(response, self.url).map(|response| (response, 0));
+        }
+
+        match response.status() {
+            // A genuine resume: the body starts exactly where the part file ends.
+            StatusCode::PARTIAL_CONTENT if content_range_start(&response) == Some(offset) => {
+                Ok((response, offset))
             }
-            Some(error) => {
-                let _ = std::io::Write::flush(&mut file);
-                drop(file);
-
-                if !is_retryable(&error) || attempts >= policy.total_attempts {
-                    return Err(error);
-                }
-
-                // `reqwest` turns premature TCP/TLS EOF before `Content-Length`
-                // into a body error (`end of file before message length reached`)
-                // and leaves recovery to the caller. Whenever bytes were written
-                // beyond our high-water mark, resume right away via `Range`.
-                if written > high_water_mark {
-                    high_water_mark = written;
-                    stalled = 0;
-                    offset = written;
-                } else {
-                    if stalled >= policy.stalled_retries {
-                        return Err(error);
-                    }
-                    stalled += 1;
-                    tokio::time::sleep(policy.backoff(stalled)).await;
-                    offset = written;
-                }
+            // A partial response we cannot place, or a range the server refuses:
+            // drop the part file and fetch the whole file again.
+            StatusCode::PARTIAL_CONTENT | StatusCode::RANGE_NOT_SATISFIABLE => {
+                let _ = std::fs::remove_file(temp);
+                let response = response_from(self.url, 0).await?;
+                ensure_success(response, self.url).map(|response| (response, 0))
             }
+            // The server ignored the range and sent the whole file; reuse its body.
+            status if status.is_success() => Ok((response, 0)),
+            status => Err(Error::HttpStatus {
+                url: self.url.to_owned(),
+                status,
+            }),
         }
-    };
-
-    if let Some(expected) = expected
-        && written < expected
-    {
-        return Err(Error::Incomplete {
-            url: url.to_owned(),
-            downloaded: written,
-            expected,
-        });
     }
 
-    temporary.commit_file(dest)?;
-    Ok(())
-}
+    /// Stream a response body into `file`, reporting progress.
+    ///
+    /// `downloaded` seeds the running count with the bytes already on disk so
+    /// progress and the returned total include a resumed prefix. Returns
+    /// `(downloaded, Some(error))` when reading the body fails mid-stream so the
+    /// caller can resume from the bytes already flushed to disk.
+    async fn write_body(
+        &mut self,
+        file: &mut std::fs::File,
+        mut response: reqwest::Response,
+        temp: &Path,
+        mut downloaded: u64,
+        total: Option<u64>,
+    ) -> Result<(u64, Option<Error>), Error> {
+        use std::io::Write;
 
-async fn open_response(url: &str, temp: &Path, offset: u64) -> Result<(reqwest::Response, u64)> {
-    let response = crate::fetch::http::response_from(url, offset).await?;
-    reconcile(response, url, temp, offset).await
-}
+        loop {
+            let chunk = match response.chunk().await {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => return Ok((downloaded, None)),
+                Err(source) => {
+                    return Ok((
+                        downloaded,
+                        Some(Error::Request {
+                            url: self.url.to_owned(),
+                            source,
+                        }),
+                    ));
+                }
+            };
 
-fn is_retryable(error: &Error) -> bool {
-    match error {
-        Error::Request { source, .. } => {
-            !source.is_builder()
-                && !source.is_redirect()
-                && source.status().is_none_or(is_retryable_status)
+            file.write_all(&chunk)
+                .map_err(|source| crate::fsx::Error::write(temp, source))?;
+
+            downloaded += chunk.len() as u64;
+            (self.progress)(Amount::new(downloaded, total));
         }
-        Error::HttpStatus { status, .. } => is_retryable_status(*status),
-        _ => false,
-    }
-}
-
-fn is_retryable_status(status: reqwest::StatusCode) -> bool {
-    use reqwest::StatusCode;
-    status == StatusCode::REQUEST_TIMEOUT
-        || status == StatusCode::TOO_MANY_REQUESTS
-        || status.is_server_error()
-}
-
-/// Reconcile a possibly-ranged response with the offset we asked to resume
-/// from, returning the response to stream and the offset its body starts at.
-///
-/// A server that ignores the range, or reports it unsatisfiable, is handled by
-/// restarting from the beginning so the resulting file is always contiguous.
-async fn reconcile(
-    response: reqwest::Response,
-    url: &str,
-    temp: &Path,
-    offset: u64,
-) -> Result<(reqwest::Response, u64)> {
-    use reqwest::StatusCode;
-
-    if offset == 0 {
-        return ensure_success(response, url).map(|response| (response, 0));
-    }
-
-    match response.status() {
-        // A genuine resume: the body starts exactly where the part file ends.
-        StatusCode::PARTIAL_CONTENT if content_range_start(&response) == Some(offset) => {
-            Ok((response, offset))
-        }
-        // A partial response we cannot place, or a range the server refuses:
-        // drop the part file and fetch the whole file again.
-        StatusCode::PARTIAL_CONTENT | StatusCode::RANGE_NOT_SATISFIABLE => {
-            let _ = std::fs::remove_file(temp);
-            let response = crate::fetch::http::response_from(url, 0).await?;
-            ensure_success(response, url).map(|response| (response, 0))
-        }
-        // The server ignored the range and sent the whole file; reuse its body.
-        status if status.is_success() => Ok((response, 0)),
-        status => Err(Error::HttpStatus {
-            url: url.to_owned(),
-            status,
-        }),
-    }
-}
-
-fn ensure_success(response: reqwest::Response, url: &str) -> Result<reqwest::Response> {
-    let status = response.status();
-    if status.is_success() {
-        Ok(response)
-    } else {
-        Err(Error::HttpStatus {
-            url: url.to_owned(),
-            status,
-        })
     }
 }
 
@@ -285,7 +307,7 @@ fn parse_content_range(value: &str) -> Option<u64> {
 }
 
 /// Open the temporary file for writing, appending when resuming from `offset`.
-fn open_partial(path: &Path, offset: u64) -> Result<std::fs::File> {
+fn open_partial(path: &Path, offset: u64) -> Result<std::fs::File, Error> {
     let file = if offset == 0 {
         std::fs::File::create(path)
     } else {
@@ -299,49 +321,6 @@ fn partial_size(path: &Path) -> u64 {
     std::fs::metadata(path)
         .map(|metadata| metadata.len())
         .unwrap_or(0)
-}
-
-/// Stream a response body into `file`, reporting progress.
-///
-/// `downloaded` seeds the running count with the bytes already on disk so
-/// progress and the returned total include a resumed prefix. Returns
-/// `(downloaded, Some(error))` when reading the body fails mid-stream so the
-/// caller can resume from the bytes already flushed to disk.
-async fn write_body<F>(
-    file: &mut std::fs::File,
-    mut response: reqwest::Response,
-    dest: &Path,
-    url: &str,
-    mut downloaded: u64,
-    total: Option<u64>,
-    progress: &mut F,
-) -> Result<(u64, Option<Error>)>
-where
-    F: FnMut(Progress),
-{
-    use std::io::Write;
-
-    loop {
-        let chunk = match response.chunk().await {
-            Ok(Some(chunk)) => chunk,
-            Ok(None) => return Ok((downloaded, None)),
-            Err(source) => {
-                return Ok((
-                    downloaded,
-                    Some(Error::Request {
-                        url: url.to_owned(),
-                        source,
-                    }),
-                ));
-            }
-        };
-
-        file.write_all(&chunk)
-            .map_err(|source| crate::fsx::Error::write(dest, source))?;
-
-        downloaded += chunk.len() as u64;
-        progress(Progress::new(downloaded, total));
-    }
 }
 
 fn file_name(link: &str) -> Option<String> {
@@ -368,6 +347,13 @@ mod tests {
             total_attempts,
             initial_backoff: Duration::from_millis(1),
             max_backoff: Duration::from_millis(2),
+        }
+    }
+
+    fn opts(size: u64) -> DownloadOptions {
+        DownloadOptions {
+            expected_size: Some(size),
+            force: false,
         }
     }
 
@@ -467,14 +453,14 @@ mod tests {
         let dest = root.join("image.bin");
         let mut seen_done = Vec::new();
 
-        download_with_policy(
-            &url,
-            payload.len() as u64,
-            &dest,
-            false,
-            |p| seen_done.push(p.done),
-            fast_policy(1, 10),
-        )
+        Downloader {
+            url: &url,
+            dest: &dest,
+            options: opts(payload.len() as u64),
+            policy: fast_policy(1, 10),
+            progress: |p: Amount| seen_done.push(p.done),
+        }
+        .run()
         .await
         .unwrap();
 
@@ -494,14 +480,14 @@ mod tests {
         let root = Workspace::new("deepin-ports-fetch", "stalled");
         let dest = root.join("image.bin");
 
-        let err = download_with_policy(
-            &url,
-            16,
-            &dest,
-            false,
-            |_| {},
-            fast_policy(2, 10),
-        )
+        let err = Downloader {
+            url: &url,
+            dest: &dest,
+            options: opts(16),
+            policy: fast_policy(2, 10),
+            progress: |_| {},
+        }
+        .run()
         .await
         .unwrap_err();
 
@@ -527,14 +513,14 @@ mod tests {
         let root = Workspace::new("deepin-ports-fetch", "ignore-range-drop");
         let dest = root.join("image.bin");
 
-        let err = download_with_policy(
-            &url,
-            payload.len() as u64,
-            &dest,
-            false,
-            |_| {},
-            fast_policy(2, 20),
-        )
+        let err = Downloader {
+            url: &url,
+            dest: &dest,
+            options: opts(payload.len() as u64),
+            policy: fast_policy(2, 20),
+            progress: |_| {},
+        }
+        .run()
         .await
         .unwrap_err();
 
@@ -562,14 +548,14 @@ mod tests {
         let root = Workspace::new("deepin-ports-fetch", "ignore-range-ok");
         let dest = root.join("image.bin");
 
-        download_with_policy(
-            &url,
-            payload.len() as u64,
-            &dest,
-            false,
-            |_| {},
-            fast_policy(2, 10),
-        )
+        Downloader {
+            url: &url,
+            dest: &dest,
+            options: opts(payload.len() as u64),
+            policy: fast_policy(2, 10),
+            progress: |_| {},
+        }
+        .run()
         .await
         .unwrap();
 
@@ -588,14 +574,14 @@ mod tests {
         let root = Workspace::new("deepin-ports-fetch", "not-found");
         let dest = root.join("image.bin");
 
-        let err = download_with_policy(
-            &url,
-            16,
-            &dest,
-            false,
-            |_| {},
-            fast_policy(2, 10),
-        )
+        let err = Downloader {
+            url: &url,
+            dest: &dest,
+            options: opts(16),
+            policy: fast_policy(2, 10),
+            progress: |_| {},
+        }
+        .run()
         .await
         .unwrap_err();
 
@@ -630,7 +616,7 @@ mod tests {
 
         assert_eq!(
             destination(None, link).unwrap(),
-            paths::cache_dir()
+            cache_dir()
                 .unwrap()
                 .join("images")
                 .join("deepin-25-crimson-preview-riscv64-k1-20250101-000000.tar.xz")

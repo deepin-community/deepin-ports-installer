@@ -13,17 +13,45 @@ use android_sparse_image::{
 };
 use fastboot_protocol::nusb::{DataDownload, DeviceInfo, NusbFastBoot, NusbFastBootError};
 use fastboot_protocol::protocol::parse_u32;
-use shared::catalog::{Artifact, FlashVia, Role};
+use shared::catalog::{Artifact, Role};
 use shared::fsx;
 use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt};
 
-use super::{Progress, open_usb_device, reconnect_usb_device};
-use crate::{Error, Result};
+use super::{Progress, open_usb_device, reconnect_usb_device, require_artifact};
+use crate::Error;
 
 const DEFAULT_MAX_DOWNLOAD: u32 = 256 * 1024 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Standard,
+    Th1520,
+    Spacemit,
+}
+
+impl Mode {
+    fn build_steps(self, artifacts: &[Artifact]) -> Result<Vec<Step>, Error> {
+        match self {
+            Mode::Standard => Ok(vec![
+                Step::flash(artifacts, "boot", Role::Boot)?,
+                Step::flash(artifacts, "root", Role::Root)?,
+            ]),
+            Mode::Th1520 => Ok(vec![
+                Step::flash(artifacts, "ram", Role::Uboot)?,
+                Step::RebootAndReconnect,
+                Step::flash(artifacts, "uboot", Role::Uboot)?,
+                Step::flash(artifacts, "boot", Role::Boot)?,
+                Step::flash(artifacts, "root", Role::Root)?,
+                Step::Reboot,
+            ]),
+            Mode::Spacemit => spacemit::steps(artifacts),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
 enum Step {
     StageAndContinue {
         path: PathBuf,
@@ -42,138 +70,310 @@ enum Step {
     Reboot,
 }
 
-pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
-    let steps = build_steps(plan.via, &plan.artifacts)?;
-    execute_steps(&plan.target, &steps, &mut progress).await
-}
-
-fn build_steps(via: FlashVia, artifacts: &[Artifact]) -> Result<Vec<Step>> {
-    match via {
-        FlashVia::Fastboot => Ok(vec![
-            flash_step(artifacts, "boot", Role::Boot)?,
-            flash_step(artifacts, "root", Role::Root)?,
-        ]),
-        FlashVia::FastbootTh1520 => Ok(vec![
-            flash_step(artifacts, "ram", Role::Uboot)?,
-            Step::RebootAndReconnect,
-            flash_step(artifacts, "uboot", Role::Uboot)?,
-            flash_step(artifacts, "boot", Role::Boot)?,
-            flash_step(artifacts, "root", Role::Root)?,
-            Step::Reboot,
-        ]),
-        FlashVia::FastbootSpacemit => spacemit::steps(artifacts),
-        other => Err(Error::InvalidPlan(format!(
-            "fastboot driver does not support `{other}`"
-        ))),
+impl Step {
+    fn stage(artifacts: &[Artifact], role: Role) -> Result<Self, Error> {
+        let artifact = require_artifact(artifacts, role)?;
+        Ok(Self::StageAndContinue {
+            path: artifact.path.clone(),
+            size: artifact.size,
+        })
     }
-}
 
-async fn execute_steps(
-    target: &Path,
-    steps: &[Step],
-    progress: &mut impl FnMut(FlashUpdate),
-) -> Result<()> {
-    let total: u64 = steps
-        .iter()
-        .map(|step| match step {
+    fn flash(artifacts: &[Artifact], partition: &'static str, role: Role) -> Result<Self, Error> {
+        let artifact = require_artifact(artifacts, role)?;
+        Ok(Self::Flash {
+            partition,
+            path: artifact.path.clone(),
+            size: artifact.size,
+        })
+    }
+
+    const fn size(&self) -> u64 {
+        match self {
             Step::StageAndContinue { size, .. } | Step::Flash { size, .. } => *size,
             Step::FlashBytes { data, .. } => data.len() as u64,
             Step::RebootAndReconnect | Step::Reboot => 0,
+        }
+    }
+}
+
+pub(super) async fn write(
+    mode: Mode,
+    plan: &FlashPlan,
+    mut progress: impl FnMut(FlashUpdate),
+) -> Result<(), Error> {
+    let steps = mode.build_steps(&plan.artifacts)?;
+    FastbootSession::run_all(&plan.target, &steps, &mut progress).await
+}
+
+struct FastbootSession<'a, F: ?Sized> {
+    fb: NusbFastBoot,
+    previous: DeviceInfo,
+    max_download: Option<u32>,
+    progress: Progress<'a, F>,
+}
+
+impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
+    async fn run_all(target: &Path, steps: &[Step], report: &'a mut F) -> Result<(), Error> {
+        let total = steps.iter().map(Step::size).sum();
+        let mut session = Self::open(target, total, report).await?;
+        for step in steps {
+            session.run_step(step).await?;
+        }
+        Ok(())
+    }
+
+    async fn open(target: &Path, total: u64, report: &'a mut F) -> Result<Self, Error> {
+        let (fb, previous) = open_usb_device(
+            target,
+            "fastboot",
+            Error::Fastboot,
+            fastboot_protocol::nusb::devices,
+            |info| async move { NusbFastBoot::from_info(&info).await },
+        )
+        .await?;
+
+        Ok(Self {
+            fb,
+            previous,
+            max_download: None,
+            progress: Progress::new(Some(total), report),
         })
-        .sum();
+    }
 
-    let (mut fb, previous) = open_usb_device(
-        target,
-        "fastboot",
-        Error::Fastboot,
-        fastboot_protocol::nusb::devices,
-        |info| async move { NusbFastBoot::from_info(&info).await },
-    )
-    .await?;
-    let mut progress = Progress::new(Some(total), progress);
-    let mut max_download: Option<u32> = None;
-
-    for step in steps {
+    async fn run_step(&mut self, step: &Step) -> Result<(), Error> {
         match step {
             Step::StageAndContinue { path, size } => {
-                stage_file(&mut fb, path, *size, &mut progress).await?;
-                progress.advance(*size);
+                self.stage_file(path, *size).await?;
+                self.progress.advance(*size);
 
-                fb.continue_boot()
+                self.fb
+                    .continue_boot()
                     .await
                     .map_err(|err| Error::Fastboot(format!("continue boot failed: {err}")))?;
-                drop(fb);
-                fb = reconnect(&previous).await?;
-                max_download = None;
+                self.reconnect().await?;
             }
             Step::Flash {
                 partition,
                 path,
                 size,
             } => {
-                flash_file(
-                    &mut fb,
-                    partition,
-                    path,
-                    *size,
-                    &mut max_download,
-                    &mut progress,
-                )
-                .await?;
-                progress.advance(*size);
+                self.flash_file(partition, path, *size).await?;
+                self.progress.advance(*size);
             }
             Step::FlashBytes { partition, data } => {
-                flash_bytes(&mut fb, partition, data, &mut progress).await?;
-                progress.advance(data.len() as u64);
+                self.flash_bytes(partition, data).await?;
+                self.progress.advance(data.len() as u64);
             }
             Step::RebootAndReconnect => {
-                fb.reboot()
+                self.fb
+                    .reboot()
                     .await
                     .map_err(|err| Error::Fastboot(format!("reboot failed: {err}")))?;
-                drop(fb);
-                fb = reconnect(&previous).await?;
-                max_download = None;
+                self.reconnect().await?;
             }
             Step::Reboot => {
-                fb.reboot()
+                self.fb
+                    .reboot()
                     .await
                     .map_err(|err| Error::Fastboot(format!("reboot failed: {err}")))?;
             }
         }
+        Ok(())
     }
 
-    Ok(())
+    async fn reconnect(&mut self) -> Result<(), Error> {
+        self.fb = reconnect_usb_device(
+            &self.previous,
+            "fastboot",
+            Error::Fastboot,
+            fastboot_protocol::nusb::devices,
+            |info| async move { NusbFastBoot::from_info(&info).await },
+        )
+        .await?;
+        self.max_download = None;
+        Ok(())
+    }
+
+    async fn max_download(&mut self) -> Result<u32, Error> {
+        if let Some(size) = self.max_download {
+            return Ok(size);
+        }
+
+        let size = match self.fb.get_var("max-download-size").await {
+            Ok(value) => parse_u32(value.trim())
+                .ok()
+                .filter(|&size| size > 0)
+                .unwrap_or(DEFAULT_MAX_DOWNLOAD),
+            Err(NusbFastBootError::FastbootFailed(_)) => DEFAULT_MAX_DOWNLOAD,
+            Err(err) => {
+                return Err(Error::Fastboot(format!(
+                    "failed to query `max-download-size`: {err}"
+                )));
+            }
+        };
+
+        self.max_download = Some(size);
+        Ok(size)
+    }
+
+    async fn stage_file(&mut self, path: &Path, file_size: u64) -> Result<(), Error> {
+        let size = checked_download_size(path, file_size)?;
+        let mut file = File::open(path)
+            .await
+            .map_err(|source| fsx::Error::read(path, source))?;
+
+        self.download_raw(path, &mut file, size).await
+    }
+
+    async fn flash_file(&mut self, partition: &str, path: &Path, file_size: u64) -> Result<(), Error> {
+        let max_download = self.max_download().await?;
+        let splits = prepare_splits(path, file_size, max_download).await?;
+        let mut file = File::open(path)
+            .await
+            .map_err(|source| fsx::Error::read(path, source))?;
+
+        if let Some(splits) = splits {
+            return self
+                .flash_splits(partition, path, &mut file, file_size, &splits)
+                .await;
+        }
+
+        let size = checked_download_size(path, file_size)?;
+        self.download_raw(path, &mut file, size).await?;
+        self.fb
+            .flash(partition)
+            .await
+            .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
+    }
+
+    async fn flash_bytes(&mut self, partition: &str, data: &[u8]) -> Result<(), Error> {
+        let size = u32::try_from(data.len()).map_err(|_| {
+            Error::InvalidPlan(format!(
+                "inline payload for `{partition}` ({} bytes) exceeds 4 GiB fastboot download limit",
+                data.len()
+            ))
+        })?;
+
+        self.download_raw(Path::new("<inline>"), &mut &*data, size)
+            .await?;
+        self.fb
+            .flash(partition)
+            .await
+            .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
+    }
+
+    async fn download_raw<R: AsyncRead + Unpin>(
+        &mut self,
+        path: &Path,
+        input: &mut R,
+        size: u32,
+    ) -> Result<(), Error> {
+        let mut sender = self
+            .fb
+            .download(size)
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))?;
+
+        let mut sent = 0u64;
+        while sender.left() > 0 {
+            let left = sender.left() as usize;
+            let buf = sender
+                .get_mut_data(left)
+                .await
+                .map_err(|err| Error::Fastboot(format!("fastboot transfer failed: {err}")))?;
+            input
+                .read_exact(buf)
+                .await
+                .map_err(|source| fsx::Error::read(path, source))?;
+            sent += buf.len() as u64;
+            self.progress.report_offset(sent);
+        }
+
+        sender
+            .finish()
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
+    }
+
+    async fn flash_splits(
+        &mut self,
+        partition: &str,
+        path: &Path,
+        file: &mut File,
+        file_size: u64,
+        splits: &[Split],
+    ) -> Result<(), Error> {
+        let mut step_read = 0u64;
+
+        for split in splits {
+            self.send_sparse_split(path, file, file_size, split, &mut step_read)
+                .await?;
+            self.fb
+                .flash(partition)
+                .await
+                .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))?;
+        }
+
+        Ok(())
+    }
+
+    async fn send_sparse_split(
+        &mut self,
+        path: &Path,
+        file: &mut File,
+        file_size: u64,
+        split: &Split,
+        step_read: &mut u64,
+    ) -> Result<(), Error> {
+        let sparse_size = u32::try_from(split.sparse_size()).map_err(|_| {
+            Error::Fastboot(format!(
+                "sparse split size ({}) exceeds 4 GiB",
+                split.sparse_size()
+            ))
+        })?;
+
+        let mut sender = self
+            .fb
+            .download(sparse_size)
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))?;
+
+        sender
+            .extend_from_slice(&split.header.to_bytes())
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot header write failed: {err}")))?;
+
+        for chunk in &split.chunks {
+            sender
+                .extend_from_slice(&chunk.header.to_bytes())
+                .await
+                .map_err(|err| Error::Fastboot(format!("fastboot chunk write failed: {err}")))?;
+
+            if chunk.size == 0 {
+                continue;
+            }
+
+            stream_chunk_payload(
+                &mut sender,
+                path,
+                file,
+                file_size,
+                chunk,
+                step_read,
+                &mut self.progress,
+            )
+            .await?;
+        }
+
+        sender
+            .finish()
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
+    }
 }
 
-fn stage_step(artifacts: &[Artifact], role: Role) -> Result<Step> {
-    let artifact = Artifact::by_role(artifacts, role)?;
-    Ok(Step::StageAndContinue {
-        path: artifact.path.clone(),
-        size: artifact.size,
-    })
-}
-
-fn flash_step(artifacts: &[Artifact], partition: &'static str, role: Role) -> Result<Step> {
-    let artifact = Artifact::by_role(artifacts, role)?;
-    Ok(Step::Flash {
-        partition,
-        path: artifact.path.clone(),
-        size: artifact.size,
-    })
-}
-
-async fn reconnect(previous: &DeviceInfo) -> Result<NusbFastBoot> {
-    reconnect_usb_device(
-        previous,
-        "fastboot",
-        Error::Fastboot,
-        fastboot_protocol::nusb::devices,
-        |info| async move { NusbFastBoot::from_info(&info).await },
-    )
-    .await
-}
-
-fn checked_download_size(path: &Path, file_size: u64) -> Result<u32> {
+fn checked_download_size(path: &Path, file_size: u64) -> Result<u32, Error> {
     u32::try_from(file_size).map_err(|_| {
         Error::InvalidPlan(format!(
             "`{}` ({file_size} bytes) exceeds 4 GiB fastboot download limit",
@@ -182,94 +382,11 @@ fn checked_download_size(path: &Path, file_size: u64) -> Result<u32> {
     })
 }
 
-async fn stage_file<F: FnMut(FlashUpdate) + ?Sized>(
-    fb: &mut NusbFastBoot,
-    path: &Path,
-    file_size: u64,
-    progress: &mut Progress<'_, F>,
-) -> Result<()> {
-    let size = checked_download_size(path, file_size)?;
-    let mut file = File::open(path)
-        .await
-        .map_err(|source| fsx::Error::read(path, source))?;
-
-    download_raw(fb, path, &mut file, size, progress).await
-}
-
-async fn flash_file<F: FnMut(FlashUpdate) + ?Sized>(
-    fb: &mut NusbFastBoot,
-    partition: &str,
-    path: &Path,
-    file_size: u64,
-    cached_max_download: &mut Option<u32>,
-    progress: &mut Progress<'_, F>,
-) -> Result<()> {
-    let max_download = match *cached_max_download {
-        Some(size) => size,
-        None => {
-            let size = query_max_download(fb).await?;
-            *cached_max_download = Some(size);
-            size
-        }
-    };
-
-    let splits = prepare_splits(path, file_size, max_download).await?;
-    let mut file = File::open(path)
-        .await
-        .map_err(|source| fsx::Error::read(path, source))?;
-
-    if let Some(splits) = splits {
-        return flash_splits(fb, partition, path, &mut file, file_size, &splits, progress).await;
-    }
-
-    let size = checked_download_size(path, file_size)?;
-    download_raw(fb, path, &mut file, size, progress).await?;
-    fb.flash(partition)
-        .await
-        .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
-}
-
-async fn flash_bytes<F: FnMut(FlashUpdate) + ?Sized>(
-    fb: &mut NusbFastBoot,
-    partition: &str,
-    data: &[u8],
-    progress: &mut Progress<'_, F>,
-) -> Result<()> {
-    let size = u32::try_from(data.len()).map_err(|_| {
-        Error::InvalidPlan(format!(
-            "inline payload for `{partition}` ({} bytes) exceeds 4 GiB fastboot download limit",
-            data.len()
-        ))
-    })?;
-
-    download_raw(fb, Path::new("<inline>"), &mut &*data, size, progress).await?;
-    fb.flash(partition)
-        .await
-        .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
-}
-
-async fn query_max_download(fb: &mut NusbFastBoot) -> Result<u32> {
-    let value = match fb.get_var("max-download-size").await {
-        Ok(value) => value,
-        Err(NusbFastBootError::FastbootFailed(_)) => return Ok(DEFAULT_MAX_DOWNLOAD),
-        Err(err) => {
-            return Err(Error::Fastboot(format!(
-                "failed to query `max-download-size`: {err}"
-            )));
-        }
-    };
-
-    Ok(parse_u32(value.trim())
-        .ok()
-        .filter(|&size| size > 0)
-        .unwrap_or(DEFAULT_MAX_DOWNLOAD))
-}
-
 async fn prepare_splits(
     path: &Path,
     file_size: u64,
     max_download: u32,
-) -> Result<Option<Vec<Split>>> {
+) -> Result<Option<Vec<Split>>, Error> {
     if let Some(splits) = try_parse_sparse_splits(path, file_size, max_download).await? {
         return Ok(Some(splits));
     }
@@ -290,7 +407,7 @@ async fn try_parse_sparse_splits(
     path: &Path,
     file_size: u64,
     max_download: u32,
-) -> Result<Option<Vec<Split>>> {
+) -> Result<Option<Vec<Split>>, Error> {
     if file_size < FILE_HEADER_BYTES_LEN as u64 {
         return Ok(None);
     }
@@ -301,7 +418,7 @@ async fn try_parse_sparse_splits(
         .map_err(|err| Error::Io(std::io::Error::other(err)))?
 }
 
-fn parse_sparse_splits_sync(path: &Path, max_download: u32) -> Result<Option<Vec<Split>>> {
+fn parse_sparse_splits_sync(path: &Path, max_download: u32) -> Result<Option<Vec<Split>>, Error> {
     let mut file = std::fs::File::open(path).map_err(|source| fsx::Error::read(path, source))?;
 
     let mut header_bytes = FileHeaderBytes::default();
@@ -350,114 +467,6 @@ fn parse_sparse_splits_sync(path: &Path, max_download: u32) -> Result<Option<Vec
     Ok(Some(splits))
 }
 
-async fn download_raw<R: AsyncRead + Unpin, F: FnMut(FlashUpdate) + ?Sized>(
-    fb: &mut NusbFastBoot,
-    path: &Path,
-    input: &mut R,
-    size: u32,
-    progress: &mut Progress<'_, F>,
-) -> Result<()> {
-    let mut sender = fb
-        .download(size)
-        .await
-        .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))?;
-
-    let mut sent = 0u64;
-    while sender.left() > 0 {
-        let left = sender.left() as usize;
-        let buf = sender
-            .get_mut_data(left)
-            .await
-            .map_err(|err| Error::Fastboot(format!("fastboot transfer failed: {err}")))?;
-        input
-            .read_exact(buf)
-            .await
-            .map_err(|source| fsx::Error::read(path, source))?;
-        sent += buf.len() as u64;
-        progress.report_offset(sent);
-    }
-
-    sender
-        .finish()
-        .await
-        .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
-}
-
-async fn flash_splits<F: FnMut(FlashUpdate) + ?Sized>(
-    fb: &mut NusbFastBoot,
-    partition: &str,
-    path: &Path,
-    file: &mut File,
-    file_size: u64,
-    splits: &[Split],
-    progress: &mut Progress<'_, F>,
-) -> Result<()> {
-    let mut step_read = 0u64;
-
-    for split in splits {
-        send_sparse_split(fb, path, file, file_size, split, &mut step_read, progress).await?;
-        fb.flash(partition)
-            .await
-            .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))?;
-    }
-
-    Ok(())
-}
-
-async fn send_sparse_split<F: FnMut(FlashUpdate) + ?Sized>(
-    fb: &mut NusbFastBoot,
-    path: &Path,
-    file: &mut File,
-    file_size: u64,
-    split: &Split,
-    step_read: &mut u64,
-    progress: &mut Progress<'_, F>,
-) -> Result<()> {
-    let sparse_size = u32::try_from(split.sparse_size()).map_err(|_| {
-        Error::Fastboot(format!(
-            "sparse split size ({}) exceeds 4 GiB",
-            split.sparse_size()
-        ))
-    })?;
-
-    let mut sender = fb
-        .download(sparse_size)
-        .await
-        .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))?;
-
-    sender
-        .extend_from_slice(&split.header.to_bytes())
-        .await
-        .map_err(|err| Error::Fastboot(format!("fastboot header write failed: {err}")))?;
-
-    for chunk in &split.chunks {
-        sender
-            .extend_from_slice(&chunk.header.to_bytes())
-            .await
-            .map_err(|err| Error::Fastboot(format!("fastboot chunk write failed: {err}")))?;
-
-        if chunk.size == 0 {
-            continue;
-        }
-
-        stream_chunk_payload(
-            &mut sender,
-            path,
-            file,
-            file_size,
-            chunk,
-            step_read,
-            progress,
-        )
-        .await?;
-    }
-
-    sender
-        .finish()
-        .await
-        .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
-}
-
 async fn stream_chunk_payload<F: FnMut(FlashUpdate) + ?Sized>(
     sender: &mut DataDownload<'_>,
     path: &Path,
@@ -466,7 +475,7 @@ async fn stream_chunk_payload<F: FnMut(FlashUpdate) + ?Sized>(
     chunk: &SplitChunk,
     step_read: &mut u64,
     progress: &mut Progress<'_, F>,
-) -> Result<()> {
+) -> Result<(), Error> {
     file.seek(SeekFrom::Start(chunk.offset))
         .await
         .map_err(|source| fsx::Error::read(path, source))?;

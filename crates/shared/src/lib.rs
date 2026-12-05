@@ -1,12 +1,14 @@
 //! Core library for the Deepin Ports installer.
 //!
 //! Consolidates the shared data model (`catalog`), filesystem primitives
-//! (`fsx`), sidecar wire types (`sidecar_protocol`), and—under the `full` feature—the
-//! download, extraction, verification, drive discovery, flash orchestration,
-//! and sidecar client modules.
+//! (`fsx`), progress counter (`progress`), sidecar wire types
+//! (`sidecar_protocol`), drive discovery (`targets`), and—under the `full`
+//! feature—the download, extraction, verification, flash orchestration, and
+//! sidecar client modules.
 
 pub mod catalog;
 pub mod fsx;
+pub mod progress;
 pub mod sidecar_protocol;
 pub mod targets;
 
@@ -21,5 +23,58 @@ pub mod flash;
 #[cfg(feature = "full")]
 pub mod sidecar_client;
 
-#[cfg(all(test, feature = "full"))]
+#[cfg(test)]
 mod testutils;
+#[cfg(all(test, feature = "full"))]
+mod test_fixtures;
+
+pub use progress::Amount;
+
+/// Render `bytes` as lowercase hexadecimal.
+pub fn encode_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// Format an error together with its entire `source()` chain.
+pub fn format_error_chain(err: &dyn std::error::Error) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = err.to_string();
+    let mut current = err.source();
+    while let Some(source) = current {
+        let _ = write!(out, ": {source}");
+        current = source.source();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_hex_lowercase() {
+        assert_eq!(encode_hex(&[]), "");
+        assert_eq!(encode_hex(&[0x00, 0x0f, 0xa5, 0xff]), "000fa5ff");
+    }
+
+    #[test]
+    fn formats_error_chain_with_sources() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("outer")]
+        struct Outer(#[source] Inner);
+
+        #[derive(Debug, thiserror::Error)]
+        #[error("inner")]
+        struct Inner;
+
+        assert_eq!(format_error_chain(&Inner), "inner");
+        assert_eq!(format_error_chain(&Outer(Inner)), "outer: inner");
+    }
+}

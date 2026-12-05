@@ -1,24 +1,25 @@
 //! Shared data model of the Deepin Ports installer.
 //!
-//! This crate is intentionally free of I/O beyond reading the TOML documents it
-//! parses: no process spawning, no HTTP, no privileged code. Both frontends
-//! (the CLI and a future graphical installer) use it as their source of truth
-//! for architectures, devices, images and the artifacts an image unpacks into.
+//! This module is intentionally free of process spawning, HTTP, and privileged
+//! code. Frontends (the CLI and the Flutter app) use it as their source of truth
+//! for architectures, devices, images, and the artifacts an image unpacks into.
 
-pub mod arch;
-pub mod artifact;
+mod arch;
+mod artifact;
+mod flash;
+
 pub mod date;
-pub mod devices;
-pub mod flash;
-pub mod images;
+mod devices;
+mod images;
 
 pub use arch::Arch;
 pub use artifact::{Artifact, Role};
-pub use devices::{DeviceGroup, DeviceIndex, DeviceQuery};
 pub use flash::FlashVia;
-pub use images::{Candidate, Image, ImageIndex, ImageQuery, Query};
 
-/// Errors produced while loading the bundled TOML indexes.
+pub use devices::{DeviceGroup, DeviceIndex, DeviceQuery};
+pub use images::{Candidate, Image, ImageFilter, ImageIndex, ImageQuery};
+
+/// Errors produced while parsing or querying catalog types and TOML indexes.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Reading a file from disk failed.
@@ -49,10 +50,6 @@ pub enum Error {
     #[error("invalid TOML: {0}")]
     Parse(#[from] toml::de::Error),
 
-    /// Serializing an index to JSON failed.
-    #[error("failed to serialize JSON: {0}")]
-    SerializeJson(#[from] serde_json::Error),
-
     /// Serializing an index to TOML failed.
     #[error("failed to serialize TOML: {0}")]
     SerializeToml(#[from] toml::ser::Error),
@@ -64,13 +61,7 @@ pub enum Error {
     /// An artifact role slug is not one of the known values.
     #[error("unknown artifact role `{0}`")]
     UnknownRole(String),
-
-    /// A required artifact role was missing from an artifact list.
-    #[error("missing `{0}` artifact")]
-    MissingArtifact(Role),
 }
-
-pub type Result<T> = std::result::Result<T, Error>;
 
 fn format_candidates(candidates: &[Candidate]) -> String {
     candidates
@@ -87,4 +78,59 @@ pub(crate) fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
             .as_bytes()
             .windows(needle_len)
             .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serde_representations_match_display_and_as_str() {
+        for arch in [Arch::Riscv, Arch::Arm64] {
+            let json = serde_json::to_string(&arch).unwrap();
+            assert_eq!(json, format!("\"{}\"", arch.as_str()));
+            assert_eq!(arch.to_string(), arch.as_str());
+        }
+
+        for role in [
+            Role::Disk,
+            Role::Iso,
+            Role::Boot,
+            Role::Efi,
+            Role::Root,
+            Role::Loader,
+            Role::Bootinfo,
+            Role::Fsbl,
+            Role::Env,
+            Role::Opensbi,
+            Role::Boot0,
+            Role::Idbloader,
+            Role::Uboot,
+        ] {
+            let json = serde_json::to_string(&role).unwrap();
+            assert_eq!(json, format!("\"{}\"", role.as_str()));
+            assert_eq!(role.to_string(), role.as_str());
+        }
+
+        for via in [
+            FlashVia::DdWhole,
+            FlashVia::IsoWrite,
+            FlashVia::DdBootRoot,
+            FlashVia::DdEfiRoot,
+            FlashVia::DdRoot,
+            FlashVia::DdTh1520,
+            FlashVia::DdA733,
+            FlashVia::Fastboot,
+            FlashVia::FastbootTh1520,
+            FlashVia::FastbootSpacemit,
+            FlashVia::RkLoader,
+            FlashVia::RkRoot,
+            FlashVia::RkSpi,
+            FlashVia::RkIdbloaderUboot,
+        ] {
+            let json = serde_json::to_string(&via).unwrap();
+            assert_eq!(json, format!("\"{}\"", via.as_str()));
+            assert_eq!(via.to_string(), via.as_str());
+        }
+    }
 }

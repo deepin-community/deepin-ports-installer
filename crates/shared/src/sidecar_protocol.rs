@@ -3,31 +3,74 @@
 //! The operation set is closed on purpose: unknown commands fail to deserialize
 //! instead of being forwarded to a shell or OS.
 
+use std::fmt;
 use std::path::PathBuf;
+use std::str::FromStr;
 
-use crate::catalog::{Artifact, FlashVia};
-use crate::fsx::Amount;
 use serde::{Deserialize, Serialize};
 
-/// Default GPT logical sector size in bytes.
-pub const DEFAULT_SECTOR_SIZE: u64 = 512;
+use crate::Amount;
+use crate::catalog::{Artifact, FlashVia};
 
-/// 4 KiB-aligned GPT logical sector size in bytes.
-pub const SECTOR_SIZE_4K: u64 = 4096;
-
-const fn default_sector_size() -> u64 {
-    DEFAULT_SECTOR_SIZE
+/// Supported GPT logical sector sizes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u64", into = "u64")]
+pub enum SectorSize {
+    #[default]
+    Bytes512,
+    Bytes4096,
 }
 
-/// Returns whether `sector_size` is a supported GPT logical sector size.
-pub const fn is_supported_sector_size(sector_size: u64) -> bool {
-    matches!(sector_size, DEFAULT_SECTOR_SIZE | SECTOR_SIZE_4K)
+impl SectorSize {
+    pub const fn bytes(self) -> u64 {
+        match self {
+            SectorSize::Bytes512 => 512,
+            SectorSize::Bytes4096 => 4096,
+        }
+    }
+}
+
+impl From<SectorSize> for u64 {
+    fn from(size: SectorSize) -> Self {
+        size.bytes()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("unsupported sector size `{0}` bytes; expected 512 or 4096")]
+pub struct InvalidSectorSize(pub u64);
+
+impl TryFrom<u64> for SectorSize {
+    type Error = InvalidSectorSize;
+
+    fn try_from(bytes: u64) -> Result<Self, Self::Error> {
+        match bytes {
+            512 => Ok(Self::Bytes512),
+            4096 => Ok(Self::Bytes4096),
+            other => Err(InvalidSectorSize(other)),
+        }
+    }
+}
+
+impl FromStr for SectorSize {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let bytes: u64 = s
+            .trim()
+            .parse()
+            .map_err(|_| format!("invalid sector size `{s}`; expected 512 or 4096"))?;
+        Self::try_from(bytes).map_err(|err| err.to_string())
+    }
+}
+
+impl fmt::Display for SectorSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.bytes())
+    }
 }
 
 /// What the helper should write, and where.
-///
-/// To be extended with an explicit layout table when partition/offset drivers
-/// are implemented.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct FlashPlan {
     /// Write method to use.
@@ -36,9 +79,9 @@ pub struct FlashPlan {
     /// Block device node to write to, e.g. `/dev/sdb`.
     pub target: PathBuf,
 
-    /// Logical sector size in bytes used for GPT partitioning (default: 512).
-    #[serde(default = "default_sector_size")]
-    pub sector_size: u64,
+    /// Logical sector size used for GPT partitioning (default: 512).
+    #[serde(default)]
+    pub sector_size: SectorSize,
 
     /// Artifacts to write, in flash order.
     pub artifacts: Vec<Artifact>,
@@ -104,7 +147,7 @@ mod tests {
             plan: FlashPlan {
                 via: crate::catalog::FlashVia::DdWhole,
                 target: "/dev/sdb".into(),
-                sector_size: SECTOR_SIZE_4K,
+                sector_size: SectorSize::Bytes4096,
                 artifacts: vec![crate::catalog::Artifact {
                     path: "/tmp/image.img".into(),
                     role: crate::catalog::Role::Disk,
@@ -113,8 +156,38 @@ mod tests {
             },
         };
 
+        let value = serde_json::to_value(&request).unwrap();
+        assert_eq!(value["plan"]["sector_size"], 4096);
         let json = serde_json::to_string(&request).unwrap();
         assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), request);
+    }
+
+    #[test]
+    fn sector_size_validates_on_parse_and_serde() {
+        assert_eq!(SectorSize::from_str("512").unwrap(), SectorSize::Bytes512);
+        assert_eq!(SectorSize::from_str("4096").unwrap(), SectorSize::Bytes4096);
+        assert_eq!(SectorSize::Bytes512.to_string(), "512");
+        assert_eq!(SectorSize::Bytes4096.to_string(), "4096");
+        assert!(SectorSize::from_str("1024").is_err());
+
+        let defaulted: FlashPlan = serde_json::from_str(
+            r#"{"via":"dd-whole","target":"/dev/sdb","artifacts":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(defaulted.sector_size, SectorSize::Bytes512);
+
+        assert!(
+            serde_json::from_str::<FlashPlan>(
+                r#"{"via":"dd-whole","target":"/dev/sdb","sector_size":1024,"artifacts":[]}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<FlashPlan>(
+                r#"{"via":"dd-whole","target":"/dev/sdb","sector_size":0,"artifacts":[]}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]

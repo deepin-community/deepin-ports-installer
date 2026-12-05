@@ -10,5 +10,5 @@ mod server;
 #[cfg(test)]
 mod testutils;
 
-pub use error::{Error, Result};
+pub use error::Error;
 pub use server::serve;

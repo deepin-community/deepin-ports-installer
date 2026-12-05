@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use clap::Args;
 
-use shared::targets::{Target, TargetList};
+use shared::targets::Target;
 
 use crate::cli::FormatArg;
 use crate::render;
@@ -17,17 +17,15 @@ pub struct TargetsArgs {
 }
 
 pub fn run(args: TargetsArgs) -> Result<()> {
-    let targets = TargetList::scan().context("failed to list local block devices")?;
+    let mut targets = shared::targets::scan().context("failed to list local block devices")?;
 
-    log::debug!("found {} local target(s)", targets.targets().len());
+    log::debug!("found {} local target(s)", targets.len());
 
-    let list = if args.all {
-        targets
-    } else {
-        TargetList::new(targets.into_iter().filter(Target::is_flashable).collect())
-    };
+    if !args.all {
+        targets.retain(Target::is_flashable);
+    }
 
-    if list.targets().is_empty() {
+    if targets.is_empty() {
         if args.all {
             log::info!("no local block devices found");
         } else {
@@ -37,5 +35,5 @@ pub fn run(args: TargetsArgs) -> Result<()> {
         }
     }
 
-    render::targets(&list, args.output.format)
+    render::targets(&targets, args.output.format)
 }

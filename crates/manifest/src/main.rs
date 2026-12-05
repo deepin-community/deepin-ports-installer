@@ -41,7 +41,9 @@ fn main() -> ExitCode {
 fn run() -> Result<()> {
     let cli = Cli::parse();
 
-    let index = tokio::runtime::Runtime::new()
+    let index = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
         .context("failed to start async runtime")?
         .block_on(crawl::image_index(cli.concurrency))
         .context("failed to generate image index")?;

@@ -5,9 +5,8 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::Args;
 use humansize::{BINARY, format_size};
 use shared::archive::Archive;
-use shared::catalog::{FlashVia, Role, date};
-use shared::fetch::download;
-use shared::flash::{FlashPlan, PrepareOptions, Prepared, Source, SourceOptions};
+use shared::catalog::{FlashVia, ImageFilter, Role, date};
+use shared::flash::{self, FlashPlan, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
 
 use crate::cli::ImageFilterArgs;
 use crate::render;
@@ -34,7 +33,7 @@ pub struct FlashArgs {
 
     /// GPT logical sector size in bytes (512 or 4096; default: 512)
     #[arg(long, value_name = "BYTES")]
-    pub sector_size: Option<u64>,
+    pub sector_size: Option<SectorSize>,
 
     /// Align GPT partitions to 4 KiB sectors (equivalent to --sector-size 4096)
     #[arg(long = "4k", conflicts_with = "sector_size")]
@@ -57,6 +56,50 @@ pub struct FlashArgs {
     pub dry_run: bool,
 }
 
+impl FlashArgs {
+    fn requested_sector_size(&self) -> Option<SectorSize> {
+        if self.align_4k {
+            Some(SectorSize::Bytes4096)
+        } else {
+            self.sector_size
+        }
+    }
+
+    fn prepare_image(&self, downloaded: &Path, quiet: bool) -> Result<Prepared> {
+        ensure!(
+            downloaded.is_file(),
+            "{} has not been downloaded yet; run `deepin-ports-installer-cli download {}` first",
+            downloaded.display(),
+            self.source
+        );
+
+        let options = PrepareOptions {
+            force: self.force,
+            skip_verify: self.skip_verify,
+        };
+
+        log::info!("preparing {}", downloaded.display());
+
+        let mut bar = render::PhaseBar::new(quiet);
+        let prepared = flash::prepare(downloaded, &options, |progress| {
+            bar.update_flash(&progress);
+        });
+        bar.finish_and_clear();
+
+        let prepared = match prepared {
+            Ok(prepared) => prepared,
+            Err(flash::Error::Unverified { path }) => bail!(
+                "`{}` is not covered by any checksum manifest; pass `--skip-verify` to accept it",
+                path.display()
+            ),
+            Err(error) => return Err(error).context("failed to prepare the image"),
+        };
+
+        print_prepared(&prepared);
+        Ok(prepared)
+    }
+}
+
 fn parse_extra(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
     let (role, path) = spec
         .split_once('=')
@@ -70,8 +113,14 @@ fn parse_extra(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
 
     let role = Role::from_str(role.trim()).map_err(|err| err.to_string())?;
     if !role.is_extra() {
+        let valid = Role::EXTRAS
+            .iter()
+            .copied()
+            .map(Role::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
         return Err(format!(
-            "`{role}` is not a user-supplied extra role; expected one of loader, bootinfo, fsbl, env, opensbi, boot0, idbloader, uboot"
+            "`{role}` is not a user-supplied extra role; expected one of {valid}"
         ));
     }
 
@@ -79,22 +128,18 @@ fn parse_extra(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
 }
 
 pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
-    let options = SourceOptions::from(&args.filters);
+    let filter = ImageFilter::from(&args.filters);
     let source =
-        shared::flash::resolve(&args.source, &options).context("failed to resolve the flash source")?;
-
-    print_source(&source);
-    println!("target: {}", args.target.display());
-
-    let needs_image = args.via.is_none_or(FlashVia::needs_image);
-    let requested_sector_size = if args.align_4k {
-        Some(4096)
-    } else {
-        args.sector_size
-    };
+        Source::resolve(&args.source, &filter).context("failed to resolve the flash source")?;
     let downloaded = source
         .cache_path()
         .context("failed to resolve the download destination")?;
+
+    print_source(&source, &downloaded);
+    println!("target: {}", args.target.display());
+
+    let needs_image = args.via.is_none_or(FlashVia::needs_image);
+    let requested_sector_size = args.requested_sector_size();
 
     if args.dry_run {
         print_preparation(&downloaded, needs_image);
@@ -108,29 +153,43 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     }
 
     let prepared = if needs_image {
-        prepare_image(&args, &downloaded, quiet)?
+        args.prepare_image(&downloaded, quiet)?
     } else {
         Prepared::default()
     };
 
-    let plan = shared::flash::plan(
-        &source,
-        &prepared,
-        &args.extras,
-        args.via,
-        &args.target,
-        requested_sector_size,
-    )
-    .context("failed to plan the flash job")?;
+    let plan = match (PlanRequest {
+        source: &source,
+        prepared: &prepared,
+        extras: &args.extras,
+        via: args.via,
+        target: &args.target,
+        sector_size: requested_sector_size,
+    })
+    .build()
+    {
+        Ok(plan) => plan,
+        Err(flash::Error::MissingFlashVia) => {
+            bail!("cannot infer write method from the prepared artifacts; specify `--via`")
+        }
+        Err(flash::Error::MissingExtra { via, role }) => {
+            bail!("`{via}` requires extra `{role}` file; pass `--extra {role}=<PATH>`")
+        }
+        Err(flash::Error::UnsupportedSectorSize { via }) => {
+            bail!("`{via}` does not use GPT partitioning, so `--sector-size` is not supported")
+        }
+        Err(err) => return Err(err).context("failed to plan the flash job"),
+    };
+
     println!("via: {}", plan.via);
     if plan.via.supports_sector_size() {
         println!("sector-size: {}", plan.sector_size);
     }
     print_plan_extras(&plan);
 
-    let mut bar = render::prepare_bar(quiet);
+    let mut bar = render::PhaseBar::new(quiet);
     let result = plan.execute(|progress| {
-        render::prepare_progress(&mut bar, &progress);
+        bar.update_flash(&progress);
     });
     bar.finish_and_clear();
     result.context("failed to write the image to the target device")?;
@@ -140,53 +199,17 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     Ok(())
 }
 
-fn prepare_image(args: &FlashArgs, downloaded: &Path, quiet: bool) -> Result<Prepared> {
-    ensure!(
-        downloaded.is_file(),
-        "{} has not been downloaded yet; run `deepin-ports-installer-cli download {}` first",
-        downloaded.display(),
-        args.source
-    );
-
-    let options = PrepareOptions {
-        force: args.force,
-        skip_verify: args.skip_verify,
-    };
-
-    log::info!("preparing {}", downloaded.display());
-
-    let mut bar = render::prepare_bar(quiet);
-    let prepared = shared::flash::prepare(downloaded, &options, |progress| {
-        render::prepare_progress(&mut bar, &progress);
-    });
-    bar.finish_and_clear();
-
-    let prepared = match prepared {
-        Ok(prepared) => prepared,
-        Err(shared::flash::Error::Unverified { path }) => bail!(
-            "`{}` is not covered by any checksum manifest; pass `--skip-verify` to accept it",
-            path.display()
-        ),
-        Err(error) => return Err(error).context("failed to prepare the image"),
-    };
-
-    print_prepared(&prepared);
-    Ok(prepared)
-}
-
-fn print_source(source: &Source) {
+fn print_source(source: &Source, local_path: &Path) {
     match source {
-        Source::Remote { image, .. } => {
+        Source::Remote(remote) => {
             println!(
                 "source: {} (built {}, {})",
-                image.variant,
-                date::format(&image.date),
-                format_size(image.size, BINARY.decimal_places(1))
+                remote.image.variant,
+                date::format(&remote.image.date),
+                format_size(remote.image.size, BINARY.decimal_places(1))
             );
-            println!("  link: {}", image.link);
-            if let Ok(path) = download::destination(None, &image.link) {
-                println!("  file: {}", path.display());
-            }
+            println!("  link: {}", remote.image.link);
+            println!("  file: {}", local_path.display());
         }
         Source::Local { path, size } => {
             println!(
@@ -211,13 +234,13 @@ fn print_preparation(downloaded: &Path, needs_image: bool) {
 }
 
 fn print_prepared(prepared: &Prepared) {
-    for artifact in &prepared.artifacts {
-        let checksum = if prepared.unverified.contains(&artifact.path) {
-            "unverified"
-        } else {
-            "verified sha256"
-        };
+    let checksum = if prepared.verified {
+        "verified sha256"
+    } else {
+        "unverified"
+    };
 
+    for artifact in &prepared.artifacts {
         println!(
             "artifact: {} ({}, {}, {checksum})",
             artifact.path.display(),
@@ -237,5 +260,31 @@ fn print_plan_extras(plan: &FlashPlan) {
                 format_size(artifact.size, BINARY.decimal_places(1))
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_extra_role_and_path_pairs() {
+        assert_eq!(
+            parse_extra("uboot=/tmp/u-boot.bin").unwrap(),
+            (Role::Uboot, PathBuf::from("/tmp/u-boot.bin"))
+        );
+        assert_eq!(
+            parse_extra(" LOADER = /tmp/spl.bin ").unwrap(),
+            (Role::Loader, PathBuf::from(" /tmp/spl.bin "))
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_or_non_extra_specs() {
+        assert!(parse_extra("uboot").is_err());
+        assert!(parse_extra("uboot=").is_err());
+        assert!(parse_extra("unknown=/tmp/x").is_err());
+        assert!(parse_extra("root=/tmp/root.ext4").is_err());
+        assert!(parse_extra("disk=/tmp/disk.img").is_err());
     }
 }

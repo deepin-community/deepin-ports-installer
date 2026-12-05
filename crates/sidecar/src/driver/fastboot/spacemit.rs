@@ -2,8 +2,9 @@ use std::path::Path;
 
 use shared::catalog::{Artifact, Role};
 
-use super::{Step, flash_step, stage_step};
-use crate::Result;
+use super::Step;
+use crate::Error;
+use crate::driver::require_artifact;
 
 const PARTITIONS_MTD: &str = r#"{
   "version": "1.0",
@@ -123,12 +124,12 @@ fn is_spi_bootinfo(path: &Path) -> bool {
         .is_some_and(|name| name.to_ascii_lowercase().contains("spi"))
 }
 
-pub(super) fn steps(artifacts: &[Artifact]) -> Result<Vec<Step>> {
-    let bootinfo = Artifact::by_role(artifacts, Role::Bootinfo)?;
+pub(super) fn steps(artifacts: &[Artifact]) -> Result<Vec<Step>, Error> {
+    let bootinfo = require_artifact(artifacts, Role::Bootinfo)?;
 
     let mut steps = vec![
-        stage_step(artifacts, Role::Fsbl)?,
-        stage_step(artifacts, Role::Uboot)?,
+        Step::stage(artifacts, Role::Fsbl)?,
+        Step::stage(artifacts, Role::Uboot)?,
     ];
 
     if is_spi_bootinfo(&bootinfo.path) {
@@ -148,14 +149,64 @@ pub(super) fn steps(artifacts: &[Artifact]) -> Result<Vec<Step>> {
     }
 
     steps.extend([
-        flash_step(artifacts, "bootinfo", Role::Bootinfo)?,
-        flash_step(artifacts, "fsbl", Role::Fsbl)?,
-        flash_step(artifacts, "env", Role::Env)?,
-        flash_step(artifacts, "opensbi", Role::Opensbi)?,
-        flash_step(artifacts, "uboot", Role::Uboot)?,
-        flash_step(artifacts, "bootfs", Role::Boot)?,
-        flash_step(artifacts, "rootfs", Role::Root)?,
+        Step::flash(artifacts, "bootinfo", Role::Bootinfo)?,
+        Step::flash(artifacts, "fsbl", Role::Fsbl)?,
+        Step::flash(artifacts, "env", Role::Env)?,
+        Step::flash(artifacts, "opensbi", Role::Opensbi)?,
+        Step::flash(artifacts, "uboot", Role::Uboot)?,
+        Step::flash(artifacts, "bootfs", Role::Boot)?,
+        Step::flash(artifacts, "rootfs", Role::Root)?,
     ]);
 
     Ok(steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn sample_artifacts(bootinfo_name: &str) -> Vec<Artifact> {
+        [
+            (Role::Bootinfo, bootinfo_name),
+            (Role::Fsbl, "FSBL.bin"),
+            (Role::Env, "env.bin"),
+            (Role::Opensbi, "fw_dynamic.itb"),
+            (Role::Uboot, "u-boot.itb"),
+            (Role::Boot, "boot.ext4"),
+            (Role::Root, "root.ext4"),
+        ]
+        .into_iter()
+        .map(|(role, name)| Artifact {
+            path: PathBuf::from(format!("/tmp/{name}")),
+            role,
+            size: 1024,
+        })
+        .collect()
+    }
+
+    #[test]
+    fn selects_mtd_and_split_gpt_for_spi_bootinfo() {
+        let steps = steps(&sample_artifacts("bootinfo_spinor.bin")).unwrap();
+        assert!(matches!(
+            &steps[2],
+            Step::FlashBytes { partition: "mtd", .. }
+        ));
+        assert!(matches!(
+            &steps[3],
+            Step::FlashBytes { partition: "gpt", data } if *data == PARTITIONS_GPT_SPLIT.as_bytes()
+        ));
+        assert_eq!(steps.len(), 11);
+    }
+
+    #[test]
+    fn selects_combined_gpt_for_sd_bootinfo() {
+        let steps = steps(&sample_artifacts("bootinfo_sd.bin")).unwrap();
+        assert!(matches!(
+            &steps[2],
+            Step::FlashBytes { partition: "gpt", data } if *data == PARTITIONS_GPT_COMBINED.as_bytes()
+        ));
+        assert_eq!(steps.len(), 10);
+    }
 }

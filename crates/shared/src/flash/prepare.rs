@@ -1,13 +1,13 @@
 //! Unpacking and verifying a downloaded image.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::Amount;
+use crate::archive::Archive;
 use crate::catalog::{Artifact, Role};
-use crate::checksum::Manifest;
-use crate::fsx::Amount;
-
-use crate::flash::progress::{Phase, Progress};
-use crate::flash::{Error, Result};
+use crate::checksum::{self, Manifest};
+use crate::flash::{Error, Phase, Progress};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PrepareOptions {
@@ -19,29 +19,17 @@ pub struct PrepareOptions {
 pub struct Prepared {
     pub directory: PathBuf,
     pub artifacts: Vec<Artifact>,
-    pub unverified: Vec<PathBuf>,
+    pub verified: bool,
 }
-
-// TODO(verification): only manifests already on disk are used, so these stay
-// unverified after a plain `download`: plain images, whose mirror checksums live
-// in the `sha256sum_<arch>.txt` that `download` no longer fetches, and archives
-// carrying no manifest inside, which need `--skip-verify`. Restoring either
-// needs an explicit source for published checksums — the image index is the
-// natural one — not a fixed list of probed URLs.
 
 /// Unpack (if an archive) and verify the image at `image`.
 ///
 /// Reuses an existing extraction unless `options.force` is set.
-pub fn prepare<F>(image: &Path, options: &PrepareOptions, mut progress: F) -> Result<Prepared>
+pub fn prepare<F>(image: &Path, options: &PrepareOptions, mut progress: F) -> Result<Prepared, Error>
 where
     F: FnMut(Progress),
 {
-    let inputs = match crate::archive::Archive::new(image) {
-        Some(archive) => unpack(&archive, options, &mut progress)?,
-        None => in_place(image)?,
-    };
-
-    assemble(image, inputs, options, progress)
+    Inputs::load(image, options, &mut progress)?.into_prepared(image, options, progress)
 }
 
 struct Inputs {
@@ -50,201 +38,187 @@ struct Inputs {
     manifests: Vec<Manifest>,
 }
 
-fn unpack<F>(
-    archive: &crate::archive::Archive<'_>,
-    options: &PrepareOptions,
-    progress: &mut F,
-) -> Result<Inputs>
-where
-    F: FnMut(Progress),
-{
-    let directory = archive.extraction_dir();
-
-    if !directory.exists() || options.force {
-        archive.extract(&directory, |amount| {
-            progress(Progress {
-                phase: Phase::Extract,
-                amount,
-            });
-        })?;
+impl Inputs {
+    fn load<F>(image: &Path, options: &PrepareOptions, progress: &mut F) -> Result<Self, Error>
+    where
+        F: FnMut(Progress),
+    {
+        match Archive::new(image) {
+            Some(archive) => Self::from_archive(&archive, options, progress),
+            None => Self::in_place(image),
+        }
     }
 
-    let files = crate::fsx::files_below(&directory)?;
-    let manifests = Manifest::load(files.iter().cloned())?;
-    require_listed(&files, &manifests)?;
+    fn from_archive<F>(
+        archive: &Archive<'_>,
+        options: &PrepareOptions,
+        progress: &mut F,
+    ) -> Result<Self, Error>
+    where
+        F: FnMut(Progress),
+    {
+        let directory = archive.extraction_dir();
 
-    Ok(Inputs {
-        directory,
-        files,
-        manifests,
-    })
-}
+        if !directory.exists() || options.force {
+            archive.extract(&directory, |amount| {
+                progress(Progress {
+                    phase: Phase::Extract,
+                    amount,
+                });
+            })?;
+        }
 
-/// Refuse an extraction that lacks a file its manifest lists.
-///
-/// A reused extraction can be incomplete — an interrupted unpack, a deleted
-/// artifact — and the manifest inside the archive is the only record of what
-/// the image is made of. Only artifacts are required; a manifest may also cover
-/// files that are not written to the device.
-fn require_listed(files: &[PathBuf], manifests: &[Manifest]) -> Result<()> {
-    let listed = manifests
-        .iter()
-        .flat_map(|manifest| manifest.files())
-        .filter(|name| Role::from_file_name(name).is_some());
+        let files = crate::fsx::files_below(&directory)?;
+        let manifests = Manifest::load(files.iter().cloned())?;
+        let inputs = Self {
+            directory,
+            files,
+            manifests,
+        };
+        inputs.require_listed()?;
+        Ok(inputs)
+    }
 
-    for name in listed {
-        let present = files
+    /// The plain image itself, with whatever manifests its directory holds.
+    fn in_place(image: &Path) -> Result<Self, Error> {
+        let directory = crate::fsx::parent_or_current(image);
+
+        Ok(Self {
+            directory: directory.to_path_buf(),
+            files: vec![image.to_path_buf()],
+            manifests: Manifest::in_directory(directory)?,
+        })
+    }
+
+    /// Refuse an extraction that lacks a file its manifest lists.
+    fn require_listed(&self) -> Result<(), Error> {
+        let present: HashSet<&str> = self
+            .files
             .iter()
-            .any(|path| path.file_name().and_then(|file| file.to_str()) == Some(name));
+            .filter_map(|path| path.file_name().and_then(|file| file.to_str()))
+            .collect();
 
-        if !present {
-            return Err(Error::Missing {
-                name: name.to_owned(),
-            });
-        }
-    }
-
-    Ok(())
-}
-
-/// The plain image itself, with whatever manifests its directory holds.
-fn in_place(image: &Path) -> Result<Inputs> {
-    let directory = crate::fsx::parent_or_current(image);
-
-    Ok(Inputs {
-        directory: directory.to_path_buf(),
-        files: vec![image.to_path_buf()],
-        manifests: Manifest::in_directory(directory)?,
-    })
-}
-
-/// Detect the artifacts among the `inputs` and verify them.
-fn assemble<F>(
-    image: &Path,
-    inputs: Inputs,
-    options: &PrepareOptions,
-    progress: F,
-) -> Result<Prepared>
-where
-    F: FnMut(Progress),
-{
-    let Inputs {
-        directory,
-        files,
-        manifests,
-    } = inputs;
-
-    let mut artifacts = Vec::new();
-    for path in files {
-        if let Some(artifact) = detect(&path)? {
-            artifacts.push(artifact);
-        }
-    }
-    artifacts.sort_by(|left, right| {
-        (left.role.rank(), &left.path).cmp(&(right.role.rank(), &right.path))
-    });
-
-    if artifacts.is_empty() {
-        return Err(Error::NoArtifacts {
-            path: image.to_path_buf(),
-        });
-    }
-
-    let unverified = verify(&artifacts, &manifests, options, progress)?;
-
-    Ok(Prepared {
-        directory,
-        artifacts,
-        unverified,
-    })
-}
-
-/// Recognise `path` as an artifact; `None` when it is not an image file.
-fn detect(path: &Path) -> Result<Option<Artifact>> {
-    let role = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(Role::from_file_name);
-
-    let Some(role) = role else {
-        return Ok(None);
-    };
-
-    let metadata = crate::fsx::metadata(path)?;
-
-    if !metadata.is_file() {
-        return Ok(None);
-    }
-
-    Ok(Some(Artifact {
-        path: path.to_path_buf(),
-        role,
-        size: metadata.len(),
-    }))
-}
-
-/// Check every artifact against the manifest that covers it.
-///
-/// Returns the artifacts that were not hashed: those no manifest covered, or
-/// every artifact when [`PrepareOptions::skip_verify`] is set.
-fn verify<F>(
-    artifacts: &[Artifact],
-    manifests: &[Manifest],
-    options: &PrepareOptions,
-    mut progress: F,
-) -> Result<Vec<PathBuf>>
-where
-    F: FnMut(Progress),
-{
-    if options.skip_verify {
-        return Ok(artifacts
+        let listed = self
+            .manifests
             .iter()
-            .map(|artifact| artifact.path.clone())
-            .collect());
-    }
+            .flat_map(|manifest| manifest.files())
+            .filter(|name| Role::from_file_name(name).is_some());
 
-    let covers = |artifact: &Artifact| crate::checksum::manifest_for(manifests, &artifact.path).is_some();
-
-    if let Some(artifact) = artifacts.iter().find(|artifact| !covers(artifact)) {
-        return Err(Error::Unverified {
-            path: artifact.path.clone(),
-        });
-    }
-
-    let total: u64 = artifacts
-        .iter()
-        .filter(|artifact| covers(artifact))
-        .map(|artifact| artifact.size)
-        .sum();
-
-    let mut unverified = Vec::new();
-    let mut done = 0;
-
-    for artifact in artifacts {
-        if !covers(artifact) {
-            unverified.push(artifact.path.clone());
-            continue;
+        for name in listed {
+            if !present.contains(name) {
+                return Err(Error::Missing {
+                    name: name.to_owned(),
+                });
+            }
         }
 
-        let base = done;
-        crate::checksum::verify(&artifact.path, manifests, |amount| {
-            progress(Progress {
-                phase: Phase::Verify,
-                amount: Amount::new(base + amount.done, Some(total)),
-            });
-        })?;
-
-        done += artifact.size;
+        Ok(())
     }
 
-    Ok(unverified)
+    /// Detect the artifacts among `self` and verify them.
+    fn into_prepared<F>(
+        self,
+        image: &Path,
+        options: &PrepareOptions,
+        progress: F,
+    ) -> Result<Prepared, Error>
+    where
+        F: FnMut(Progress),
+    {
+        let artifacts = self.detect_artifacts()?;
+        if artifacts.is_empty() {
+            return Err(Error::NoArtifacts {
+                path: image.to_path_buf(),
+            });
+        }
+
+        let verified = self.verify_artifacts(&artifacts, options, progress)?;
+
+        Ok(Prepared {
+            directory: self.directory,
+            artifacts,
+            verified,
+        })
+    }
+
+    fn detect_artifacts(&self) -> Result<Vec<Artifact>, Error> {
+        let mut artifacts = Vec::new();
+        for path in &self.files {
+            let role = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(Role::from_file_name);
+
+            let Some(role) = role else {
+                continue;
+            };
+
+            let metadata = crate::fsx::metadata(path)?;
+            if metadata.is_file() {
+                artifacts.push(Artifact {
+                    path: path.clone(),
+                    role,
+                    size: metadata.len(),
+                });
+            }
+        }
+        artifacts.sort_by(|left, right| {
+            (left.role.rank(), &left.path).cmp(&(right.role.rank(), &right.path))
+        });
+        Ok(artifacts)
+    }
+
+    /// Check every artifact against the manifest that covers it.
+    ///
+    /// Returns `true` if every artifact was verified, or `false` when
+    /// [`PrepareOptions::skip_verify`] is set.
+    fn verify_artifacts<F>(
+        &self,
+        artifacts: &[Artifact],
+        options: &PrepareOptions,
+        mut progress: F,
+    ) -> Result<bool, Error>
+    where
+        F: FnMut(Progress),
+    {
+        if options.skip_verify {
+            return Ok(false);
+        }
+
+        let mut targets = Vec::with_capacity(artifacts.len());
+        let mut total = 0u64;
+        for artifact in artifacts {
+            let expected = checksum::find_digest(&self.manifests, &artifact.path).ok_or_else(|| {
+                Error::Unverified {
+                    path: artifact.path.clone(),
+                }
+            })?;
+            total += artifact.size;
+            targets.push((artifact, expected));
+        }
+
+        let mut done = 0u64;
+        for (artifact, expected) in targets {
+            let base = done;
+            checksum::verify_digest(&artifact.path, expected, |amount| {
+                progress(Progress {
+                    phase: Phase::Verify,
+                    amount: Amount::new(base + amount.done, Some(total)),
+                });
+            })?;
+            done += artifact.size;
+        }
+
+        Ok(true)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::flash::Role;
-    use crate::testutils::{Workspace, manifest, sha256, tar_xz};
+    use crate::test_fixtures::{manifest, sha256, tar_xz};
+    use crate::testutils::Workspace;
 
     #[test]
     fn unpacks_and_verifies_an_archive() {
@@ -269,7 +243,7 @@ mod tests {
         let prepared = prepare(&archive, &options, |_| {}).unwrap();
 
         assert_eq!(prepared.directory, destination);
-        assert!(prepared.unverified.is_empty());
+        assert!(prepared.verified);
 
         let artifact = prepared
             .artifacts
@@ -331,7 +305,7 @@ mod tests {
         };
         let prepared = prepare(&archive, &skipped, |_| {}).unwrap();
 
-        assert_eq!(prepared.unverified, [prepared.artifacts[0].path.clone()]);
+        assert!(!prepared.verified);
     }
 
     #[test]
@@ -350,7 +324,7 @@ mod tests {
         };
         let prepared = prepare(&archive, &skipped, |_| {}).unwrap();
 
-        assert_eq!(prepared.unverified, [prepared.artifacts[0].path.clone()]);
+        assert!(!prepared.verified);
     }
 
     #[test]
@@ -381,9 +355,9 @@ mod tests {
 
         let prepared = prepare(&image, &PrepareOptions::default(), |_| {}).unwrap();
 
-        assert_eq!(prepared.directory, root.path());
+        assert_eq!(prepared.directory, &*root);
         assert_eq!(prepared.artifacts.len(), 1);
         assert_eq!(prepared.artifacts[0].role, Role::Disk);
-        assert!(prepared.unverified.is_empty());
+        assert!(prepared.verified);
     }
 }

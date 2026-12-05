@@ -5,15 +5,18 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::{Device, is_virtual, partition_table, run_lsblk, text};
-use crate::targets::Result;
-use crate::targets::{Enumerator, Mountpoint, Target};
+use crate::targets::{Enumerator, Error, Mountpoint, Target};
 
-pub(super) fn scan() -> Result<Vec<Target>> {
+pub(super) fn scan() -> Result<Vec<Target>, Error> {
     let output = run_lsblk(&["--bytes", "--all", "--json", "--paths", "--output-all"])?;
 
     let parsed: LsblkOutput =
         serde_json::from_str(&output).map_err(crate::targets::Error::LsblkJson)?;
-    Ok(parsed.blockdevices.iter().filter_map(target).collect())
+    Ok(parsed
+        .blockdevices
+        .into_iter()
+        .filter_map(LsblkDevice::into_target)
+        .collect())
 }
 
 #[derive(Deserialize)]
@@ -84,28 +87,28 @@ impl LsblkDevice {
             })
             .collect()
     }
-}
 
-fn target(device: &LsblkDevice) -> Option<Target> {
-    let mut row = Device::new(device.name.as_deref()?)?;
+    fn into_target(self) -> Option<Target> {
+        let mut row = Device::new(self.name.as_deref()?)?;
 
-    row.label = device.label.clone();
-    row.vendor = device.vendor.clone();
-    row.model = device.model.clone();
-    row.size = device.size;
-    row.block_size = device.physical_block_size;
-    row.logical_block_size = device.logical_block_size;
-    row.mountpoints = device.mountpoints();
-    row.partition_table = partition_table(device.pttype.as_deref());
-    row.is_virtual = is_virtual(device.subsystems.as_deref());
-    row.set_transport(device.tran.as_deref());
-    row.set_flags(
-        device.ro.unwrap_or(false),
-        device.rm.unwrap_or(false),
-        device.hotplug.unwrap_or(false),
-    );
+        row.mountpoints = self.mountpoints();
+        row.partition_table = partition_table(self.pttype.as_deref());
+        row.is_virtual = is_virtual(self.subsystems.as_deref());
+        row.set_transport(self.tran.as_deref());
+        row.set_flags(
+            self.ro.unwrap_or(false),
+            self.rm.unwrap_or(false),
+            self.hotplug.unwrap_or(false),
+        );
+        row.label = self.label;
+        row.vendor = self.vendor;
+        row.model = self.model;
+        row.size = self.size;
+        row.block_size = self.physical_block_size;
+        row.logical_block_size = self.logical_block_size;
 
-    Some(row.into_target(Enumerator::LsblkJson))
+        Some(row.into_target(Enumerator::LsblkJson))
+    }
 }
 
 #[cfg(test)]
@@ -236,7 +239,11 @@ mod tests {
 
     fn targets() -> Vec<Target> {
         let output: LsblkOutput = serde_json::from_str(JSON).unwrap();
-        output.blockdevices.iter().filter_map(target).collect()
+        output
+            .blockdevices
+            .into_iter()
+            .filter_map(LsblkDevice::into_target)
+            .collect()
     }
 
     #[test]
@@ -246,7 +253,6 @@ mod tests {
 
         let usb = &targets[0];
         assert_eq!(usb.device, PathBuf::from("/dev/sda"));
-        assert_eq!(usb.raw, PathBuf::from("/dev/sda"));
         assert_eq!(usb.enumerator, Enumerator::LsblkJson);
         assert_eq!(usb.bus_type, BusType::Usb);
         assert_eq!(usb.size, Some(32_000_000_000));
@@ -273,7 +279,6 @@ mod tests {
 
         assert_eq!(system.size, Some(1_024_209_543_168));
         assert_eq!(system.bus_type, BusType::Unknown("NVME".into()));
-        assert!(!system.bus_type.is_scsi());
         assert_eq!(system.block_size, 4096);
         assert_eq!(system.logical_block_size, 512);
         assert!(!system.is_removable);

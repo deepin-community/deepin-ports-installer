@@ -1,7 +1,7 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::Args;
 
-use shared::catalog::{Arch, DeviceIndex, DeviceQuery};
+use shared::catalog::{Arch, DeviceGroup, DeviceIndex, DeviceQuery};
 
 use crate::cli::FormatArg;
 use crate::render;
@@ -25,19 +25,19 @@ pub struct DevicesArgs {
 }
 
 pub fn run(args: DevicesArgs) -> Result<()> {
-    let index = DeviceIndex::embedded().context("failed to load embedded device index")?;
-
-    let filtered = index.filtered(&DeviceQuery {
+    let index = DeviceIndex::embedded();
+    let query = DeviceQuery {
         arch: args.arch,
         soc: args.soc.as_deref(),
         device: args.device.as_deref(),
-    });
+    };
+    let matched: Vec<&DeviceGroup> = index.filter(&query).collect();
 
     log::debug!(
         "matched {} of {} device group(s)",
-        filtered.groups().len(),
+        matched.len(),
         index.groups().len()
     );
 
-    render::devices(&filtered, args.output.format)
+    render::devices(&matched, args.output.format)
 }

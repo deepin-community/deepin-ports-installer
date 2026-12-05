@@ -2,14 +2,16 @@ use std::io::IsTerminal;
 use std::time::Duration;
 
 use anyhow::Result;
-use shared::catalog::{DeviceGroup, DeviceIndex, Image, ImageIndex};
-use clap::ValueEnum;
 use comfy_table::{Cell, ContentArrangement, Table, presets};
-use shared::targets::{Target, TargetList};
 use humansize::{BINARY, format_size};
 use indicatif::{ProgressBar, ProgressStyle};
+use serde::ser::{SerializeMap, Serializer};
+use serde::{Serialize, ser};
+use shared::Amount;
+use shared::catalog::{DeviceGroup, Image};
+use shared::targets::Target;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
 pub enum OutputFormat {
     #[default]
     Table,
@@ -17,53 +19,81 @@ pub enum OutputFormat {
     Toml,
 }
 
-pub fn devices(index: &DeviceIndex, format: OutputFormat) -> Result<()> {
+struct TomlList<'a, T> {
+    key: &'a str,
+    items: &'a [T],
+}
+
+impl<T: Serialize> Serialize for TomlList<'_, T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(1))?;
+        map.serialize_entry(self.key, self.items)?;
+        ser::SerializeMap::end(map)
+    }
+}
+
+pub fn list<T: Serialize>(
+    items: &[T],
+    toml_key: &str,
+    format: OutputFormat,
+    headers: &[&str],
+    row: impl Fn(&T) -> Vec<String>,
+) -> Result<()> {
     match format {
-        OutputFormat::Json => print_document(&index.to_json()?),
-        OutputFormat::Toml => print_document(&index.to_toml()?),
+        OutputFormat::Json => print_document(&serde_json::to_string_pretty(items)?),
+        OutputFormat::Toml => {
+            let document = toml::to_string_pretty(&TomlList {
+                key: toml_key,
+                items,
+            })?;
+            print_document(&document)
+        }
         OutputFormat::Table => {
-            let rows = index.groups().iter().map(device_row).collect::<Vec<_>>();
-            print_table(&["Arch", "SOC", "Platform", "Devices", "Flash"], &rows);
+            let rows = items.iter().map(row).collect::<Vec<_>>();
+            print_table(headers, &rows);
             Ok(())
         }
     }
 }
 
-pub fn images(index: &ImageIndex, format: OutputFormat) -> Result<()> {
-    match format {
-        OutputFormat::Json => print_document(&index.to_json()?),
-        OutputFormat::Toml => print_document(&index.to_toml()?),
-        OutputFormat::Table => {
-            let rows = index.images().iter().map(image_row).collect::<Vec<_>>();
-            print_table(&["Arch", "Device", "Variant", "Date", "Size"], &rows);
-            Ok(())
-        }
-    }
+pub fn devices(groups: &[&DeviceGroup], format: OutputFormat) -> Result<()> {
+    list(
+        groups,
+        "devices",
+        format,
+        &["Arch", "SOC", "Platform", "Devices", "Flash"],
+        |group| device_row(group),
+    )
 }
 
-pub fn targets(list: &TargetList, format: OutputFormat) -> Result<()> {
-    match format {
-        OutputFormat::Json => print_document(&list.to_json()?),
-        OutputFormat::Toml => print_document(&list.to_toml()?),
-        OutputFormat::Table => {
-            let rows = list.targets().iter().map(target_row).collect::<Vec<_>>();
-            print_table(
-                &[
-                    "Device",
-                    "Size",
-                    "Bus",
-                    "Table",
-                    "Removable",
-                    "System",
-                    "Read-only",
-                    "Description",
-                    "Mountpoints",
-                ],
-                &rows,
-            );
-            Ok(())
-        }
-    }
+pub fn images(images: &[&Image], format: OutputFormat) -> Result<()> {
+    list(
+        images,
+        "images",
+        format,
+        &["Arch", "Device", "Variant", "Date", "Size"],
+        |image| image_row(image),
+    )
+}
+
+pub fn targets(targets: &[Target], format: OutputFormat) -> Result<()> {
+    list(
+        targets,
+        "targets",
+        format,
+        &[
+            "Device",
+            "Size",
+            "Bus",
+            "Table",
+            "Removable",
+            "System",
+            "Read-only",
+            "Description",
+            "Mountpoints",
+        ],
+        target_row,
+    )
 }
 
 fn device_row(group: &DeviceGroup) -> Vec<String> {
@@ -181,27 +211,67 @@ enum BarMode {
 pub struct PhaseBar {
     bar: ProgressBar,
     mode: BarMode,
+    last_logged_percent: Option<u64>,
 }
 
 impl PhaseBar {
+    pub fn new(quiet: bool) -> Self {
+        let bar = if quiet {
+            ProgressBar::hidden()
+        } else {
+            let bar = ProgressBar::new(0);
+            bar.set_style(determinate_style());
+            bar
+        };
+
+        Self {
+            bar,
+            mode: BarMode::Determinate,
+            last_logged_percent: None,
+        }
+    }
+
+    pub fn update(&mut self, label: &str, amount: Amount) {
+        self.bar.set_message(label.to_owned());
+
+        if let Some(total) = amount.total {
+            if self.mode != BarMode::Determinate {
+                self.bar.disable_steady_tick();
+                self.bar.set_style(determinate_style());
+                self.bar.reset_elapsed();
+                self.mode = BarMode::Determinate;
+            }
+            self.bar.set_length(total);
+            self.bar.set_position(amount.done);
+
+            if self.bar.is_hidden()
+                && let Some(percent) = amount.percent()
+                && self
+                    .last_logged_percent
+                    .is_none_or(|last| percent >= last + 10)
+            {
+                self.last_logged_percent = Some(percent);
+                log::info!("{label}: {percent}%");
+            }
+        } else if self.mode != BarMode::Indeterminate {
+            self.bar.set_style(indeterminate_style());
+            self.bar.set_length(0);
+            self.bar.set_position(0);
+            self.bar.reset_elapsed();
+            if !self.bar.is_hidden() {
+                self.bar.enable_steady_tick(Duration::from_millis(100));
+            }
+            self.mode = BarMode::Indeterminate;
+        }
+    }
+
+    pub fn update_flash(&mut self, progress: &shared::flash::Progress) {
+        self.update(progress.phase.as_str(), progress.amount);
+    }
+
     pub fn finish_and_clear(self) {
         self.bar.finish_and_clear();
     }
-}
-
-/// A progress bar for unpacking, verifying, writing, and syncing an image on stderr.
-pub fn prepare_bar(quiet: bool) -> PhaseBar {
-    PhaseBar {
-        bar: progress_bar(0, quiet),
-        mode: BarMode::Determinate,
-    }
-}
-
-/// A progress bar tracking a download of `total` bytes on stderr.
-pub fn download_bar(total: u64, quiet: bool) -> ProgressBar {
-    let bar = progress_bar(total, quiet);
-    bar.set_message("downloading");
-    bar
 }
 
 fn determinate_style() -> ProgressStyle {
@@ -217,37 +287,30 @@ fn indeterminate_style() -> ProgressStyle {
         .expect("spinner template is valid")
 }
 
-fn progress_bar(total: u64, quiet: bool) -> ProgressBar {
-    if quiet {
-        return ProgressBar::hidden();
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Serialize)]
+    struct Item {
+        name: &'static str,
     }
 
-    let bar = ProgressBar::new(total);
-    bar.set_style(determinate_style());
-    bar
-}
+    #[test]
+    fn toml_list_serializes_array_of_tables_and_empty_lists() {
+        let filled = toml::to_string_pretty(&TomlList {
+            key: "items",
+            items: &[Item { name: "alpha" }, Item { name: "beta" }],
+        })
+        .unwrap();
+        assert!(filled.contains("[[items]]"));
+        assert!(filled.contains("name = \"alpha\""));
 
-/// Show a preparation, write, or sync progress report on `bar`.
-pub fn prepare_progress(bar: &mut PhaseBar, progress: &shared::flash::Progress) {
-    bar.bar.set_message(progress.phase.as_str());
-
-    if let Some(total) = progress.amount.total {
-        if bar.mode != BarMode::Determinate {
-            bar.bar.disable_steady_tick();
-            bar.bar.set_style(determinate_style());
-            bar.bar.reset_elapsed();
-            bar.mode = BarMode::Determinate;
-        }
-        bar.bar.set_length(total);
-        bar.bar.set_position(progress.amount.done);
-    } else if bar.mode != BarMode::Indeterminate {
-        bar.bar.set_style(indeterminate_style());
-        bar.bar.set_length(0);
-        bar.bar.set_position(0);
-        bar.bar.reset_elapsed();
-        if !bar.bar.is_hidden() {
-            bar.bar.enable_steady_tick(Duration::from_millis(100));
-        }
-        bar.mode = BarMode::Indeterminate;
+        let empty = toml::to_string_pretty(&TomlList::<Item> {
+            key: "items",
+            items: &[],
+        })
+        .unwrap();
+        assert_eq!(empty.trim(), "items = []");
     }
 }

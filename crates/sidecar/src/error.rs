@@ -35,11 +35,3 @@ pub enum Error {
     #[error("rockusb failed: {0}")]
     Rockusb(String),
 }
-
-impl From<shared::catalog::Error> for Error {
-    fn from(err: shared::catalog::Error) -> Self {
-        Self::InvalidPlan(err.to_string())
-    }
-}
-
-pub type Result<T> = std::result::Result<T, Error>;

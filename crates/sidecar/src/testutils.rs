@@ -1,5 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
 pub(crate) struct TestDir {
     path: PathBuf,
@@ -7,8 +10,9 @@ pub(crate) struct TestDir {
 
 impl TestDir {
     pub(crate) fn new(prefix: &str, name: &str) -> Self {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "deepin-ports-sidecar-{prefix}-{}-{name}",
+            "deepin-ports-sidecar-{prefix}-{}-{id}-{name}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&path);

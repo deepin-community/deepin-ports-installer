@@ -6,9 +6,12 @@ use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::{File, OpenOptions};
 
 use super::{Progress, copy, sync_target};
-use crate::{Error, Result};
+use crate::Error;
 
-pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
+pub(super) async fn write(
+    plan: &FlashPlan,
+    mut progress: impl FnMut(FlashUpdate),
+) -> Result<(), Error> {
     let artifact = disk_artifact(&plan.artifacts)?;
 
     let mut source = File::open(&artifact.path)
@@ -42,7 +45,7 @@ pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate
     Ok(())
 }
 
-fn disk_artifact(artifacts: &[Artifact]) -> Result<&Artifact> {
+fn disk_artifact(artifacts: &[Artifact]) -> Result<&Artifact, Error> {
     match artifacts {
         [artifact] if matches!(artifact.role, Role::Disk | Role::Iso) => Ok(artifact),
         [artifact] => Err(Error::InvalidPlan(format!(
@@ -61,8 +64,9 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use shared::Amount;
     use shared::catalog::FlashVia;
-    use shared::fsx::Amount;
+    use shared::sidecar_protocol::SectorSize;
 
     use super::*;
     use crate::testutils::TestDir;
@@ -71,7 +75,7 @@ mod tests {
         FlashPlan {
             via: FlashVia::DdWhole,
             target: target.to_path_buf(),
-            sector_size: shared::sidecar_protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: SectorSize::default(),
             artifacts,
         }
     }

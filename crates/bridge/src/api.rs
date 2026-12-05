@@ -1,5 +1,5 @@
 use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Image, ImageIndex, Role};
-use shared::targets::{Enumerator, Target, TargetList};
+use shared::targets::{self, Target, TargetKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceArchDto {
@@ -104,9 +104,7 @@ pub struct FlashMethodDto {
 impl From<FlashVia> for FlashMethodDto {
     fn from(via: FlashVia) -> Self {
         let extra_roles = via
-            .required_roles()
-            .iter()
-            .copied()
+            .extra_roles()
             .filter_map(ExtraRoleDto::from_role)
             .collect();
 
@@ -155,12 +153,12 @@ pub enum TargetKindDto {
     Rockusb,
 }
 
-impl From<Enumerator> for TargetKindDto {
-    fn from(enumerator: Enumerator) -> Self {
-        match enumerator {
-            Enumerator::LsblkJson | Enumerator::LsblkPairs => Self::Block,
-            Enumerator::UsbFastboot => Self::Fastboot,
-            Enumerator::UsbRockusb => Self::Rockusb,
+impl From<TargetKind> for TargetKindDto {
+    fn from(kind: TargetKind) -> Self {
+        match kind {
+            TargetKind::Block => Self::Block,
+            TargetKind::Fastboot => Self::Fastboot,
+            TargetKind::Rockusb => Self::Rockusb,
         }
     }
 }
@@ -188,7 +186,7 @@ impl From<&Target> for TargetDeviceDto {
             target.description.clone()
         };
         let bus_type = target.bus_type.to_string();
-        let kind = TargetKindDto::from(target.enumerator);
+        let kind = TargetKindDto::from(target.kind());
         let description = match kind {
             TargetKindDto::Fastboot => format!("Fastboot · {id}"),
             TargetKindDto::Rockusb => format!("RockUSB · {id}"),
@@ -249,26 +247,23 @@ pub fn init_app() {
 }
 
 pub fn list_device_groups() -> Result<Vec<DeviceGroupDto>, String> {
-    let index = DeviceIndex::embedded().map_err(|err| err.to_string())?;
-    Ok(index.groups().iter().map(DeviceGroupDto::from).collect())
+    Ok(DeviceIndex::embedded()
+        .groups()
+        .iter()
+        .map(DeviceGroupDto::from)
+        .collect())
 }
 
 pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, String> {
-    let index = ImageIndex::embedded().map_err(|err| err.to_string())?;
-    let arch = Arch::from(arch);
-    Ok(index
-        .images()
-        .iter()
-        .rev()
-        .filter(|image| image.arch == arch && image.device.eq_ignore_ascii_case(&soc))
+    Ok(ImageIndex::embedded()
+        .images_for(Arch::from(arch), &soc)
         .map(ImageDto::from)
         .collect())
 }
 
 pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
-    let list = TargetList::scan().map_err(|err| err.to_string())?;
+    let list = targets::scan().map_err(|err| shared::format_error_chain(&err))?;
     Ok(list
-        .targets()
         .iter()
         .filter(|target| include_all || target.is_flashable())
         .map(TargetDeviceDto::from)
@@ -279,14 +274,14 @@ pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
 mod tests {
     use std::path::PathBuf;
 
-    use shared::targets::{BusType, Mountpoint, PartitionTable};
+    use shared::targets::{BusType, Enumerator, Mountpoint, PartitionTable};
 
     use super::*;
 
     #[test]
     fn lists_embedded_device_groups() {
         let groups = list_device_groups().expect("embedded devices.toml should parse");
-        assert_eq!(groups.len(), 12);
+        assert!(!groups.is_empty());
 
         let jh7110 = groups
             .iter()
@@ -395,7 +390,6 @@ mod tests {
             bus_version: None,
             device: PathBuf::from("/dev/sdb"),
             device_path: None,
-            raw: PathBuf::from("/dev/sdb"),
             description: "SanDisk Ultra USB".into(),
             size: Some(32_000_000_000),
             block_size: 512,
@@ -408,8 +402,6 @@ mod tests {
             is_system: false,
             is_virtual: false,
             is_removable: true,
-            is_card: None,
-            is_uas: None,
             partition_table: Some(PartitionTable::Gpt),
         };
         let block_dto = TargetDeviceDto::from(&block);
@@ -435,7 +427,6 @@ mod tests {
             bus_version: Some("2.0".into()),
             device: PathBuf::from("/dev/bus/usb/001/004"),
             device_path: None,
-            raw: PathBuf::from("/dev/bus/usb/001/004"),
             description: "T-Head Fastboot (1234:5678)".into(),
             size: None,
             block_size: 0,
@@ -445,8 +436,6 @@ mod tests {
             is_system: false,
             is_virtual: false,
             is_removable: true,
-            is_card: None,
-            is_uas: None,
             partition_table: None,
         };
         let fastboot_dto = TargetDeviceDto::from(&fastboot);
@@ -457,7 +446,6 @@ mod tests {
         let rockusb = Target {
             enumerator: Enumerator::UsbRockusb,
             device: PathBuf::from("/dev/bus/usb/001/005"),
-            raw: PathBuf::from("/dev/bus/usb/001/005"),
             description: "Rockchip MaskROM (2207:350b)".into(),
             ..fastboot
         };

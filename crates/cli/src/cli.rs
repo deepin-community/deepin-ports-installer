@@ -81,7 +81,7 @@ pub struct ImageFilterArgs {
     pub date: Option<String>,
 }
 
-impl<'a> From<&'a ImageFilterArgs> for shared::flash::SourceOptions<'a> {
+impl<'a> From<&'a ImageFilterArgs> for shared::catalog::ImageFilter<'a> {
     fn from(args: &'a ImageFilterArgs) -> Self {
         Self {
             arch: args.arch,

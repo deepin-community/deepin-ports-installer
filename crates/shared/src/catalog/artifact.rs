@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Error, Result};
+use crate::catalog::Error;
 
 /// Role an artifact plays when flashing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -51,6 +51,18 @@ pub enum Role {
 }
 
 impl Role {
+    /// All user-supplied extra roles (non-image firmware/bootloader files).
+    pub const EXTRAS: &'static [Role] = &[
+        Role::Loader,
+        Role::Bootinfo,
+        Role::Fsbl,
+        Role::Env,
+        Role::Opensbi,
+        Role::Boot0,
+        Role::Idbloader,
+        Role::Uboot,
+    ];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Role::Disk => "disk",
@@ -126,7 +138,7 @@ impl fmt::Display for Role {
 impl FromStr for Role {
     type Err = Error;
 
-    fn from_str(slug: &str) -> Result<Self> {
+    fn from_str(slug: &str) -> Result<Self, Self::Err> {
         match slug.to_ascii_lowercase().as_str() {
             "disk" => Ok(Role::Disk),
             "iso" => Ok(Role::Iso),
@@ -158,11 +170,8 @@ pub struct Artifact {
 }
 
 impl Artifact {
-    pub fn by_role(artifacts: &[Self], role: Role) -> Result<&Self> {
-        artifacts
-            .iter()
-            .find(|artifact| artifact.role == role)
-            .ok_or(Error::MissingArtifact(role))
+    pub fn by_role(artifacts: &[Self], role: Role) -> Option<&Self> {
+        artifacts.iter().find(|artifact| artifact.role == role)
     }
 }
 
@@ -198,6 +207,17 @@ mod tests {
             "README.md",
         ] {
             assert_eq!(Role::from_file_name(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn extras_constant_matches_is_extra() {
+        for &role in Role::EXTRAS {
+            assert!(role.is_extra(), "{role} should be extra");
+        }
+        for role in [Role::Disk, Role::Iso, Role::Boot, Role::Efi, Role::Root] {
+            assert!(!role.is_extra(), "{role} should not be extra");
+            assert!(!Role::EXTRAS.contains(&role));
         }
     }
 }

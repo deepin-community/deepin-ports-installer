@@ -99,8 +99,16 @@ impl FlashVia {
         }
     }
 
+    /// Extra user-supplied roles required by this write method, in flash order.
+    pub fn extra_roles(self) -> impl Iterator<Item = Role> {
+        self.required_roles()
+            .iter()
+            .copied()
+            .filter(|role| role.is_extra())
+    }
+
     /// Whether this write method requires an image artifact in addition to any
-    /// user-supplied `--extra` files.
+    /// user-supplied extra files.
     pub fn needs_image(self) -> bool {
         self.required_roles().iter().any(|role| !role.is_extra())
     }

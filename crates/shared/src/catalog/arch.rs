@@ -3,7 +3,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Error, Result};
+use crate::catalog::Error;
 
 /// A CPU architecture supported by Deepin Ports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
@@ -32,7 +32,7 @@ impl fmt::Display for Arch {
 impl FromStr for Arch {
     type Err = Error;
 
-    fn from_str(slug: &str) -> Result<Self> {
+    fn from_str(slug: &str) -> Result<Self, Self::Err> {
         match slug {
             "riscv" => Ok(Arch::Riscv),
             "arm64" => Ok(Arch::Arm64),

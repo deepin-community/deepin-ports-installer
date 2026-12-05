@@ -33,9 +33,6 @@ pub enum Error {
     Io(#[from] shared::fsx::Error),
 }
 
-/// Convenience alias used across this module.
-pub type Result<T> = std::result::Result<T, Error>;
-
 /// Repository that hosts the Deepin Ports images.
 const BASE: &str = "https://ci.deepin.com/repo/deepin/deepin-ports/cdimage";
 
@@ -43,19 +40,19 @@ const BASE: &str = "https://ci.deepin.com/repo/deepin/deepin-ports/cdimage";
 pub const DEFAULT_CONCURRENCY: usize = 4;
 
 /// Crawl the image repository and build an image index.
-pub async fn image_index(concurrency: usize) -> Result<ImageIndex> {
+pub async fn image_index(concurrency: usize) -> Result<ImageIndex, Error> {
     let base = BASE.trim_end_matches('/');
     let concurrency = concurrency.max(1);
 
-    let dates: Vec<String> = parse_index(&shared::fetch::http::get(&format!("{base}/")).await?)?
+    let dates: Vec<String> = parse_index(&shared::fetch::get(&format!("{base}/")).await?)?
         .into_iter()
-        .filter(is_date_dir)
+        .filter(Entry::is_date_dir)
         .map(|entry| entry.name)
         .collect();
 
     let arch_lists: Vec<(String, Vec<(Arch, String)>)> = stream::iter(dates)
         .map(|date| async move {
-            let entries = parse_index(&shared::fetch::http::get(&format!("{base}/{date}")).await?)?;
+            let entries = parse_index(&shared::fetch::get(&format!("{base}/{date}")).await?)?;
             let archs = entries
                 .into_iter()
                 .filter(|entry| entry.dir && entry.name != "../")
@@ -81,11 +78,11 @@ pub async fn image_index(concurrency: usize) -> Result<ImageIndex> {
 
     let images: Vec<Image> = stream::iter(jobs)
         .map(|(date, arch, dir)| async move {
-            let entries = parse_index(&shared::fetch::http::get(&format!("{base}/{date}{dir}/")).await?)?;
+            let entries = parse_index(&shared::fetch::get(&format!("{base}/{date}{dir}/")).await?)?;
             Ok::<_, Error>(
                 entries
                     .iter()
-                    .filter_map(|entry| image_from(base, arch, &date, &dir, entry))
+                    .filter_map(|entry| entry.to_image(base, arch, &date, &dir))
                     .collect::<Vec<_>>(),
             )
         })
@@ -99,7 +96,7 @@ pub async fn image_index(concurrency: usize) -> Result<ImageIndex> {
     Ok(ImageIndex::from(images))
 }
 
-pub fn write_file(index: &ImageIndex, path: impl AsRef<Path>) -> Result<()> {
+pub fn write_file(index: &ImageIndex, path: impl AsRef<Path>) -> Result<(), Error> {
     let document = index.to_toml()?;
     shared::fsx::write(path.as_ref(), document)?;
     Ok(())
@@ -123,7 +120,7 @@ struct Entry {
 /// anchor `href` carries the full name (the link text is truncated) and the
 /// trailing token of the same line carries the size. Both are in source order
 /// within the `<pre>` listing, so its anchors can be zipped with its text lines.
-fn parse_index(html: &str) -> Result<Vec<Entry>> {
+fn parse_index(html: &str) -> Result<Vec<Entry>, Error> {
     let document = Document::parse(html)?;
 
     let Some(pre) = document.elements().find(|element| element.is("pre")) else {
@@ -153,9 +150,40 @@ fn parse_index(html: &str) -> Result<Vec<Entry>> {
         .collect())
 }
 
-/// Whether a listing entry is a `YYYYMMDD/` build directory.
-fn is_date_dir(entry: &Entry) -> bool {
-    entry.dir && entry.name.strip_suffix('/').is_some_and(date::is_day)
+impl Entry {
+    /// Whether a listing entry is a `YYYYMMDD/` build directory.
+    fn is_date_dir(&self) -> bool {
+        self.dir && self.name.strip_suffix('/').is_some_and(date::is_day)
+    }
+
+    fn to_image(&self, base: &str, arch: Arch, date: &str, arch_dir: &str) -> Option<Image> {
+        let stem =
+            shared::archive::stem(&self.name).or_else(|| self.name.strip_suffix(".iso"))?;
+        let parts: Vec<&str> = stem.split('-').collect();
+
+        // A deepin image is `deepin-<variant>-<arch>-…`, where the variant is at
+        // least three segments; the architecture may be preceded by extras such as
+        // the `treeland` suffix.
+        let arch_index = (parts.first() == Some(&"deepin"))
+            .then(|| parts.iter().position(|part| *part == arch_dir))
+            .flatten()
+            .filter(|&index| index >= 4)?;
+
+        let device = if shared::archive::is_archive(&self.name) {
+            device_from(arch_index, &parts)
+        } else {
+            "generic".to_owned()
+        };
+
+        Some(Image {
+            arch,
+            device,
+            variant: parts[1..4].join("-"),
+            size: self.size,
+            date: date::from_stem(stem).unwrap_or_default(),
+            link: format!("{base}/{date}{arch_dir}/{}", self.name),
+        })
+    }
 }
 
 /// Map a repository architecture directory to a supported [`Arch`].
@@ -170,45 +198,13 @@ fn arch_from_dir(dir: &str) -> Option<Arch> {
     }
 }
 
-fn image_from(base: &str, arch: Arch, date: &str, arch_dir: &str, entry: &Entry) -> Option<Image> {
-    let stem = shared::archive::stem(&entry.name).or_else(|| entry.name.strip_suffix(".iso"))?;
-    let parts: Vec<&str> = stem.split('-').collect();
-
-    // A deepin image is `deepin-<variant>-<arch>-…`, where the variant is at
-    // least three segments; the architecture may be preceded by extras such as
-    // the `treeland` suffix.
-    let is_image = parts.first() == Some(&"deepin")
-        && parts
-            .iter()
-            .position(|part| *part == arch_dir)
-            .is_some_and(|index| index >= 4);
-    if !is_image {
-        return None;
-    }
-
-    let device = if shared::archive::is_archive(&entry.name) {
-        device_from(&parts)
-    } else {
-        "generic".to_owned()
-    };
-
-    Some(Image {
-        arch,
-        device,
-        variant: parts[1..4].join("-"),
-        size: entry.size,
-        date: date::from_stem(stem).unwrap_or_default(),
-        link: format!("{base}/{date}{arch_dir}/{}", entry.name),
-    })
-}
-
 /// Derive the device slug from a file name split on `-`.
 ///
 /// Everything between the architecture segment and the trailing date/time pair
 /// is the device slug, e.g. `k1-cloud`; an archive without one is `generic`.
-fn device_from(parts: &[&str]) -> String {
+fn device_from(arch_index: usize, parts: &[&str]) -> String {
     parts
-        .get(5..parts.len().saturating_sub(2))
+        .get(arch_index + 1..parts.len().saturating_sub(2))
         .map(|parts| parts.join("-"))
         .filter(|device| !device.is_empty())
         .unwrap_or_else(|| "generic".to_owned())
@@ -251,19 +247,9 @@ mod tests {
 
     #[test]
     fn date_directories_are_recognized() {
-        assert!(is_date_dir(&entry("20250625/", 0)));
-        assert!(!is_date_dir(&entry("treeland/", 0)));
-        assert!(!is_date_dir(&entry("20250625", 0)));
-    }
-
-    #[test]
-    fn recognizes_archives_through_the_archive_crate() {
-        assert!(shared::archive::is_archive(
-            "deepin-25-crimson-preview-riscv64-k1.txz"
-        ));
-        assert!(!shared::archive::is_archive(
-            "deepin-25-crimson-preview-riscv64-k1.iso"
-        ));
+        assert!(entry("20250625/", 0).is_date_dir());
+        assert!(!entry("treeland/", 0).is_date_dir());
+        assert!(!entry("20250625", 0).is_date_dir());
     }
 
     #[test]
@@ -281,14 +267,9 @@ mod tests {
             "deepin-25-crimson-preview-riscv64-k1-cloud-20250806-180508.tar.xz",
             4097381076,
         );
-        let image = image_from(
-            "https://example.com",
-            Arch::Riscv,
-            "20250806/",
-            "riscv64",
-            &entry,
-        )
-        .unwrap();
+        let image = entry
+            .to_image("https://example.com", Arch::Riscv, "20250806/", "riscv64")
+            .unwrap();
 
         assert_eq!(image.arch, Arch::Riscv);
         assert_eq!(image.device, "k1-cloud");
@@ -307,14 +288,9 @@ mod tests {
             "deepin-23-beige-preview-riscv64-20250107-145422.iso",
             3621724160,
         );
-        let image = image_from(
-            "https://example.com",
-            Arch::Riscv,
-            "20250107/",
-            "riscv64",
-            &entry,
-        )
-        .unwrap();
+        let image = entry
+            .to_image("https://example.com", Arch::Riscv, "20250107/", "riscv64")
+            .unwrap();
 
         assert_eq!(image.device, "generic");
         assert_eq!(image.variant, "23-beige-preview");
@@ -324,49 +300,29 @@ mod tests {
     fn ignores_other_architectures_and_non_images() {
         let arch = "riscv64";
         assert!(
-            image_from(
-                "https://example.com",
-                Arch::Riscv,
-                "20240613/",
-                arch,
-                &entry("deepin-23-beige-preview-arm64-20240613-112412.iso", 1),
-            )
-            .is_none()
+            entry("deepin-23-beige-preview-arm64-20240613-112412.iso", 1)
+                .to_image("https://example.com", Arch::Riscv, "20240613/", arch)
+                .is_none()
         );
         assert!(
-            image_from(
-                "https://example.com",
-                Arch::Riscv,
-                "20250625/",
-                arch,
-                &entry("md5sum_riscv64.txt", 36),
-            )
-            .is_none()
+            entry("md5sum_riscv64.txt", 36)
+                .to_image("https://example.com", Arch::Riscv, "20250625/", arch)
+                .is_none()
         );
         assert!(
-            image_from(
-                "https://example.com",
-                Arch::Riscv,
-                "20250625/",
-                arch,
-                &entry("report/", 0),
-            )
-            .is_none()
+            entry("report/", 0)
+                .to_image("https://example.com", Arch::Riscv, "20250625/", arch)
+                .is_none()
         );
     }
 
     #[test]
     fn extracts_timestamp_before_trailing_suffixes() {
-        let image = image_from(
-            "https://example.com",
-            Arch::Arm64,
-            "20240111/",
-            "arm64",
-            &entry(
-                "deepin-23-beige-beta3-arm64-20240111-115726_kernel-6.7.iso",
-                4572413952,
-            ),
+        let image = entry(
+            "deepin-23-beige-beta3-arm64-20240111-115726_kernel-6.7.iso",
+            4572413952,
         )
+        .to_image("https://example.com", Arch::Arm64, "20240111/", "arm64")
         .unwrap();
 
         assert_eq!(image.date, "20240111-115726");
@@ -374,42 +330,27 @@ mod tests {
     }
 
     #[test]
-    fn accepts_variants_with_extra_segments() {
-        let image = image_from(
-            "https://example.com",
-            Arch::Arm64,
-            "20240705/",
-            "arm64",
-            &entry(
-                "deepin-23-beige-preview-treeland-arm64-20240705-135729.iso",
-                3676411904,
-            ),
+    fn accepts_variants_with_extra_segments_on_isos_and_archives() {
+        let iso = entry(
+            "deepin-23-beige-preview-treeland-arm64-20240705-135729.iso",
+            3676411904,
         )
+        .to_image("https://example.com", Arch::Arm64, "20240705/", "arm64")
         .unwrap();
 
-        assert_eq!(image.variant, "23-beige-preview");
-        assert_eq!(image.device, "generic");
-        assert_eq!(image.date, "20240705-135729");
-    }
+        assert_eq!(iso.variant, "23-beige-preview");
+        assert_eq!(iso.device, "generic");
+        assert_eq!(iso.date, "20240705-135729");
 
-    #[test]
-    fn writes_and_reloads_file() {
-        let index = ImageIndex::parse(
-            "[[images]]\n\
-             arch = \"riscv\"\n\
-             device = \"jh7110\"\n\
-             variant = \"25-crimson-preview\"\n\
-             size = 3652822392\n\
-             date = \"20250603-113217\"\n\
-             link = \"https://example.com/jh7110.tar.xz\"\n",
+        let archive = entry(
+            "deepin-23-beige-preview-treeland-riscv64-k1-20240705-135729.tar.xz",
+            1234,
         )
+        .to_image("https://example.com", Arch::Riscv, "20240705/", "riscv64")
         .unwrap();
-        let path = std::env::temp_dir().join(format!("deepin-images-{}.toml", std::process::id()));
 
-        write_file(&index, &path).unwrap();
-        let reloaded = ImageIndex::parse_file(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
-
-        assert_eq!(reloaded, index);
+        assert_eq!(archive.variant, "23-beige-preview");
+        assert_eq!(archive.device, "k1");
+        assert_eq!(archive.date, "20240705-135729");
     }
 }

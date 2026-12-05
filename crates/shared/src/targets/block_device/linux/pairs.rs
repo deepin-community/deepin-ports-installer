@@ -4,52 +4,105 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use super::{Device, is_virtual, partition_table, run_lsblk, text_is_true};
-use crate::targets::{Enumerator, Mountpoint, Target};
-use crate::targets::{Error, Result};
+use crate::targets::{Enumerator, Error, Mountpoint, Target};
 
 /// One `--pairs` row, keyed by lowercased column name.
-type Fields = HashMap<String, String>;
+struct Row(HashMap<String, String>);
 
-pub(super) fn scan() -> Result<Vec<Target>> {
+pub(super) fn scan() -> Result<Vec<Target>, Error> {
     let output = run_lsblk(&["--bytes", "--all", "--pairs", "-o", "+pttype"])
         .or_else(|_| run_lsblk(&["--bytes", "--all", "--pairs"]))?;
 
     parse(&output)
 }
 
-fn parse(output: &str) -> Result<Vec<Target>> {
+fn parse(output: &str) -> Result<Vec<Target>, Error> {
     let rows = output
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(parse_line)
-        .collect::<Result<Vec<_>>>()?;
+        .map(Row::parse)
+        .collect::<Result<Vec<_>, Error>>()?;
 
     Ok(rows
         .iter()
-        .filter(|row| value(row, "type") == Some("disk"))
-        .filter_map(|row| target(row, &rows))
+        .filter(|row| row.value("type") == Some("disk"))
+        .filter_map(|row| row.to_target(&rows))
         .collect())
 }
 
-/// Parse a single `KEY="value" KEY="value"` line.
-fn parse_line(line: &str) -> Result<Fields> {
-    let mut fields = Fields::new();
-    let mut rest = line.trim();
+impl Row {
+    /// Parse a single `KEY="value" KEY="value"` line.
+    fn parse(line: &str) -> Result<Self, Error> {
+        let mut fields = HashMap::new();
+        let mut rest = line.trim();
 
-    while !rest.is_empty() {
-        let Some((key, value)) = rest.split_once('=') else {
-            return Err(Error::LsblkOutput(line.to_owned()));
-        };
-        let Some((parsed, consumed)) = parse_quoted(value) else {
-            return Err(Error::LsblkOutput(line.to_owned()));
-        };
+        while !rest.is_empty() {
+            let Some((key, value)) = rest.split_once('=') else {
+                return Err(Error::LsblkOutput(line.to_owned()));
+            };
+            let Some((parsed, consumed)) = parse_quoted(value) else {
+                return Err(Error::LsblkOutput(line.to_owned()));
+            };
 
-        fields.insert(key.trim().to_ascii_lowercase(), parsed);
-        rest = value[consumed..].trim_start();
+            fields.insert(key.trim().to_ascii_lowercase(), parsed);
+            rest = value[consumed..].trim_start();
+        }
+
+        Ok(Self(fields))
     }
 
-    Ok(fields)
+    fn value(&self, key: &str) -> Option<&str> {
+        self.0
+            .get(key)
+            .map(String::as_str)
+            .filter(|value| !value.is_empty())
+    }
+
+    fn number(&self, key: &str) -> Option<u64> {
+        self.value(key)?.trim().parse().ok()
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.value(key).is_some_and(text_is_true)
+    }
+
+    fn mountpoint(&self) -> Option<Mountpoint> {
+        Some(Mountpoint {
+            path: PathBuf::from(self.value("mountpoint")?),
+            label: self
+                .value("label")
+                .or_else(|| self.value("partlabel"))
+                .map(str::to_owned),
+        })
+    }
+
+    fn to_target(&self, rows: &[Self]) -> Option<Target> {
+        let name = self.value("name")?;
+        let mut device = Device::new(name)?;
+
+        // `--pairs` prints disks and partitions as a flat list, so partitions are
+        // matched back to their disk by name prefix, like `drivelist` does.
+        device.mountpoints = rows
+            .iter()
+            .filter(|child| matches!(child.value("type"), Some("disk" | "part")))
+            .filter(|child| child.value("name").is_some_and(|child| child.starts_with(name)))
+            .filter_map(Self::mountpoint)
+            .collect();
+
+        device.label = self.value("label").map(str::to_owned);
+        device.vendor = self.value("vendor").map(str::to_owned);
+        device.model = self.value("model").map(str::to_owned);
+        device.size = self.number("size");
+        device.block_size = self.number("phy-sec");
+        device.logical_block_size = self.number("log-sec");
+        device.partition_table = partition_table(self.value("pttype"));
+        device.is_virtual = is_virtual(self.value("subsystems"));
+        device.set_transport(self.value("tran"));
+        device.set_flags(self.flag("ro"), self.flag("rm"), self.flag("hotplug"));
+
+        Some(device.into_target(Enumerator::LsblkPairs))
+    }
 }
 
 /// Parse a leading quoted value, returning it and the number of bytes read.
@@ -74,56 +127,6 @@ fn parse_quoted(input: &str) -> Option<(String, usize)> {
     }
 
     None
-}
-
-fn target(row: &Fields, rows: &[Fields]) -> Option<Target> {
-    let name = value(row, "name")?;
-    let mut device = Device::new(name)?;
-
-    // `--pairs` prints disks and partitions as a flat list, so partitions are
-    // matched back to their disk by name prefix, like `drivelist` does.
-    device.mountpoints = rows
-        .iter()
-        .filter(|child| matches!(value(child, "type"), Some("disk" | "part")))
-        .filter(|child| value(child, "name").is_some_and(|child| child.starts_with(name)))
-        .filter_map(mountpoint)
-        .collect();
-
-    device.label = value(row, "label").map(str::to_owned);
-    device.vendor = value(row, "vendor").map(str::to_owned);
-    device.model = value(row, "model").map(str::to_owned);
-    device.size = number(row, "size");
-    device.block_size = number(row, "phy-sec");
-    device.logical_block_size = number(row, "log-sec");
-    device.partition_table = partition_table(value(row, "pttype"));
-    device.is_virtual = is_virtual(value(row, "subsystems"));
-    device.set_transport(value(row, "tran"));
-    device.set_flags(
-        value(row, "ro").is_some_and(text_is_true),
-        value(row, "rm").is_some_and(text_is_true),
-        value(row, "hotplug").is_some_and(text_is_true),
-    );
-
-    Some(device.into_target(Enumerator::LsblkPairs))
-}
-
-fn mountpoint(row: &Fields) -> Option<Mountpoint> {
-    Some(Mountpoint {
-        path: PathBuf::from(value(row, "mountpoint")?),
-        label: value(row, "label")
-            .or_else(|| value(row, "partlabel"))
-            .map(str::to_owned),
-    })
-}
-
-fn value<'a>(row: &'a Fields, key: &str) -> Option<&'a str> {
-    row.get(key)
-        .map(String::as_str)
-        .filter(|value| !value.is_empty())
-}
-
-fn number(row: &Fields, key: &str) -> Option<u64> {
-    value(row, key)?.trim().parse().ok()
 }
 
 #[cfg(test)]
@@ -169,21 +172,21 @@ NAME="nbd0" MAJ:MIN="43:0" RM="0" SIZE="0" RO="0" TYPE="disk" MOUNTPOINT="" PTTY
     #[test]
     fn parses_escaped_quotes_in_pairs_values() {
         let line = r#"NAME="sda" MODEL="Some \"Quoted\" Model" EMPTY="" TYPE="disk""#;
-        let fields = parse_line(line).unwrap();
+        let fields = Row::parse(line).unwrap();
 
-        assert_eq!(fields["model"], r#"Some "Quoted" Model"#);
-        assert_eq!(fields["empty"], "");
-        assert_eq!(fields["type"], "disk");
+        assert_eq!(fields.0["model"], r#"Some "Quoted" Model"#);
+        assert_eq!(fields.0["empty"], "");
+        assert_eq!(fields.0["type"], "disk");
     }
 
     #[test]
     fn rejects_malformed_pairs_lines() {
         assert!(matches!(
-            parse_line("NAME=sda TYPE=\"disk\""),
+            Row::parse("NAME=sda TYPE=\"disk\""),
             Err(Error::LsblkOutput(_))
         ));
         assert!(matches!(
-            parse_line("NAME=\"sda"),
+            Row::parse("NAME=\"sda"),
             Err(Error::LsblkOutput(_))
         ));
     }
