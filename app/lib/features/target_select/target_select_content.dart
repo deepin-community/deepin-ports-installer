@@ -14,14 +14,12 @@ import '../../widgets/async_state_switcher.dart';
 class TargetSelectContent extends ConsumerStatefulWidget {
   const TargetSelectContent({
     super.key,
-    required this.onCancel,
     required this.onConfirm,
     this.targets,
     this.initialSelection,
     this.requiredKind,
   });
 
-  final VoidCallback onCancel;
   final ValueChanged<TargetDevice> onConfirm;
   final List<TargetDevice>? targets;
   final TargetDevice? initialSelection;
@@ -61,18 +59,14 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
     final asyncTargets = widget.targets != null
         ? AsyncData<AppResult<List<TargetDevice>>>(Success(widget.targets!))
         : ref.watch(targetsProvider);
-    final targets = asyncTargets.maybeWhen(
-      skipLoadingOnRefresh: false,
-      data: (result) => result.fold(
-        (value) => _filterTargets(value, effectiveKind),
-        (_) => const <TargetDevice>[],
-      ),
-      orElse: () => const <TargetDevice>[],
-    );
-    final canConfirm = _selected != null && targets.contains(_selected);
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        widget.targets == null ? 16 : 20,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -161,57 +155,36 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                     return _TargetOptionTile(
                       target: target,
                       isSelected: isSelected,
-                      onTap: () => setState(() => _selected = target),
+                      onTap: () {
+                        setState(() => _selected = target);
+                        widget.onConfirm(target);
+                      },
                     );
                   },
                 );
               },
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (widget.targets == null)
-                TextButton.icon(
-                  onPressed: asyncTargets.isLoading
-                      ? null
-                      : () => ref.invalidate(targetsProvider),
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: Text(l10n.refreshLabel),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    shape: const RoundedRectangleBorder(),
-                  ),
-                ),
-              const Spacer(),
-              TextButton(
-                onPressed: widget.onCancel,
+          if (widget.targets == null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: asyncTargets.isLoading
+                    ? null
+                    : () => ref.invalidate(targetsProvider),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: Text(l10n.refreshLabel),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
+                    horizontal: 12,
+                    vertical: 8,
                   ),
                   shape: const RoundedRectangleBorder(),
                 ),
-                child: Text(l10n.cancelLabel),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: canConfirm ? () => widget.onConfirm(_selected!) : null,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                  shape: const RoundedRectangleBorder(),
-                ),
-                child: Text(l10n.confirmLabel),
-              ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );

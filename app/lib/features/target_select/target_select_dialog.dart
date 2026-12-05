@@ -21,7 +21,6 @@ Future<TargetDevice?> showTargetSelectDialog(
     barrierLabel: context.l10n.closeTargetDialogLabel,
     contentBuilder: (dialogContext) => TargetSelectContent(
       requiredKind: requiredKind,
-      onCancel: () => Navigator.of(dialogContext).pop(),
       onConfirm: (target) => Navigator.of(dialogContext).pop(target),
     ),
   );

@@ -700,9 +700,8 @@ void main() {
 
     await tester.tap(find.text('Mock USB Drive'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
-    await tester.pumpAndSettle();
 
+    expect(find.byType(AppDialog), findsNothing);
     expect(find.text('Mock USB Drive'), findsOneWidget);
     expect(find.byIcon(Icons.usb_rounded), findsOneWidget);
 
@@ -754,8 +753,7 @@ void main() {
 
     await tester.tap(find.text('Mock USB Drive'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
-    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
     expect(find.text('Mock USB Drive'), findsOneWidget);
 
     // 2. Switch Step 1 to radxa-rock-5 (rk-root -> rockusb): previous block target is cleared.
@@ -789,8 +787,7 @@ void main() {
 
     await tester.tap(find.text('Mock RockUSB Device'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
-    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
     expect(find.text('Mock RockUSB Device'), findsOneWidget);
 
     // 3. Switch Step 1 to eic7700-sbc with Fastboot (fastboot): shows only Fastboot target.
@@ -849,7 +846,6 @@ void main() {
               child: TargetSelectContent(
                 targets: blockOnlyTargets,
                 requiredKind: TargetKind.fastboot,
-                onCancel: () {},
                 onConfirm: (_) {},
               ),
             ),
@@ -867,10 +863,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNull,
-    );
+    expect(find.widgetWithText(FilledButton, 'Confirm'), findsNothing);
 
     // RockUSB mode in Chinese locale -> shows localized RockUSB prompt.
     await tester.pumpWidget(
@@ -887,7 +880,6 @@ void main() {
               child: TargetSelectContent(
                 targets: blockOnlyTargets,
                 requiredKind: TargetKind.rockusb,
-                onCancel: () {},
                 onConfirm: (_) {},
               ),
             ),
@@ -917,7 +909,6 @@ void main() {
               child: TargetSelectContent(
                 targets: const [],
                 requiredKind: TargetKind.block,
-                onCancel: () {},
                 onConfirm: (_) {},
               ),
             ),
@@ -1035,7 +1026,6 @@ void main() {
               width: 480,
               height: 320,
               child: TargetSelectContent(
-                onCancel: () {},
                 onConfirm: (target) => confirmed = target,
               ),
             ),
@@ -1067,8 +1057,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.radio_button_checked), findsNothing);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
-    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Confirm'), findsNothing);
     expect(confirmed?.id, '/dev/bus/usb/001/004');
     expect(core.calls, 3);
   });
@@ -1132,8 +1121,6 @@ void main() {
     await tester.tap(find.text('Select target'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mock USB Drive'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
 
     // Start flashing.
@@ -1698,7 +1685,6 @@ void main() {
               width: 480,
               height: 320,
               child: TargetSelectContent(
-                onCancel: () {},
                 onConfirm: (_) {},
               ),
             ),
@@ -1719,19 +1705,19 @@ void main() {
     expect(find.text('Mock USB Drive'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
-    // Select a target, then tap Refresh -> Confirm disables and spinner shows.
-    await tester.tap(find.text('Mock USB Drive'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
-      isNotNull,
-    );
-
+    // Tap Refresh -> Refresh button disables and spinner shows.
     await tester.tap(find.text('Refresh'));
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm')).onPressed,
+      tester
+          .widget<ButtonStyleButton>(
+            find.ancestor(
+              of: find.text('Refresh'),
+              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+            ),
+          )
+          .onPressed,
       isNull,
     );
 
@@ -1801,7 +1787,6 @@ void main() {
               width: 480,
               height: 320,
               child: TargetSelectContent(
-                onCancel: () {},
                 onConfirm: (_) {},
               ),
             ),
@@ -1857,13 +1842,14 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
 
-    // Open TargetSelectDialog and cancel it after 50ms (mid-hold).
+    // Open target dialog and dismiss it via barrier tap after 50ms (mid-hold).
     await tester.tap(find.text('Select target'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
 
-    await tester.tap(find.text('Cancel'));
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.byType(AppDialog), findsNothing);
   });
@@ -2119,10 +2105,10 @@ void main() {
     expect(find.text('扫描目标设备失败：lsblk 不可用'), findsOneWidget);
     expect(find.text('重试'), findsOneWidget);
     expect(find.text('刷新'), findsOneWidget);
-    expect(find.text('取消'), findsOneWidget);
-    expect(find.text('确认'), findsOneWidget);
+    expect(find.text('取消'), findsNothing);
+    expect(find.text('确认'), findsNothing);
 
-    await tester.tap(find.text('取消'));
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.byType(AppDialog), findsNothing);
   });
@@ -2163,8 +2149,6 @@ void main() {
     await tester.tap(find.text('Select target'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mock USB Drive'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Flash!'));
@@ -2228,8 +2212,6 @@ void main() {
     await tester.tap(find.text('Select target'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mock USB Drive'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Flash!'));

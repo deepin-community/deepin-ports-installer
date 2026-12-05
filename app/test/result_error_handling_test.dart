@@ -359,8 +359,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mock USB Drive'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
-      await tester.pumpAndSettle();
       expect(find.text('Mock USB Drive'), findsOneWidget);
 
       await tester.tap(find.text('Flash!'));

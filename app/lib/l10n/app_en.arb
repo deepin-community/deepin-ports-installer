@@ -40,7 +40,6 @@
     }
   },
   "refreshLabel": "Refresh",
-  "cancelLabel": "Cancel",
   "confirmLabel": "Confirm",
   "flashMethodDdWholeLabel": "Whole-Disk Write",
   "flashMethodIsoWriteLabel": "ISO Image Write",

@@ -95,9 +95,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refreshLabel => 'Refresh';
 
   @override
-  String get cancelLabel => 'Cancel';
-
-  @override
   String get confirmLabel => 'Confirm';
 
   @override

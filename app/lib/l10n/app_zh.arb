@@ -26,7 +26,6 @@
   "requiredFilesSectionTitle": "所需文件",
   "failedToScanTargets": "扫描目标设备失败：{error}",
   "refreshLabel": "刷新",
-  "cancelLabel": "取消",
   "confirmLabel": "确认",
   "flashMethodDdWholeLabel": "整盘写入",
   "flashMethodIsoWriteLabel": "ISO 镜像写入",

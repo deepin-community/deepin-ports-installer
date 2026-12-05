@@ -94,9 +94,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get refreshLabel => '刷新';
 
   @override
-  String get cancelLabel => '取消';
-
-  @override
   String get confirmLabel => '确认';
 
   @override

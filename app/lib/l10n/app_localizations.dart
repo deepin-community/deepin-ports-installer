@@ -255,12 +255,6 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get refreshLabel;
 
-  /// No description provided for @cancelLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get cancelLabel;
-
   /// No description provided for @confirmLabel.
   ///
   /// In en, this message translates to:
