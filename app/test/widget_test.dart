@@ -570,7 +570,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Fastboot'), findsOneWidget);
-    expect(find.text('TF Card Write'), findsOneWidget);
+    expect(find.text('Disk Write (Boot + Swap + Root)'), findsOneWidget);
     expect(find.byIcon(Icons.radio_button_checked), findsNothing);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('th1520.tar.xz'), findsOneWidget);

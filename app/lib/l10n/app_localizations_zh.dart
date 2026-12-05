@@ -27,7 +27,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashMethodDdRootLabel => '单分区写入 (Root)';
 
   @override
-  String get flashMethodDdTh1520Label => 'TF 卡写入';
+  String get flashMethodDdTh1520Label => '分区写入 (Boot + Swap + Root)';
 
   @override
   String get flashMethodDdA733Label => '磁盘写入 (A733)';
@@ -69,7 +69,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashMethodDdRootDesc => '创建单个 root 分区并写入根分区镜像';
 
   @override
-  String get flashMethodDdTh1520Desc => '划分 TF 卡分区 (boot + swap + root) 并写入镜像';
+  String get flashMethodDdTh1520Desc => '划分 boot、swap 与 root 分区并写入镜像';
 
   @override
   String get flashMethodDdA733Desc => '划分介质分区并写入 boot0、U-Boot 与根分区镜像';

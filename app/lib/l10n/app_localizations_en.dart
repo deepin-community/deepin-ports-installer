@@ -27,7 +27,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flashMethodDdRootLabel => 'Disk Write (Root)';
 
   @override
-  String get flashMethodDdTh1520Label => 'TF Card Write';
+  String get flashMethodDdTh1520Label => 'Disk Write (Boot + Swap + Root)';
 
   @override
   String get flashMethodDdA733Label => 'Disk Write (A733)';
@@ -74,7 +74,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get flashMethodDdTh1520Desc =>
-      'Partition TF card (boot + swap + root) and write images';
+      'Partition media (boot + swap + root) and write images';
 
   @override
   String get flashMethodDdA733Desc =>

@@ -132,7 +132,7 @@ abstract class AppLocalizations {
   /// No description provided for @flashMethodDdTh1520Label.
   ///
   /// In en, this message translates to:
-  /// **'TF Card Write'**
+  /// **'Disk Write (Boot + Swap + Root)'**
   String get flashMethodDdTh1520Label;
 
   /// No description provided for @flashMethodDdA733Label.
@@ -216,7 +216,7 @@ abstract class AppLocalizations {
   /// No description provided for @flashMethodDdTh1520Desc.
   ///
   /// In en, this message translates to:
-  /// **'Partition TF card (boot + swap + root) and write images'**
+  /// **'Partition media (boot + swap + root) and write images'**
   String get flashMethodDdTh1520Desc;
 
   /// No description provided for @flashMethodDdA733Desc.
