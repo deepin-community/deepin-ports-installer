@@ -3,7 +3,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Build `image.tar.xz` at `root` holding `entries`, and return its path.
 pub fn tar_xz(root: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
     let path = root.join("image.tar.xz");
     let mut builder = tar::Builder::new(xz2::write::XzEncoder::new(Vec::new(), 6));
@@ -22,7 +21,6 @@ pub fn tar_xz(root: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
     path
 }
 
-/// The lowercase hex SHA-256 of `contents`.
 pub fn sha256(contents: &[u8]) -> String {
     use sha2::Digest as _;
 
@@ -31,7 +29,6 @@ pub fn sha256(contents: &[u8]) -> String {
     crate::encode_hex(hasher.finalize().as_slice())
 }
 
-/// The body of an `image.sha256sum` covering `entries`.
 pub fn manifest(entries: &[(&str, &[u8])]) -> Vec<u8> {
     entries
         .iter()

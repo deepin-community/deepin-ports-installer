@@ -33,7 +33,6 @@ enum Flow {
     Stop,
 }
 
-/// Run the sidecar until the client stops it or disconnects.
 pub fn serve() -> Result<(), Error> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

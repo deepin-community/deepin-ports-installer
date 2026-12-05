@@ -10,22 +10,12 @@ use crate::catalog::{Arch, Error, FlashVia};
 /// share the same architecture, platform and SoC.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DeviceGroup {
-    /// Architecture, e.g. `riscv` or `arm64`.
     pub arch: Arch,
-
-    /// CPU platform, e.g. `sifive-u74`.
     pub platform: String,
-
-    /// SoC identifier, e.g. `jh7110`.
     pub soc: String,
-
-    /// Device model slugs covered by this entry.
     pub devices: Vec<String>,
-
-    /// Documentation links for installing on these devices.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
-
     /// Write methods these devices accept, in preference order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flash_via: Vec<FlashVia>,

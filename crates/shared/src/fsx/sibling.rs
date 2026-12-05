@@ -97,8 +97,6 @@ impl Drop for Sibling {
             return;
         }
 
-        // A staging directory and a part file are removed the same way, but the
-        // call has to match what is actually on disk.
         let _ = match std::fs::symlink_metadata(&self.path) {
             Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(&self.path),
             _ => std::fs::remove_file(&self.path),

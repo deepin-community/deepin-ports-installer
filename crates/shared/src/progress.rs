@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Progress counter (`done` / `total` bytes) for streaming operations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Amount {
     pub done: u64,

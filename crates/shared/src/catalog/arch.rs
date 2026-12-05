@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::Error;
 
-/// A CPU architecture supported by Deepin Ports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 #[serde(rename_all = "lowercase")]

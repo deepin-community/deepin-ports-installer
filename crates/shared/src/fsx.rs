@@ -194,7 +194,6 @@ mod tests {
         create_parents(&destination).unwrap();
         assert!(root.join("a/b").is_dir());
 
-        // A bare file name has no parent directory to create.
         create_parents(Path::new("image.img")).unwrap();
     }
 

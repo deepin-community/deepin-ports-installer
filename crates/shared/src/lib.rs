@@ -41,7 +41,6 @@ pub fn encode_hex(bytes: &[u8]) -> String {
     out
 }
 
-/// Format an error together with its entire `source()` chain.
 pub fn format_error_chain(err: &dyn std::error::Error) -> String {
     use std::fmt::Write as _;
 

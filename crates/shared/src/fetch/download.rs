@@ -14,8 +14,6 @@ use crate::fsx::{Mode, Sibling};
 pub struct DownloadOptions {
     /// Expected total size in bytes, used to detect stale partials and short responses.
     pub expected_size: Option<u64>,
-
-    /// Overwrite an existing destination file.
     pub force: bool,
 }
 
@@ -59,7 +57,6 @@ pub fn destination(output: Option<&Path>, url: &str) -> Result<PathBuf, Error> {
     }
 }
 
-/// Download `url` to `dest` via a `.part` sibling, resuming via HTTP `Range`.
 pub async fn download<F>(
     url: &str,
     dest: &Path,
@@ -281,10 +278,6 @@ impl<F: FnMut(Amount)> Downloader<'_, F> {
     }
 }
 
-/// The first byte position advertised by a `Content-Range` header.
-///
-/// `bytes 100-499/1234` yields `100`; a missing or malformed header yields
-/// `None`.
 fn content_range_start(response: &reqwest::Response) -> Option<u64> {
     response
         .headers()
@@ -294,11 +287,9 @@ fn content_range_start(response: &reqwest::Response) -> Option<u64> {
         .and_then(parse_content_range)
 }
 
-/// Parse the first byte position out of a `Content-Range` value.
-///
-/// The `bytes` unit is matched case-insensitively, as HTTP tokens are.
 fn parse_content_range(value: &str) -> Option<u64> {
     let (unit, range) = value.split_once(' ')?;
+    // The `bytes` unit is matched case-insensitively, as HTTP tokens are.
     if !unit.eq_ignore_ascii_case("bytes") {
         return None;
     }
@@ -306,7 +297,6 @@ fn parse_content_range(value: &str) -> Option<u64> {
     range.split(['-', '/']).next()?.trim().parse().ok()
 }
 
-/// Open the temporary file for writing, appending when resuming from `offset`.
 fn open_partial(path: &Path, offset: u64) -> Result<std::fs::File, Error> {
     let file = if offset == 0 {
         std::fs::File::create(path)

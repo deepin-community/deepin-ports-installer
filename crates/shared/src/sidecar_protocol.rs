@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use crate::Amount;
 use crate::catalog::{Artifact, FlashVia};
 
-/// Supported GPT logical sector sizes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "u64", into = "u64")]
 pub enum SectorSize {
@@ -70,19 +69,12 @@ impl fmt::Display for SectorSize {
     }
 }
 
-/// What the helper should write, and where.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct FlashPlan {
-    /// Write method to use.
     pub via: FlashVia,
-
-    /// Block device node to write to, e.g. `/dev/sdb`.
     pub target: PathBuf,
-
-    /// Logical sector size used for GPT partitioning (default: 512).
     #[serde(default)]
     pub sector_size: SectorSize,
-
     /// Artifacts to write, in flash order.
     pub artifacts: Vec<Artifact>,
 }
@@ -95,12 +87,9 @@ pub enum Request {
     Shutdown,
 }
 
-/// Progress update emitted while a [`FlashPlan`] is executing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlashUpdate {
-    /// Bytes written to the target so far.
     Write(Amount),
-    /// Flushing buffered writes to the target device.
     Sync,
 }
 

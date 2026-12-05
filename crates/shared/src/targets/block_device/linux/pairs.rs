@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use super::{Device, is_virtual, partition_table, run_lsblk, text_is_true};
 use crate::targets::{Enumerator, Error, Mountpoint, Target};
 
-/// One `--pairs` row, keyed by lowercased column name.
 struct Row(HashMap<String, String>);
 
 pub(super) fn scan() -> Result<Vec<Target>, Error> {
@@ -32,7 +31,6 @@ fn parse(output: &str) -> Result<Vec<Target>, Error> {
 }
 
 impl Row {
-    /// Parse a single `KEY="value" KEY="value"` line.
     fn parse(line: &str) -> Result<Self, Error> {
         let mut fields = HashMap::new();
         let mut rest = line.trim();
@@ -105,7 +103,6 @@ impl Row {
     }
 }
 
-/// Parse a leading quoted value, returning it and the number of bytes read.
 fn parse_quoted(input: &str) -> Option<(String, usize)> {
     let mut chars = input.char_indices();
     if chars.next()?.1 != '"' {

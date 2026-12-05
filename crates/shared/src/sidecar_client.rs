@@ -49,10 +49,8 @@ pub enum Error {
     UnsupportedPlatform,
 }
 
-/// How to start the sidecar.
 #[derive(Debug, Clone)]
 pub struct LaunchOptions {
-    /// Path to the helper executable.
     pub program: PathBuf,
 
     /// Elevate through the platform mechanism (for example `pkexec` on Linux)
@@ -61,7 +59,6 @@ pub struct LaunchOptions {
 }
 
 impl LaunchOptions {
-    /// Launch `program`, elevating unless the caller is already privileged.
     pub fn new(program: impl Into<PathBuf>) -> Self {
         Self {
             program: program.into(),
@@ -130,7 +127,6 @@ pub struct Client {
 }
 
 impl Client {
-    /// Spawn and connect to a sidecar.
     pub fn launch(options: LaunchOptions) -> Result<Self, Error> {
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         {
@@ -151,12 +147,10 @@ impl Client {
         }
     }
 
-    /// Ask the helper to stop.
     pub fn shutdown(&mut self) -> Result<(), Error> {
         self.send(Request::Shutdown)
     }
 
-    /// Run a flash job through the helper, reporting its write and sync updates.
     pub fn flash<F>(&mut self, plan: &FlashPlan, mut progress: F) -> Result<(), Error>
     where
         F: FnMut(FlashUpdate),

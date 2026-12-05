@@ -19,46 +19,33 @@ pub use flash::FlashVia;
 pub use devices::{DeviceGroup, DeviceIndex, DeviceQuery};
 pub use images::{Candidate, Image, ImageFilter, ImageIndex, ImageQuery};
 
-/// Errors produced while parsing or querying catalog types and TOML indexes.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Reading a file from disk failed.
     #[error(transparent)]
     Io(#[from] crate::fsx::Error),
 
-    /// No image matched the requested device, variant or date.
     #[error("no image matches device `{device}`")]
     NoImage {
-        /// Requested device model or image-group slug.
         device: String,
-
         variant: Option<String>,
-
         date: Option<String>,
     },
 
-    /// A device matched more than one image group.
     #[error("device `{device}` matches multiple image groups; specify the architecture: {}", format_candidates(.candidates))]
     Ambiguous {
-        /// Requested device model or image-group slug.
         device: String,
-
         candidates: Vec<Candidate>,
     },
 
-    /// The document is not valid TOML.
     #[error("invalid TOML: {0}")]
     Parse(#[from] toml::de::Error),
 
-    /// Serializing an index to TOML failed.
     #[error("failed to serialize TOML: {0}")]
     SerializeToml(#[from] toml::ser::Error),
 
-    /// An architecture slug is not one of the known values.
     #[error("unknown architecture `{0}`")]
     UnknownArch(String),
 
-    /// An artifact role slug is not one of the known values.
     #[error("unknown artifact role `{0}`")]
     UnknownRole(String),
 }

@@ -14,7 +14,6 @@ pub(crate) const SYSTEM_HELPER_PATHS: &[&str] = &[
 
 const PKEXEC_CANDIDATES: &[&str] = &["/usr/bin/pkexec", "/run/wrappers/bin/pkexec"];
 
-/// Child process guard that reaps the helper when dropped.
 pub(crate) struct Process(Child);
 
 impl Drop for Process {

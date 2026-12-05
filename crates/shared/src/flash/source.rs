@@ -5,10 +5,8 @@ use std::path::PathBuf;
 use crate::catalog::{DeviceIndex, FlashVia, Image, ImageFilter, ImageIndex};
 use crate::flash::Error;
 
-/// A remote image resolved from the bundled catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteSource {
-    /// Selected image record.
     pub image: Image,
 
     /// Write methods accepted by the matching device group, in preference order.
@@ -16,7 +14,6 @@ pub struct RemoteSource {
 }
 
 impl RemoteSource {
-    /// Resolve a device model (or image-group slug) through the embedded index.
     pub fn resolve(device: &str, filter: &ImageFilter<'_>) -> Result<Self, Error> {
         let images = ImageIndex::embedded();
         let devices = DeviceIndex::embedded();
@@ -30,26 +27,15 @@ impl RemoteSource {
         Ok(Self { image, flash_via })
     }
 
-    /// Default local cache path where this remote image is stored.
     pub fn cache_path(&self) -> Result<PathBuf, crate::fetch::Error> {
         crate::fetch::destination(None, &self.image.link)
     }
 }
 
-/// The image a flash operation will write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// An image resolved from the bundled index; it may need downloading.
     Remote(RemoteSource),
-
-    /// A local image file named by the caller.
-    Local {
-        /// Path to the image file.
-        path: PathBuf,
-
-        /// Size in bytes.
-        size: u64,
-    },
+    Local { path: PathBuf, size: u64 },
 }
 
 impl Source {
@@ -65,7 +51,6 @@ impl Source {
         }
     }
 
-    /// Read the metadata of a local image file.
     fn local(path: PathBuf, filter: &ImageFilter<'_>) -> Result<Self, Error> {
         if !filter.is_empty() {
             return Err(Error::FiltersWithLocalSource);
@@ -82,7 +67,6 @@ impl Source {
         })
     }
 
-    /// Path where the source image is stored locally (cached download path or local file).
     pub fn cache_path(&self) -> Result<PathBuf, crate::fetch::Error> {
         match self {
             Source::Remote(remote) => remote.cache_path(),

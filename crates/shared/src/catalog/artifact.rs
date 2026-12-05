@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::Error;
 
-/// Role an artifact plays when flashing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -51,7 +50,6 @@ pub enum Role {
 }
 
 impl Role {
-    /// All user-supplied extra roles (non-image firmware/bootloader files).
     pub const EXTRAS: &'static [Role] = &[
         Role::Loader,
         Role::Bootinfo,
@@ -97,7 +95,6 @@ impl Role {
         )
     }
 
-    /// The role a file name advertises, e.g. `*.boot.ext4`.
     pub fn from_file_name(file_name: &str) -> Option<Self> {
         let name = file_name.to_ascii_lowercase();
         let (stem, extension) = name.rsplit_once('.')?;
@@ -158,14 +155,10 @@ impl FromStr for Role {
     }
 }
 
-/// A file that gets written to a device, e.g. `deepin-k1-…root.ext4`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Artifact {
     pub path: PathBuf,
-
     pub role: Role,
-
-    /// Size in bytes.
     pub size: u64,
 }
 

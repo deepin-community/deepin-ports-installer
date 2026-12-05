@@ -101,7 +101,6 @@ pub fn is_directory(path: &Path) -> bool {
     path.is_dir() || path.to_string_lossy().ends_with(['/', '\\'])
 }
 
-/// The process-wide HTTP client, built lazily on first use.
 static CLIENT: OnceLock<Client> = OnceLock::new();
 
 fn client() -> Result<&'static Client, Error> {
@@ -158,7 +157,6 @@ pub(crate) async fn response_from(url: &str, offset: u64) -> Result<reqwest::Res
     })
 }
 
-/// Fetch `url` with the shared client and return its body as text.
 pub async fn get(url: &str) -> Result<String, Error> {
     let response = ensure_success(response_from(url, 0).await?, url)?;
     response.text().await.map_err(|source| Error::Request {

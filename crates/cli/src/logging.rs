@@ -2,10 +2,7 @@ use std::io::Write;
 
 use crate::cli::GlobalArgs;
 
-/// Initialise `env_logger` according to the global verbosity flags.
-///
-/// `RUST_LOG` still overrides both flags, for users who need per-module
-/// filtering.
+/// `RUST_LOG` overrides the global verbosity flags for per-module filtering.
 pub fn init(global: &GlobalArgs) {
     let level = if global.quiet {
         log::LevelFilter::Error

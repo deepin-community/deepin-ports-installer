@@ -22,10 +22,8 @@ impl fmt::Display for Candidate {
     }
 }
 
-/// Shared architecture, variant, and publication-date filters.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ImageFilter<'a> {
-    /// Architecture filter, needed when a device exists on several of them.
     pub arch: Option<Arch>,
 
     /// Variant substring filter, e.g. `25-crimson`.
@@ -104,14 +102,12 @@ struct ImagesFile {
     images: Vec<Image>,
 }
 
-/// Every image published for the supported architectures.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImageIndex {
     images: Vec<Image>,
 }
 
 impl ImageIndex {
-    /// Parse an `images.toml` document.
     pub fn parse(document: &str) -> Result<Self, Error> {
         let file: ImagesFile = toml::from_str(document)?;
         Ok(Self::from(file.images))
@@ -220,7 +216,6 @@ impl ImageIndex {
         }
     }
 
-    /// Serialize the images back into the canonical flat `[[images]]` layout.
     pub fn to_toml(&self) -> Result<String, Error> {
         #[derive(Serialize)]
         struct Document<'a> {

@@ -8,7 +8,6 @@ use crate::flash::{Error, Phase, Prepared, Progress, Source};
 use crate::sidecar_client::{Client, LaunchOptions};
 use crate::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
 
-/// Inputs required to build a [`FlashPlan`].
 #[derive(Debug, Clone, Copy)]
 pub struct PlanRequest<'a> {
     pub source: &'a Source,
@@ -136,7 +135,6 @@ impl PlanRequest<'_> {
 }
 
 impl FlashPlan {
-    /// Launch the privileged sidecar and execute this plan, reporting write and sync progress.
     pub fn execute<F>(&self, mut progress: F) -> Result<(), Error>
     where
         F: FnMut(Progress),

@@ -79,7 +79,6 @@ impl Inputs {
         Ok(inputs)
     }
 
-    /// The plain image itself, with whatever manifests its directory holds.
     fn in_place(image: &Path) -> Result<Self, Error> {
         let directory = crate::fsx::parent_or_current(image);
 
@@ -90,7 +89,6 @@ impl Inputs {
         })
     }
 
-    /// Refuse an extraction that lacks a file its manifest lists.
     fn require_listed(&self) -> Result<(), Error> {
         let present: HashSet<&str> = self
             .files
@@ -115,7 +113,6 @@ impl Inputs {
         Ok(())
     }
 
-    /// Detect the artifacts among `self` and verify them.
     fn into_prepared<F>(
         self,
         image: &Path,
@@ -168,8 +165,6 @@ impl Inputs {
         Ok(artifacts)
     }
 
-    /// Check every artifact against the manifest that covers it.
-    ///
     /// Returns `true` if every artifact was verified, or `false` when
     /// [`PrepareOptions::skip_verify`] is set.
     fn verify_artifacts<F>(

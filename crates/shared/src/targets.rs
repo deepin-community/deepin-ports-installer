@@ -201,7 +201,6 @@ impl Target {
     }
 }
 
-/// Enumerate the local block devices, USB fastboot, and USB RockUSB targets of this host.
 pub fn scan() -> Result<Vec<Target>, Error> {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     {

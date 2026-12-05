@@ -13,33 +13,25 @@ use futures_util::stream::{self, StreamExt, TryStreamExt};
 use shared::catalog::date;
 use shared::catalog::{Arch, Image, ImageIndex};
 
-/// Errors produced while crawling the image repository.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Fetching a listing failed.
     #[error(transparent)]
     Fetch(#[from] shared::fetch::Error),
 
-    /// A directory listing is not valid HTML.
     #[error("invalid HTML listing: {0}")]
     Html(#[from] astral_html::Error),
 
-    /// The index could not be serialized.
     #[error(transparent)]
     Index(#[from] shared::catalog::Error),
 
-    /// The manifest could not be written to disk.
     #[error(transparent)]
     Io(#[from] shared::fsx::Error),
 }
 
-/// Repository that hosts the Deepin Ports images.
 const BASE: &str = "https://ci.deepin.com/repo/deepin/deepin-ports/cdimage";
 
-/// Default number of concurrent listing requests.
 pub const DEFAULT_CONCURRENCY: usize = 4;
 
-/// Crawl the image repository and build an image index.
 pub async fn image_index(concurrency: usize) -> Result<ImageIndex, Error> {
     let base = BASE.trim_end_matches('/');
     let concurrency = concurrency.max(1);
@@ -102,15 +94,10 @@ pub fn write_file(index: &ImageIndex, path: impl AsRef<Path>) -> Result<(), Erro
     Ok(())
 }
 
-/// A single file matched while crawling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
-    /// Link target as written in the index (a file name or `dir/`).
     name: String,
-
     dir: bool,
-
-    /// File size in bytes; `0` for directories.
     size: u64,
 }
 
@@ -151,7 +138,6 @@ fn parse_index(html: &str) -> Result<Vec<Entry>, Error> {
 }
 
 impl Entry {
-    /// Whether a listing entry is a `YYYYMMDD/` build directory.
     fn is_date_dir(&self) -> bool {
         self.dir && self.name.strip_suffix('/').is_some_and(date::is_day)
     }

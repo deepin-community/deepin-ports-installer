@@ -1,8 +1,4 @@
 //! Test scaffolding shared by the crate test suites.
-//!
-//! Every suite needs a scratch directory, and the image tests need the same
-//! small `image.tar.xz` and checksum manifest. Building them here keeps the
-//! fixtures byte-identical across crates and out of the test bodies.
 
 use std::fs;
 use std::ops::Deref;
@@ -21,7 +17,6 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Create a fresh empty workspace for `name` under `prefix`.
     pub fn new(prefix: &str, name: &str) -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path =

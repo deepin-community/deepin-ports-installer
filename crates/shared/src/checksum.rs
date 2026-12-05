@@ -162,7 +162,6 @@ impl Manifest {
         Self { path, entries }
     }
 
-    /// The checksum this manifest records for `file`, if it records one.
     pub(crate) fn digest(&self, file: &Path) -> Option<&str> {
         let name = file.file_name().and_then(|name| name.to_str())?;
         let subject = self.subject();
@@ -188,8 +187,6 @@ impl Manifest {
         })
     }
 
-    /// The file a manifest is named after, e.g. `image.tar.xz` for
-    /// `image.tar.xz.sha256sum`.
     fn subject(&self) -> Option<&str> {
         let name = self.path.file_name().and_then(|name| name.to_str())?;
 
@@ -197,7 +194,6 @@ impl Manifest {
     }
 }
 
-/// Find the SHA-256 digest recorded for `file` across `manifests`, if any.
 pub fn find_digest<'a>(manifests: &'a [Manifest], file: &Path) -> Option<&'a str> {
     manifests
         .iter()
@@ -268,7 +264,6 @@ mod tests {
     use super::*;
     use crate::testutils::Workspace;
 
-    /// A syntactically valid digest, for parser tests.
     fn fake() -> String {
         "ab".repeat(DIGEST_LEN / 2)
     }

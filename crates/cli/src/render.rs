@@ -160,7 +160,6 @@ fn yes_no(value: bool) -> String {
     if value { "yes" } else { "no" }.to_owned()
 }
 
-/// Print a data document to standard output, ending with a newline.
 fn print_document(document: &str) -> Result<()> {
     print!("{document}");
     if !document.ends_with('\n') {
@@ -169,10 +168,8 @@ fn print_document(document: &str) -> Result<()> {
     Ok(())
 }
 
-/// Print a table, or tab-separated columns when the output is not a terminal.
-///
-/// Piped output must stay machine readable: no borders, no terminal-width
-/// wrapping, one record per line.
+// Piped output must stay machine readable: no borders, no terminal-width
+// wrapping, one record per line.
 fn print_table(headers: &[&str], rows: &[Vec<String>]) {
     if std::io::stdout().is_terminal() {
         print_fancy_table(headers, rows);
@@ -207,7 +204,6 @@ enum BarMode {
     Indeterminate,
 }
 
-/// Progress indicator supporting both byte-counted phases and indeterminate phases like sync.
 pub struct PhaseBar {
     bar: ProgressBar,
     mode: BarMode,

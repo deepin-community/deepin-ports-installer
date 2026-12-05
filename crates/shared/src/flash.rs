@@ -88,21 +88,13 @@ pub enum Error {
 /// Stage of [`prepare`] or [`FlashPlan::execute`] a [`Progress`] report belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    /// Unpacking the archive.
     Extract,
-
-    /// Hashing the unpacked artifacts.
     Verify,
-
-    /// Writing the artifacts to the target.
     Write,
-
-    /// Flushing buffered writes to the target device.
     Sync,
 }
 
 impl Phase {
-    /// A short label, suitable for a progress bar.
     pub const fn as_str(self) -> &'static str {
         match self {
             Phase::Extract => "extracting",
@@ -113,12 +105,8 @@ impl Phase {
     }
 }
 
-/// Work done in the current flash phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
-    /// Phase being reported.
     pub phase: Phase,
-
-    /// Bytes processed so far in this phase, and the total expected in it.
     pub amount: Amount,
 }

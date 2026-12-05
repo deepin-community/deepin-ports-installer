@@ -11,7 +11,6 @@ pub fn is_time(token: &str) -> bool {
     token.len() == 6 && token.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// The `YYYYMMDD-HHMMSS` timestamp embedded in a file `stem`, if any.
 pub fn from_stem(stem: &str) -> Option<String> {
     let tokens: Vec<&str> = stem.split('-').collect();
 
@@ -21,7 +20,6 @@ pub fn from_stem(stem: &str) -> Option<String> {
     })
 }
 
-/// Digits-only form used to compare dates regardless of separators.
 fn digits(date: &str) -> String {
     date.bytes()
         .filter(|byte| byte.is_ascii_digit())

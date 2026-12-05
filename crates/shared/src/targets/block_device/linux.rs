@@ -76,7 +76,6 @@ struct Device {
 }
 
 impl Device {
-    /// Start a row from an `lsblk` name, dropping loop/optical/RAM/NBD devices.
     fn new(name: &str) -> Option<Self> {
         let name = resolve_device(name);
 
@@ -93,9 +92,6 @@ impl Device {
         self.is_removable = removable || hotplug || self.is_virtual;
     }
 
-    /// Fill in the transport, which yields [`Target::bus_type`].
-    ///
-    /// Normalization (trimming, case, empty values) is [`BusType::from`]'s job.
     fn set_transport(&mut self, transport: Option<&str>) {
         self.transport = transport.map(BusType::from);
     }
@@ -140,7 +136,6 @@ fn text(value: &Option<String>) -> Option<&str> {
     value.as_deref().filter(|value| !value.is_empty())
 }
 
-/// Whether a textual flag (`"0"`, `"1"`, `"true"`, ...) is set.
 fn text_is_true(value: &str) -> bool {
     !matches!(
         value.trim().to_ascii_lowercase().as_str(),

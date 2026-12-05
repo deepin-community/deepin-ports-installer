@@ -104,7 +104,6 @@ impl<'a> Archive<'a> {
         Ok(())
     }
 
-    /// Stream the archive into `destination` through its decompressor.
     fn unpack<F>(&self, destination: &Path, progress: F) -> Result<(), Error>
     where
         F: FnMut(Amount),
