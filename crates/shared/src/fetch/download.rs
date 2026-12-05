@@ -2,6 +2,7 @@
 //! the server supports HTTP `Range` requests.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::fsx::{Mode, Sibling};
 use url::Url;
@@ -10,6 +11,36 @@ use crate::fetch::paths;
 use crate::fetch::{Error, Result};
 
 pub use crate::fsx::Amount as Progress;
+
+#[derive(Clone, Copy)]
+struct RetryPolicy {
+    /// Consecutive failures without forward byte progress before aborting.
+    stalled_retries: u32,
+    /// Hard cap on total requests per download call.
+    total_attempts: u32,
+    initial_backoff: Duration,
+    max_backoff: Duration,
+}
+
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        Self {
+            stalled_retries: 5,
+            total_attempts: 128,
+            initial_backoff: Duration::from_millis(500),
+            max_backoff: Duration::from_secs(8),
+        }
+    }
+}
+
+impl RetryPolicy {
+    fn backoff(&self, stalled: u32) -> Duration {
+        let shift = stalled.saturating_sub(1).min(16);
+        self.initial_backoff
+            .saturating_mul(1u32 << shift)
+            .min(self.max_backoff)
+    }
+}
 
 pub fn destination(output: Option<&Path>, url: &str) -> Result<PathBuf> {
     let file_name = file_name(url).ok_or_else(|| Error::LinkFileName(url.to_owned()))?;
@@ -27,7 +58,21 @@ pub async fn download<F>(
     size: u64,
     dest: &Path,
     force: bool,
+    progress: F,
+) -> Result<()>
+where
+    F: FnMut(Progress),
+{
+    download_with_policy(url, size, dest, force, progress, RetryPolicy::default()).await
+}
+
+async fn download_with_policy<F>(
+    url: &str,
+    size: u64,
+    dest: &Path,
+    force: bool,
     mut progress: F,
+    policy: RetryPolicy,
 ) -> Result<()>
 where
     F: FnMut(Progress),
@@ -52,30 +97,79 @@ where
         offset = 0;
     }
 
-    let response = crate::fetch::http::response_from(url, offset).await?;
-    let (response, offset) = reconcile(response, url, temp, offset).await?;
+    let mut high_water_mark = offset;
+    let mut stalled = 0u32;
+    let mut attempts = 0u32;
 
-    let total = response
-        .content_length()
-        .map(|length| length + offset)
-        .or(expected);
+    let written = loop {
+        attempts += 1;
 
-    let mut file = open_partial(temp, offset)?;
-    progress(Progress::new(offset, total));
+        let (response, start_offset) = match open_response(url, temp, offset).await {
+            Ok(pair) => pair,
+            Err(error) => {
+                if !is_retryable(&error)
+                    || stalled >= policy.stalled_retries
+                    || attempts >= policy.total_attempts
+                {
+                    return Err(error);
+                }
 
-    let written = match write_body(&mut file, response, temp, url, offset, total, progress).await {
-        Ok(written) => written,
-        Err(error) => {
-            let _ = std::io::Write::flush(&mut file);
-            return Err(error);
+                stalled += 1;
+                tokio::time::sleep(policy.backoff(stalled)).await;
+                offset = partial_size(temp);
+                high_water_mark = high_water_mark.min(offset);
+                continue;
+            }
+        };
+
+        let total = response
+            .content_length()
+            .and_then(|length| length.checked_add(start_offset))
+            .or(expected);
+
+        let mut file = open_partial(temp, start_offset)?;
+        progress(Progress::new(start_offset, total));
+
+        let (written, body_err) =
+            write_body(&mut file, response, temp, url, start_offset, total, &mut progress)
+                .await?;
+
+        match body_err {
+            None => {
+                if let Err(source) = std::io::Write::flush(&mut file) {
+                    drop(file);
+                    return Err(crate::fsx::Error::write(temp, source).into());
+                }
+                drop(file);
+                break written;
+            }
+            Some(error) => {
+                let _ = std::io::Write::flush(&mut file);
+                drop(file);
+
+                if !is_retryable(&error) || attempts >= policy.total_attempts {
+                    return Err(error);
+                }
+
+                // `reqwest` turns premature TCP/TLS EOF before `Content-Length`
+                // into a body error (`end of file before message length reached`)
+                // and leaves recovery to the caller. Whenever bytes were written
+                // beyond our high-water mark, resume right away via `Range`.
+                if written > high_water_mark {
+                    high_water_mark = written;
+                    stalled = 0;
+                    offset = written;
+                } else {
+                    if stalled >= policy.stalled_retries {
+                        return Err(error);
+                    }
+                    stalled += 1;
+                    tokio::time::sleep(policy.backoff(stalled)).await;
+                    offset = written;
+                }
+            }
         }
     };
-
-    if let Err(source) = std::io::Write::flush(&mut file) {
-        drop(file);
-        return Err(crate::fsx::Error::write(temp, source).into());
-    }
-    drop(file);
 
     if let Some(expected) = expected
         && written < expected
@@ -89,6 +183,30 @@ where
 
     temporary.commit_file(dest)?;
     Ok(())
+}
+
+async fn open_response(url: &str, temp: &Path, offset: u64) -> Result<(reqwest::Response, u64)> {
+    let response = crate::fetch::http::response_from(url, offset).await?;
+    reconcile(response, url, temp, offset).await
+}
+
+fn is_retryable(error: &Error) -> bool {
+    match error {
+        Error::Request { source, .. } => {
+            !source.is_builder()
+                && !source.is_redirect()
+                && source.status().is_none_or(is_retryable_status)
+        }
+        Error::HttpStatus { status, .. } => is_retryable_status(*status),
+        _ => false,
+    }
+}
+
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    use reqwest::StatusCode;
+    status == StatusCode::REQUEST_TIMEOUT
+        || status == StatusCode::TOO_MANY_REQUESTS
+        || status.is_server_error()
 }
 
 /// Reconcile a possibly-ranged response with the offset we asked to resume
@@ -186,7 +304,9 @@ fn partial_size(path: &Path) -> u64 {
 /// Stream a response body into `file`, reporting progress.
 ///
 /// `downloaded` seeds the running count with the bytes already on disk so
-/// progress and the returned total include a resumed prefix.
+/// progress and the returned total include a resumed prefix. Returns
+/// `(downloaded, Some(error))` when reading the body fails mid-stream so the
+/// caller can resume from the bytes already flushed to disk.
 async fn write_body<F>(
     file: &mut std::fs::File,
     mut response: reqwest::Response,
@@ -194,30 +314,34 @@ async fn write_body<F>(
     url: &str,
     mut downloaded: u64,
     total: Option<u64>,
-    mut progress: F,
-) -> Result<u64>
+    progress: &mut F,
+) -> Result<(u64, Option<Error>)>
 where
     F: FnMut(Progress),
 {
     use std::io::Write;
 
-    // TODO: retry a body that breaks mid-stream instead of failing the whole
-    // transfer. `ci.deepin.com` closes the connection after roughly 1.09 GiB
-    // and a lossy link errors out sooner, so a single drop wastes a
-    // multi-gigabyte download; resuming only happens when the user re-runs the
-    // command by hand.
-    while let Some(chunk) = response.chunk().await.map_err(|source| Error::Request {
-        url: url.to_owned(),
-        source,
-    })? {
+    loop {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => return Ok((downloaded, None)),
+            Err(source) => {
+                return Ok((
+                    downloaded,
+                    Some(Error::Request {
+                        url: url.to_owned(),
+                        source,
+                    }),
+                ));
+            }
+        };
+
         file.write_all(&chunk)
             .map_err(|source| crate::fsx::Error::write(dest, source))?;
 
         downloaded += chunk.len() as u64;
         progress(Progress::new(downloaded, total));
     }
-
-    Ok(downloaded)
 }
 
 fn file_name(link: &str) -> Option<String> {
@@ -232,6 +356,258 @@ fn file_name(link: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutils::Workspace;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    fn fast_policy(stalled_retries: u32, total_attempts: u32) -> RetryPolicy {
+        RetryPolicy {
+            stalled_retries,
+            total_attempts,
+            initial_backoff: Duration::from_millis(1),
+            max_backoff: Duration::from_millis(2),
+        }
+    }
+
+    async fn read_request_range(stream: &mut tokio::net::TcpStream) -> Option<u64> {
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 1024];
+        loop {
+            let n = stream.read(&mut tmp).await.unwrap();
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&tmp[..n]);
+            if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&buf);
+        for line in text.lines() {
+            if let Some((name, val)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("range")
+            {
+                let range = val.trim().strip_prefix("bytes=")?;
+                let start = range.split('-').next()?;
+                return start.parse().ok();
+            }
+        }
+        None
+    }
+
+    async fn spawn_server<F, Fut>(handler: F) -> (String, Arc<AtomicUsize>)
+    where
+        F: Fn(usize, Option<u64>, tokio::net::TcpStream) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = ()> + Send,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_clone = Arc::clone(&hits);
+        let handler = Arc::new(handler);
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let attempt = hits_clone.fetch_add(1, Ordering::SeqCst);
+                let handler = Arc::clone(&handler);
+                tokio::spawn(async move {
+                    let range = read_request_range(&mut stream).await;
+                    handler(attempt, range, stream).await;
+                });
+            }
+        });
+
+        (format!("http://{addr}/image.bin"), hits)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn resumes_after_multiple_mid_stream_eof_drops() {
+        let payload = b"0123456789abcdef";
+        let (url, hits) = spawn_server(move |attempt, range, mut stream| async move {
+            match (attempt, range) {
+                (0, None) => {
+                    let headers = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        payload.len()
+                    );
+                    stream.write_all(headers.as_bytes()).await.unwrap();
+                    stream.write_all(&payload[..5]).await.unwrap();
+                }
+                (1, Some(5)) => {
+                    let headers = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 5-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        payload.len() - 1,
+                        payload.len(),
+                        payload.len() - 5
+                    );
+                    stream.write_all(headers.as_bytes()).await.unwrap();
+                    stream.write_all(&payload[5..10]).await.unwrap();
+                }
+                (2, Some(10)) => {
+                    let headers = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 10-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        payload.len() - 1,
+                        payload.len(),
+                        payload.len() - 10
+                    );
+                    stream.write_all(headers.as_bytes()).await.unwrap();
+                    stream.write_all(&payload[10..]).await.unwrap();
+                }
+                other => panic!("unexpected request: {other:?}"),
+            }
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "resume-eof");
+        let dest = root.join("image.bin");
+        let mut seen_done = Vec::new();
+
+        download_with_policy(
+            &url,
+            payload.len() as u64,
+            &dest,
+            false,
+            |p| seen_done.push(p.done),
+            fast_policy(1, 10),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert_eq!(*seen_done.last().unwrap(), payload.len() as u64);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn stops_after_stalled_retries_without_progress() {
+        let (url, hits) = spawn_server(|_attempt, _range, mut stream| async move {
+            let headers = "HTTP/1.1 200 OK\r\nContent-Length: 16\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(headers.as_bytes()).await;
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "stalled");
+        let dest = root.join("image.bin");
+
+        let err = download_with_policy(
+            &url,
+            16,
+            &dest,
+            false,
+            |_| {},
+            fast_policy(2, 10),
+        )
+        .await
+        .unwrap_err();
+
+        assert!(matches!(err, Error::Request { .. }));
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
+        assert!(!dest.exists());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn aborts_when_server_ignores_range_and_drops_without_net_progress() {
+        let payload = b"0123456789abcdef";
+        let (url, hits) = spawn_server(move |attempt, _range, mut stream| async move {
+            let headers = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload.len()
+            );
+            stream.write_all(headers.as_bytes()).await.unwrap();
+            let take = if attempt == 0 { 5 } else { 4 };
+            stream.write_all(&payload[..take]).await.unwrap();
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "ignore-range-drop");
+        let dest = root.join("image.bin");
+
+        let err = download_with_policy(
+            &url,
+            payload.len() as u64,
+            &dest,
+            false,
+            |_| {},
+            fast_policy(2, 20),
+        )
+        .await
+        .unwrap_err();
+
+        assert!(matches!(err, Error::Request { .. }));
+        assert_eq!(hits.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn recovers_when_server_ignores_range_and_completes() {
+        let payload = b"0123456789abcdef";
+        let (url, hits) = spawn_server(move |attempt, range, mut stream| async move {
+            let headers = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload.len()
+            );
+            stream.write_all(headers.as_bytes()).await.unwrap();
+            match (attempt, range) {
+                (0, None) => stream.write_all(&payload[..5]).await.unwrap(),
+                (1, Some(5)) => stream.write_all(payload).await.unwrap(),
+                other => panic!("unexpected request: {other:?}"),
+            }
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "ignore-range-ok");
+        let dest = root.join("image.bin");
+
+        download_with_policy(
+            &url,
+            payload.len() as u64,
+            &dest,
+            false,
+            |_| {},
+            fast_policy(2, 10),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn fails_immediately_on_non_retryable_http_status() {
+        let (url, hits) = spawn_server(|_attempt, _range, mut stream| async move {
+            let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            stream.write_all(response.as_bytes()).await.unwrap();
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "not-found");
+        let dest = root.join("image.bin");
+
+        let err = download_with_policy(
+            &url,
+            16,
+            &dest,
+            false,
+            |_| {},
+            fast_policy(2, 10),
+        )
+        .await
+        .unwrap_err();
+
+        assert!(matches!(
+            err,
+            Error::HttpStatus {
+                status: reqwest::StatusCode::NOT_FOUND,
+                ..
+            }
+        ));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn derives_file_name_from_link() {

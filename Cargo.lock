@@ -2136,6 +2136,7 @@ dependencies = [
  "sha2",
  "tar",
  "thiserror",
+ "tokio",
  "toml",
  "tungstenite",
  "url",

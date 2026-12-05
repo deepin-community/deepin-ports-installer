@@ -1,12 +1,15 @@
 //! HTTP client used to talk to the Deepin Ports image repository.
 
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use reqwest::Client;
 
 use crate::fetch::{Error, Result};
 
 const USER_AGENT: &str = concat!("deepin-ports-installer/", env!("CARGO_PKG_VERSION"));
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The process-wide HTTP client, built lazily on first use.
 ///
@@ -32,6 +35,8 @@ fn build() -> Result<Client> {
 
     Client::builder()
         .user_agent(USER_AGENT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
         .build()
         .map_err(Error::HttpClient)
 }
