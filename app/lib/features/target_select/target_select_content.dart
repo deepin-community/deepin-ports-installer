@@ -20,10 +20,10 @@ class TargetSelectContent extends ConsumerStatefulWidget {
     this.requiredKind,
   });
 
-  final ValueChanged<TargetDevice> onConfirm;
-  final List<TargetDevice>? targets;
-  final TargetDevice? initialSelection;
-  final TargetKind? requiredKind;
+  final ValueChanged<TargetDeviceDto> onConfirm;
+  final List<TargetDeviceDto>? targets;
+  final TargetDeviceDto? initialSelection;
+  final TargetKindDto? requiredKind;
 
   @override
   ConsumerState<TargetSelectContent> createState() =>
@@ -31,18 +31,19 @@ class TargetSelectContent extends ConsumerStatefulWidget {
 }
 
 class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
-  TargetDevice? _selected;
+  TargetDeviceDto? _selected;
 
   @override
   void initState() {
     super.initState();
     _selected =
-        widget.initialSelection ?? ref.read(installerStateProvider).selectedTarget;
+        widget.initialSelection ??
+        ref.read(installerStateProvider).selectedTarget;
   }
 
-  List<TargetDevice> _filterTargets(
-    List<TargetDevice> allTargets,
-    TargetKind? requiredKind,
+  List<TargetDeviceDto> _filterTargets(
+    List<TargetDeviceDto> allTargets,
+    TargetKindDto? requiredKind,
   ) {
     if (requiredKind == null) return allTargets;
     return allTargets
@@ -54,10 +55,11 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final effectiveKind = widget.requiredKind ??
+    final effectiveKind =
+        widget.requiredKind ??
         ref.watch(installerStateProvider).requiredTargetKind;
     final asyncTargets = widget.targets != null
-        ? AsyncData<AppResult<List<TargetDevice>>>(Success(widget.targets!))
+        ? AsyncData<AppResult<List<TargetDeviceDto>>>(Success(widget.targets!))
         : ref.watch(targetsProvider);
 
     return Padding(
@@ -71,7 +73,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: AsyncValueSwitcher<List<TargetDevice>>(
+            child: AsyncValueSwitcher<List<TargetDeviceDto>>(
               value: asyncTargets,
               loading: (_) => const Center(
                 child: SizedBox(
@@ -150,7 +152,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final target = filtered[index];
-                    final isSelected = _selected == target;
+                    final isSelected = _selected?.id == target.id;
                     return _TargetOptionTile(
                       target: target,
                       isSelected: isSelected,
@@ -197,7 +199,7 @@ class _TargetOptionTile extends StatelessWidget {
     required this.onTap,
   });
 
-  final TargetDevice target;
+  final TargetDeviceDto target;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -205,7 +207,7 @@ class _TargetOptionTile extends StatelessWidget {
     if (target.busType == 'MMC') {
       return Icons.sd_storage_outlined;
     }
-    if (target.kind != TargetKind.block || target.busType == 'USB') {
+    if (target.kind.isUsb || target.busType == 'USB') {
       return Icons.usb_rounded;
     }
     return Icons.storage_outlined;

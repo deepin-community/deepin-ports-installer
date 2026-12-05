@@ -83,18 +83,16 @@ class _HomePageState extends ConsumerState<HomePage> {
       return;
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    final result =
-        await ref.read(installerStateProvider.notifier).startFlashPreview();
+    final result = await ref
+        .read(installerStateProvider.notifier)
+        .startFlashPreview();
     if (!mounted) return;
-    result.fold(
-      (status) {
-        if (status.phase == FlashPhase.completed) {
-          _launchSuccessConfetti();
-        }
-        _showMessage(status.message);
-      },
-      (error) => _showMessage(error.message),
-    );
+    result.fold((status) {
+      if (status.phase == FlashPhase.completed) {
+        _launchSuccessConfetti();
+      }
+      _showMessage(status.message);
+    }, (error) => _showMessage(error.message));
   }
 
   void _launchSuccessConfetti() {
@@ -140,9 +138,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final token = ++_snackBarToken;
     setState(() => _isSnackBarVisible = true);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    final feature = messenger.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    final feature = messenger.showSnackBar(SnackBar(content: Text(message)));
     feature.closed.then((_) {
       if (mounted && _snackBarToken == token) {
         setState(() => _isSnackBarVisible = false);
@@ -161,163 +157,173 @@ class _HomePageState extends ConsumerState<HomePage> {
     final targetIcon = target == null
         ? Icons.storage_rounded
         : (target.busType == 'MMC'
-            ? Icons.sd_storage_rounded
-            : (target.kind != TargetKind.block || target.busType == 'USB'
-                ? Icons.usb_rounded
-                : Icons.storage_rounded));
+              ? Icons.sd_storage_rounded
+              : (target.kind.isUsb || target.busType == 'USB'
+                    ? Icons.usb_rounded
+                    : Icons.storage_rounded));
 
     return Scaffold(
       body: Stack(
         children: [
-            Column(
-              children: [
-                AppHeaderBar(window: widget.window),
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 40),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final columnWidth = constraints.maxWidth / 3;
-                        const connectorGapFromCenter = 46.0;
-                        final lineWidth =
-                            (columnWidth - connectorGapFromCenter * 2)
-                                .clamp(0.0, double.infinity);
+          Column(
+            children: [
+              AppHeaderBar(window: widget.window),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 40),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final columnWidth = constraints.maxWidth / 3;
+                          const connectorGapFromCenter = 46.0;
+                          final lineWidth =
+                              (columnWidth - connectorGapFromCenter * 2).clamp(
+                                0.0,
+                                double.infinity,
+                              );
 
-                        return Stack(
-                          children: [
-                            if (lineWidth > 0) ...[
-                              Positioned(
-                                top: 39,
-                                left:
-                                    columnWidth * 0.5 + connectorGapFromCenter,
-                                width: lineWidth,
-                                height: 2,
-                                child: ColoredBox(color: palette.border),
-                              ),
-                              Positioned(
-                                top: 39,
-                                left:
-                                    columnWidth * 1.5 + connectorGapFromCenter,
-                                width: lineWidth,
-                                height: 2,
-                                child: ColoredBox(color: palette.border),
-                              ),
-                            ],
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: _WizardStep(
-                                    icon: Icons.add_circle,
-                                    iconColor: source != null
-                                        ? palette.primary
-                                        : palette.textMuted,
-                                    semanticsLabel: l10n.selectDeviceSemantics,
-                                    child: _StepSelectButton(
-                                      label: source?.localizedLabel(l10n) ??
-                                          l10n.selectDeviceButtonLabel,
-                                      isSelected: source != null,
-                                      onPressed:
-                                          isFlashing ? null : _openDeviceDialog,
+                          return Stack(
+                            children: [
+                              if (lineWidth > 0) ...[
+                                Positioned(
+                                  top: 39,
+                                  left:
+                                      columnWidth * 0.5 +
+                                      connectorGapFromCenter,
+                                  width: lineWidth,
+                                  height: 2,
+                                  child: ColoredBox(color: palette.border),
+                                ),
+                                Positioned(
+                                  top: 39,
+                                  left:
+                                      columnWidth * 1.5 +
+                                      connectorGapFromCenter,
+                                  width: lineWidth,
+                                  height: 2,
+                                  child: ColoredBox(color: palette.border),
+                                ),
+                              ],
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: _WizardStep(
+                                      icon: Icons.add_circle,
+                                      iconColor: source != null
+                                          ? palette.primary
+                                          : palette.textMuted,
+                                      semanticsLabel:
+                                          l10n.selectDeviceSemantics,
+                                      child: _StepSelectButton(
+                                        label:
+                                            source?.localizedLabel(l10n) ??
+                                            l10n.selectDeviceButtonLabel,
+                                        isSelected: source != null,
+                                        onPressed: isFlashing
+                                            ? null
+                                            : _openDeviceDialog,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: _WizardStep(
-                                    icon: targetIcon,
-                                    iconColor: target != null
-                                        ? palette.primary
-                                        : (source != null
-                                            ? palette.textMuted
-                                            : palette.surfaceStrong),
-                                    semanticsLabel: l10n.selectTargetSemantics,
-                                    child: _ShakeBox(
-                                      key: _targetShakeKey,
-                                      child: source == null
-                                          ? DashedPillButton(
-                                              label:
-                                                  l10n.selectTargetButtonLabel,
-                                              isDisabled: true,
-                                              onPressed: _openTargetDialog,
-                                            )
-                                          : _StepSelectButton(
-                                              label: target?.name ??
-                                                  l10n.selectTargetButtonLabel,
-                                              isSelected: target != null,
-                                              onPressed: isFlashing
-                                                  ? null
-                                                  : _openTargetDialog,
-                                            ),
+                                  Expanded(
+                                    child: _WizardStep(
+                                      icon: targetIcon,
+                                      iconColor: target != null
+                                          ? palette.primary
+                                          : (source != null
+                                                ? palette.textMuted
+                                                : palette.surfaceStrong),
+                                      semanticsLabel:
+                                          l10n.selectTargetSemantics,
+                                      child: _ShakeBox(
+                                        key: _targetShakeKey,
+                                        child: source == null
+                                            ? DashedPillButton(
+                                                label: l10n
+                                                    .selectTargetButtonLabel,
+                                                isDisabled: true,
+                                                onPressed: _openTargetDialog,
+                                              )
+                                            : _StepSelectButton(
+                                                label:
+                                                    target?.name ??
+                                                    l10n.selectTargetButtonLabel,
+                                                isSelected: target != null,
+                                                onPressed: isFlashing
+                                                    ? null
+                                                    : _openTargetDialog,
+                                              ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: _WizardStep(
-                                    icon: Icons.bolt_rounded,
-                                    iconColor: palette.warning,
-                                    semanticsLabel: l10n.startFlashingSemantics,
-                                    child: _ShakeBox(
-                                      key: _flashShakeKey,
-                                      child: SizedBox(
-                                        width: 172,
-                                        height: 40,
-                                        child: FilledButton.icon(
-                                          onPressed: isFlashing
-                                              ? null
-                                              : _handleFlashTap,
-                                          icon: isFlashing
-                                              ? const SizedBox(
-                                                  width: 14,
-                                                  height: 14,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                    strokeWidth: 2,
+                                  Expanded(
+                                    child: _WizardStep(
+                                      icon: Icons.bolt_rounded,
+                                      iconColor: palette.warning,
+                                      semanticsLabel:
+                                          l10n.startFlashingSemantics,
+                                      child: _ShakeBox(
+                                        key: _flashShakeKey,
+                                        child: SizedBox(
+                                          width: 172,
+                                          height: 40,
+                                          child: FilledButton.icon(
+                                            onPressed: isFlashing
+                                                ? null
+                                                : _handleFlashTap,
+                                            icon: isFlashing
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.bolt_rounded,
+                                                    size: 16,
                                                   ),
-                                                )
-                                              : const Icon(
-                                                  Icons.bolt_rounded,
-                                                  size: 16,
-                                                ),
-                                          label: Text(
-                                            isFlashing
-                                                ? l10n.flashingButtonLabel
-                                                : l10n.flashButtonLabel,
-                                          ),
-                                          style: FilledButton.styleFrom(
-                                            shape: const StadiumBorder(),
-                                            elevation: 2,
+                                            label: Text(
+                                              isFlashing
+                                                  ? l10n.flashingButtonLabel
+                                                  : l10n.flashButtonLabel,
+                                            ),
+                                            style: FilledButton.styleFrom(
+                                              shape: const StadiumBorder(),
+                                              elevation: 2,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        );
-                      },
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
+            ],
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: FlashProgressBar(
+              status: state.lastFlashStatus,
+              suppressBubble: _isSnackBarVisible,
             ),
-              ],
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: FlashProgressBar(
-                status: state.lastFlashStatus,
-                suppressBubble: _isSnackBarVisible,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -350,9 +356,7 @@ class _ShakeBoxState extends State<_ShakeBox>
       TweenSequenceItem(tween: Tween(begin: -6, end: 6), weight: 2),
       TweenSequenceItem(tween: Tween(begin: 6, end: -3), weight: 2),
       TweenSequenceItem(tween: Tween(begin: -3, end: 0), weight: 1),
-    ]).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override
@@ -369,10 +373,8 @@ class _ShakeBoxState extends State<_ShakeBox>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _offset,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(_offset.value, 0),
-        child: child,
-      ),
+      builder: (context, child) =>
+          Transform.translate(offset: Offset(_offset.value, 0), child: child),
       child: widget.child,
     );
   }
@@ -406,11 +408,7 @@ class _StepSelectButton extends StatelessWidget {
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
@@ -442,9 +440,7 @@ class _WizardStep extends StatelessWidget {
             child: SizedBox(
               width: 80,
               height: 80,
-              child: Center(
-                child: Icon(icon, size: 40, color: iconColor),
-              ),
+              child: Center(child: Icon(icon, size: 40, color: iconColor)),
             ),
           ),
           const SizedBox(height: 32),

@@ -258,6 +258,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ExtraRequirementDto dco_decode_extra_requirement_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ExtraRequirementDto(
+      role: dco_decode_extra_role_dto(arr[0]),
+      slug: dco_decode_String(arr[1]),
+      hint: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   ExtraRoleDto dco_decode_extra_role_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ExtraRoleDto.values[raw as int];
@@ -267,14 +280,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return FlashMethodDto(
       via: dco_decode_flash_via_dto(arr[0]),
       id: dco_decode_String(arr[1]),
-      needsImage: dco_decode_bool(arr[2]),
-      extraRoles: dco_decode_list_extra_role_dto(arr[3]),
-      supportsSectorSize: dco_decode_bool(arr[4]),
+      targetKind: dco_decode_target_kind_dto(arr[2]),
+      needsImage: dco_decode_bool(arr[3]),
+      extras: dco_decode_list_extra_requirement_dto(arr[4]),
+      supportsSectorSize: dco_decode_bool(arr[5]),
     );
   }
 
@@ -294,15 +308,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ImageDto dco_decode_image_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ImageDto(
       arch: dco_decode_device_arch_dto(arr[0]),
       device: dco_decode_String(arr[1]),
       variant: dco_decode_String(arr[2]),
       sizeBytes: dco_decode_u_64(arr[3]),
       date: dco_decode_String(arr[4]),
-      link: dco_decode_String(arr[5]),
+      formattedDate: dco_decode_String(arr[5]),
+      link: dco_decode_String(arr[6]),
     );
   }
 
@@ -319,9 +334,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<ExtraRoleDto> dco_decode_list_extra_role_dto(dynamic raw) {
+  List<ExtraRequirementDto> dco_decode_list_extra_requirement_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_extra_role_dto).toList();
+    return (raw as List<dynamic>)
+        .map(dco_decode_extra_requirement_dto)
+        .toList();
   }
 
   @protected
@@ -444,6 +461,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ExtraRequirementDto sse_decode_extra_requirement_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_role = sse_decode_extra_role_dto(deserializer);
+    var var_slug = sse_decode_String(deserializer);
+    var var_hint = sse_decode_String(deserializer);
+    return ExtraRequirementDto(role: var_role, slug: var_slug, hint: var_hint);
+  }
+
+  @protected
   ExtraRoleDto sse_decode_extra_role_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -455,14 +483,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_via = sse_decode_flash_via_dto(deserializer);
     var var_id = sse_decode_String(deserializer);
+    var var_targetKind = sse_decode_target_kind_dto(deserializer);
     var var_needsImage = sse_decode_bool(deserializer);
-    var var_extraRoles = sse_decode_list_extra_role_dto(deserializer);
+    var var_extras = sse_decode_list_extra_requirement_dto(deserializer);
     var var_supportsSectorSize = sse_decode_bool(deserializer);
     return FlashMethodDto(
       via: var_via,
       id: var_id,
+      targetKind: var_targetKind,
       needsImage: var_needsImage,
-      extraRoles: var_extraRoles,
+      extras: var_extras,
       supportsSectorSize: var_supportsSectorSize,
     );
   }
@@ -488,6 +518,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_variant = sse_decode_String(deserializer);
     var var_sizeBytes = sse_decode_u_64(deserializer);
     var var_date = sse_decode_String(deserializer);
+    var var_formattedDate = sse_decode_String(deserializer);
     var var_link = sse_decode_String(deserializer);
     return ImageDto(
       arch: var_arch,
@@ -495,6 +526,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       variant: var_variant,
       sizeBytes: var_sizeBytes,
       date: var_date,
+      formattedDate: var_formattedDate,
       link: var_link,
     );
   }
@@ -526,15 +558,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<ExtraRoleDto> sse_decode_list_extra_role_dto(
+  List<ExtraRequirementDto> sse_decode_list_extra_requirement_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <ExtraRoleDto>[];
+    var ans_ = <ExtraRequirementDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_extra_role_dto(deserializer));
+      ans_.add(sse_decode_extra_requirement_dto(deserializer));
     }
     return ans_;
   }
@@ -690,6 +722,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_extra_requirement_dto(
+    ExtraRequirementDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_extra_role_dto(self.role, serializer);
+    sse_encode_String(self.slug, serializer);
+    sse_encode_String(self.hint, serializer);
+  }
+
+  @protected
   void sse_encode_extra_role_dto(ExtraRoleDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -703,8 +746,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_flash_via_dto(self.via, serializer);
     sse_encode_String(self.id, serializer);
+    sse_encode_target_kind_dto(self.targetKind, serializer);
     sse_encode_bool(self.needsImage, serializer);
-    sse_encode_list_extra_role_dto(self.extraRoles, serializer);
+    sse_encode_list_extra_requirement_dto(self.extras, serializer);
     sse_encode_bool(self.supportsSectorSize, serializer);
   }
 
@@ -728,6 +772,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.variant, serializer);
     sse_encode_u_64(self.sizeBytes, serializer);
     sse_encode_String(self.date, serializer);
+    sse_encode_String(self.formattedDate, serializer);
     sse_encode_String(self.link, serializer);
   }
 
@@ -753,14 +798,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_extra_role_dto(
-    List<ExtraRoleDto> self,
+  void sse_encode_list_extra_requirement_dto(
+    List<ExtraRequirementDto> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_extra_role_dto(item, serializer);
+      sse_encode_extra_requirement_dto(item, serializer);
     }
   }
 

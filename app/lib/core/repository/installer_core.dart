@@ -9,17 +9,17 @@ import '../models/target.dart';
 /// tests; fallible operations return [AsyncAppResult] or
 /// `Stream<AppResult<...>>` instead of throwing.
 abstract interface class InstallerCore {
-  AsyncAppResult<List<DeviceGroup>> listDeviceGroups();
+  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups();
 
-  AsyncAppResult<List<OnlineImage>> listImages({
-    required DeviceArch arch,
+  AsyncAppResult<List<ImageDto>> listImages({
+    required DeviceArchDto arch,
     required String soc,
   });
 
-  AsyncAppResult<List<TargetDevice>> listTargets();
+  AsyncAppResult<List<TargetDeviceDto>> listTargets();
 
   Stream<AppResult<FlashStatus>> flash({
     required ImageSource source,
-    required TargetDevice target,
+    required TargetDeviceDto target,
   });
 }

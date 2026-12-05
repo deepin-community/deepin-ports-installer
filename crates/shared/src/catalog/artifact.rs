@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::Error;
+use crate::catalog::{Error, FlashVia};
 
 macro_rules! define_roles {
     ($(
@@ -93,6 +93,26 @@ impl Role {
         Self::ALL.iter().copied().filter(|role| role.is_extra())
     }
 
+    /// Typical file name pattern for a user-supplied extra role under `via`.
+    pub const fn file_hint(self, via: FlashVia) -> Option<&'static str> {
+        match self {
+            Role::Loader => Some("rk35XX_spl_loader_*.bin"),
+            Role::Bootinfo => Some("bootinfo_spinor.bin"),
+            Role::Fsbl => Some("FSBL.bin"),
+            Role::Env => Some("env.bin"),
+            Role::Opensbi => Some("fw_dynamic.itb"),
+            Role::Boot0 => Some("boot0_sdcard.bin"),
+            Role::Idbloader => Some("idbloader.img"),
+            Role::Uboot => Some(match via {
+                FlashVia::FastbootTh1520 => "u-boot-with-spl.bin",
+                FlashVia::RkSpi => "u-boot-rockchip-spi.bin",
+                FlashVia::RkIdbloaderUboot | FlashVia::FastbootSpacemit => "u-boot.itb",
+                _ => "u-boot.bin",
+            }),
+            Role::Disk | Role::Iso | Role::Boot | Role::Efi | Role::Root => None,
+        }
+    }
+
     pub fn from_file_name(file_name: &str) -> Option<Self> {
         let name = file_name.to_ascii_lowercase();
         let (stem, extension) = name.rsplit_once('.')?;
@@ -174,6 +194,24 @@ mod tests {
                 role
             );
             assert_eq!(extras.contains(&role), role.is_extra(), "{role}");
+            assert_eq!(
+                role.file_hint(FlashVia::DdA733).is_some(),
+                role.is_extra(),
+                "{role}"
+            );
         }
+        assert_eq!(
+            Role::Uboot.file_hint(FlashVia::FastbootTh1520),
+            Some("u-boot-with-spl.bin")
+        );
+        assert_eq!(
+            Role::Uboot.file_hint(FlashVia::RkSpi),
+            Some("u-boot-rockchip-spi.bin")
+        );
+        assert_eq!(
+            Role::Uboot.file_hint(FlashVia::RkIdbloaderUboot),
+            Some("u-boot.itb")
+        );
+        assert_eq!(Role::Uboot.file_hint(FlashVia::DdA733), Some("u-boot.bin"));
     }
 }

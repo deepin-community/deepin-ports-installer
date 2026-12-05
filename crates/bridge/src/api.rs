@@ -1,4 +1,4 @@
-use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Image, ImageIndex, Role};
+use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Image, ImageIndex, Role, date};
 use shared::targets::{self, Target, TargetKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,26 +93,45 @@ impl ExtraRoleDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtraRequirementDto {
+    pub role: ExtraRoleDto,
+    pub slug: String,
+    pub hint: String,
+}
+
+impl ExtraRequirementDto {
+    fn from_role(via: FlashVia, role: Role) -> Option<Self> {
+        Some(Self {
+            role: ExtraRoleDto::from_role(role)?,
+            slug: role.as_str().to_owned(),
+            hint: role.file_hint(via)?.to_owned(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlashMethodDto {
     pub via: FlashViaDto,
     pub id: String,
+    pub target_kind: TargetKindDto,
     pub needs_image: bool,
-    pub extra_roles: Vec<ExtraRoleDto>,
+    pub extras: Vec<ExtraRequirementDto>,
     pub supports_sector_size: bool,
 }
 
 impl From<FlashVia> for FlashMethodDto {
     fn from(via: FlashVia) -> Self {
-        let extra_roles = via
+        let extras = via
             .extra_roles()
-            .filter_map(ExtraRoleDto::from_role)
+            .filter_map(|role| ExtraRequirementDto::from_role(via, role))
             .collect();
 
         Self {
             via: FlashViaDto::from(via),
             id: via.as_str().to_owned(),
+            target_kind: TargetKindDto::from(via.target_kind()),
             needs_image: via.needs_image(),
-            extra_roles,
+            extras,
             supports_sector_size: via.supports_sector_size(),
         }
     }
@@ -225,6 +244,7 @@ pub struct ImageDto {
     pub variant: String,
     pub size_bytes: u64,
     pub date: String,
+    pub formatted_date: String,
     pub link: String,
 }
 
@@ -236,6 +256,7 @@ impl From<&Image> for ImageDto {
             variant: image.variant.clone(),
             size_bytes: image.size,
             date: image.date.clone(),
+            formatted_date: date::format(&image.date),
             link: image.link.clone(),
         }
     }
@@ -292,8 +313,9 @@ mod tests {
         assert_eq!(jh7110.flash_methods.len(), 1);
         assert_eq!(jh7110.flash_methods[0].via, FlashViaDto::DdWhole);
         assert_eq!(jh7110.flash_methods[0].id, "dd-whole");
+        assert_eq!(jh7110.flash_methods[0].target_kind, TargetKindDto::Block);
         assert!(jh7110.flash_methods[0].needs_image);
-        assert!(jh7110.flash_methods[0].extra_roles.is_empty());
+        assert!(jh7110.flash_methods[0].extras.is_empty());
 
         let k1 = groups
             .iter()
@@ -302,9 +324,14 @@ mod tests {
         assert_eq!(k1.flash_methods.len(), 1);
         assert_eq!(k1.flash_methods[0].via, FlashViaDto::FastbootSpacemit);
         assert_eq!(k1.flash_methods[0].id, "fastboot-spacemit");
+        assert_eq!(k1.flash_methods[0].target_kind, TargetKindDto::Fastboot);
         assert!(k1.flash_methods[0].needs_image);
         assert_eq!(
-            k1.flash_methods[0].extra_roles,
+            k1.flash_methods[0]
+                .extras
+                .iter()
+                .map(|extra| extra.role)
+                .collect::<Vec<_>>(),
             vec![
                 ExtraRoleDto::Bootinfo,
                 ExtraRoleDto::Fsbl,
@@ -313,6 +340,8 @@ mod tests {
                 ExtraRoleDto::Uboot,
             ]
         );
+        assert_eq!(k1.flash_methods[0].extras[4].slug, "uboot");
+        assert_eq!(k1.flash_methods[0].extras[4].hint, "u-boot.itb");
 
         let th1520 = groups
             .iter()
@@ -324,16 +353,20 @@ mod tests {
             .find(|method| method.via == FlashViaDto::FastbootTh1520)
             .expect("fastboot-th1520 should exist");
         assert_eq!(fastboot_th1520.id, "fastboot-th1520");
+        assert_eq!(fastboot_th1520.target_kind, TargetKindDto::Fastboot);
         assert!(fastboot_th1520.needs_image);
-        assert_eq!(fastboot_th1520.extra_roles, vec![ExtraRoleDto::Uboot]);
+        assert_eq!(fastboot_th1520.extras.len(), 1);
+        assert_eq!(fastboot_th1520.extras[0].role, ExtraRoleDto::Uboot);
+        assert_eq!(fastboot_th1520.extras[0].hint, "u-boot-with-spl.bin");
         let dd_th1520 = th1520
             .flash_methods
             .iter()
             .find(|method| method.via == FlashViaDto::DdTh1520)
             .expect("dd-th1520 should exist");
         assert_eq!(dd_th1520.id, "dd-th1520");
+        assert_eq!(dd_th1520.target_kind, TargetKindDto::Block);
         assert!(dd_th1520.needs_image);
-        assert!(dd_th1520.extra_roles.is_empty());
+        assert!(dd_th1520.extras.is_empty());
 
         let rockchip = groups
             .iter()
@@ -348,8 +381,9 @@ mod tests {
             .find(|method| method.via == FlashViaDto::RkRoot)
             .expect("rk-root should exist");
         assert_eq!(rk_root.id, "rk-root");
+        assert_eq!(rk_root.target_kind, TargetKindDto::Rockusb);
         assert!(rk_root.needs_image);
-        assert!(rk_root.extra_roles.is_empty());
+        assert!(rk_root.extras.is_empty());
 
         let rk_loader = rockchip
             .flash_methods
@@ -357,8 +391,11 @@ mod tests {
             .find(|method| method.via == FlashViaDto::RkLoader)
             .expect("rk-loader should exist");
         assert_eq!(rk_loader.id, "rk-loader");
+        assert_eq!(rk_loader.target_kind, TargetKindDto::Rockusb);
         assert!(!rk_loader.needs_image);
-        assert_eq!(rk_loader.extra_roles, vec![ExtraRoleDto::Loader]);
+        assert_eq!(rk_loader.extras.len(), 1);
+        assert_eq!(rk_loader.extras[0].role, ExtraRoleDto::Loader);
+        assert_eq!(rk_loader.extras[0].hint, "rk35XX_spl_loader_*.bin");
 
         let rk_spi = rockchip
             .flash_methods
@@ -366,8 +403,11 @@ mod tests {
             .find(|method| method.via == FlashViaDto::RkSpi)
             .expect("rk-spi should exist");
         assert_eq!(rk_spi.id, "rk-spi");
+        assert_eq!(rk_spi.target_kind, TargetKindDto::Rockusb);
         assert!(!rk_spi.needs_image);
-        assert_eq!(rk_spi.extra_roles, vec![ExtraRoleDto::Uboot]);
+        assert_eq!(rk_spi.extras.len(), 1);
+        assert_eq!(rk_spi.extras[0].role, ExtraRoleDto::Uboot);
+        assert_eq!(rk_spi.extras[0].hint, "u-boot-rockchip-spi.bin");
 
         let rk_idbloader_uboot = rockchip
             .flash_methods
@@ -375,9 +415,14 @@ mod tests {
             .find(|method| method.via == FlashViaDto::RkIdbloaderUboot)
             .expect("rk-idbloader-uboot should exist");
         assert_eq!(rk_idbloader_uboot.id, "rk-idbloader-uboot");
+        assert_eq!(rk_idbloader_uboot.target_kind, TargetKindDto::Rockusb);
         assert!(!rk_idbloader_uboot.needs_image);
         assert_eq!(
-            rk_idbloader_uboot.extra_roles,
+            rk_idbloader_uboot
+                .extras
+                .iter()
+                .map(|extra| extra.role)
+                .collect::<Vec<_>>(),
             vec![ExtraRoleDto::Idbloader, ExtraRoleDto::Uboot]
         );
     }
@@ -484,11 +529,19 @@ mod tests {
         assert!(!k1_images.is_empty());
         assert!(k1_images.iter().all(|img| img.device == "k1"));
 
-        let jh7110_images = list_images(DeviceArchDto::Riscv, "jh7110".into())
-            .expect("jh7110 images should load");
+        let jh7110_images =
+            list_images(DeviceArchDto::Riscv, "jh7110".into()).expect("jh7110 images should load");
         assert!(jh7110_images.len() > 1);
-        assert!(jh7110_images.iter().any(|img| img.variant == "25-crimson-preview"));
-        assert!(jh7110_images.iter().any(|img| img.variant == "23-beige-preview"));
+        assert!(
+            jh7110_images
+                .iter()
+                .any(|img| img.variant == "25-crimson-preview")
+        );
+        assert!(
+            jh7110_images
+                .iter()
+                .any(|img| img.variant == "23-beige-preview")
+        );
         assert_eq!(jh7110_images[0].variant, "25-crimson-preview");
     }
 }

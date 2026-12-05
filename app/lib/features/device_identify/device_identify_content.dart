@@ -22,8 +22,8 @@ class DeviceIdentifyContent extends ConsumerStatefulWidget {
   });
 
   final ValueChanged<SelectedDevice> onConfirm;
-  final List<DeviceGroup>? groups;
-  final List<OnlineImage>? images;
+  final List<DeviceGroupDto>? groups;
+  final List<ImageDto>? images;
   final SelectedDevice? initialSelection;
 
   @override
@@ -32,11 +32,11 @@ class DeviceIdentifyContent extends ConsumerStatefulWidget {
 }
 
 class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
-  DeviceGroup? _selectedGroup;
+  DeviceGroupDto? _selectedGroup;
   String? _selectedModel;
   String? _selectedFlashVia;
   bool _useLocalImage = false;
-  OnlineImage? _selectedOnlineImage;
+  ImageDto? _selectedOnlineImage;
   String? _localImagePath;
   int _sectorSize = defaultSectorSize;
   final Map<String, Map<String, String>> _extraFilesByVia = {};
@@ -46,7 +46,8 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   void initState() {
     super.initState();
     final initial =
-        widget.initialSelection ?? ref.read(installerStateProvider).selectedDevice;
+        widget.initialSelection ??
+        ref.read(installerStateProvider).selectedDevice;
     if (initial != null) {
       _selectedGroup = initial.group;
       _selectedModel = initial.model;
@@ -57,7 +58,8 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       _selectedFlashVia = via;
       _selectedOnlineImage = initial.onlineImage;
       _sectorSize = initial.sectorSize;
-      if (initial.localImagePath != null && initial.localImagePath!.isNotEmpty) {
+      if (initial.localImagePath != null &&
+          initial.localImagePath!.isNotEmpty) {
         _useLocalImage = true;
         _localImagePath = initial.localImagePath;
       }
@@ -67,7 +69,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     }
   }
 
-  FlashMethod? get _activeMethod =>
+  FlashMethodDto? get _activeMethod =>
       _selectedGroup?.resolveFlashMethod(_selectedFlashVia);
 
   Map<String, String> get _currentExtraFiles {
@@ -86,13 +88,11 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final method = _activeMethod;
     if (method == null) return false;
     final extras = _currentExtraFiles;
-    return method.extraRoles.any(
-      (role) => (extras[role.slug] ?? '').isEmpty,
-    );
+    return method.extras.any((extra) => (extras[extra.slug] ?? '').isEmpty);
   }
 
-  OnlineImage? _resolveOnlineImage(
-    AsyncValue<AppResult<List<OnlineImage>>> asyncImages,
+  ImageDto? _resolveOnlineImage(
+    AsyncValue<AppResult<List<ImageDto>>> asyncImages,
   ) {
     if (asyncImages.isLoading) return null;
     final list = asyncImages.asData?.value.getOrNull();
@@ -105,22 +105,23 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   }
 
   bool _hasMissingOnlineImage(
-    AsyncValue<AppResult<List<OnlineImage>>> asyncImages,
+    AsyncValue<AppResult<List<ImageDto>>> asyncImages,
   ) {
     final method = _activeMethod;
     if (method == null || !method.needsImage || _useLocalImage) return false;
     return _resolveOnlineImage(asyncImages) == null;
   }
 
-  bool _canConfirmWith(AsyncValue<AppResult<List<OnlineImage>>> asyncImages) {
+  bool _canConfirmWith(AsyncValue<AppResult<List<ImageDto>>> asyncImages) {
     if (_selectedGroup == null || _selectedModel == null) return false;
     return !_hasMissingLocalImage &&
         !_hasMissingOnlineImage(asyncImages) &&
         !_hasMissingExtraFiles;
   }
 
-  void _selectDevice(DeviceGroup group, String model) {
-    final sameGroup = _selectedGroup != null &&
+  void _selectDevice(DeviceGroupDto group, String model) {
+    final sameGroup =
+        _selectedGroup != null &&
         _selectedGroup!.arch == group.arch &&
         _selectedGroup!.soc == group.soc;
     if (sameGroup && _selectedModel == model) {
@@ -131,8 +132,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       _selectedGroup = group;
       _selectedModel = model;
       if (!sameGroup) {
-        _selectedFlashVia =
-            group.flashMethods.isNotEmpty ? group.flashMethods.first.id : null;
+        _selectedFlashVia = group.flashMethods.isNotEmpty
+            ? group.flashMethods.first.id
+            : null;
         _useLocalImage = false;
         _selectedOnlineImage = null;
         _localImagePath = null;
@@ -187,23 +189,26 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     );
   }
 
-  Future<void> _pickExtraFile(FlashMethod method, ExtraFileRole role) {
+  Future<void> _pickExtraFile(
+    FlashMethodDto method,
+    ExtraRequirementDto extra,
+  ) {
     final l10n = context.l10n;
     final dialogTitle = l10n.selectExtraFileDialogTitle(
-      role.label(l10n),
-      role.hintFor(method.via),
+      extra.role.label(l10n),
+      extra.hint,
     );
     return _runFilePick(
       dialogTitle: dialogTitle,
       onPicked: (path) {
-        _extraFilesByVia.putIfAbsent(method.id, () => {})[role.slug] = path;
+        _extraFilesByVia.putIfAbsent(method.id, () => {})[extra.slug] = path;
       },
     );
   }
 
-  void _clearExtraFile(FlashMethod method, ExtraFileRole role) {
+  void _clearExtraFile(FlashMethodDto method, ExtraRequirementDto extra) {
     setState(() {
-      _extraFilesByVia[method.id]?.remove(role.slug);
+      _extraFilesByVia[method.id]?.remove(extra.slug);
     });
   }
 
@@ -214,7 +219,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     );
   }
 
-  void _handleConfirm(AsyncValue<AppResult<List<OnlineImage>>> asyncImages) {
+  void _handleConfirm(AsyncValue<AppResult<List<ImageDto>>> asyncImages) {
     final group = _selectedGroup;
     final model = _selectedModel;
     if (group == null || model == null || !_canConfirmWith(asyncImages)) {
@@ -225,9 +230,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final map = _currentExtraFiles;
     final extras = <String, String>{
       if (method != null)
-        for (final role in method.extraRoles)
-          if (map[role.slug] case final path? when path.isNotEmpty)
-            role.slug: path,
+        for (final extra in method.extras)
+          if (map[extra.slug] case final path? when path.isNotEmpty)
+            extra.slug: path,
     };
 
     final needsImage = method != null && method.needsImage;
@@ -252,18 +257,16 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final asyncGroups = widget.groups != null
-        ? AsyncData<AppResult<List<DeviceGroup>>>(Success(widget.groups!))
+        ? AsyncData<AppResult<List<DeviceGroupDto>>>(Success(widget.groups!))
         : ref.watch(deviceGroupsProvider);
     final group = _selectedGroup;
     final asyncImages = group == null
-        ? const AsyncData<AppResult<List<OnlineImage>>>(
-            Success(<OnlineImage>[]),
-          )
+        ? const AsyncData<AppResult<List<ImageDto>>>(Success(<ImageDto>[]))
         : (widget.images != null
-            ? AsyncData<AppResult<List<OnlineImage>>>(Success(widget.images!))
-            : ref.watch(
-                deviceImagesProvider((arch: group.arch, soc: group.soc)),
-              ));
+              ? AsyncData<AppResult<List<ImageDto>>>(Success(widget.images!))
+              : ref.watch(
+                  deviceImagesProvider((arch: group.arch, soc: group.soc)),
+                ));
     final hasDevice = group != null && _selectedModel != null;
     final activeMethod = _activeMethod;
 
@@ -282,7 +285,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
         Expanded(
           child: DeviceOptionsPane(
             hasDevice: hasDevice,
-            methods: _selectedGroup?.flashMethods ?? const <FlashMethod>[],
+            methods: _selectedGroup?.flashMethods ?? const <FlashMethodDto>[],
             activeMethod: activeMethod,
             useLocalImage: _useLocalImage,
             asyncImages: asyncImages,

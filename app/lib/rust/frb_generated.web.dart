@@ -39,6 +39,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceGroupDto dco_decode_device_group_dto(dynamic raw);
 
   @protected
+  ExtraRequirementDto dco_decode_extra_requirement_dto(dynamic raw);
+
+  @protected
   ExtraRoleDto dco_decode_extra_role_dto(dynamic raw);
 
   @protected
@@ -60,7 +63,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeviceGroupDto> dco_decode_list_device_group_dto(dynamic raw);
 
   @protected
-  List<ExtraRoleDto> dco_decode_list_extra_role_dto(dynamic raw);
+  List<ExtraRequirementDto> dco_decode_list_extra_requirement_dto(dynamic raw);
 
   @protected
   List<FlashMethodDto> dco_decode_list_flash_method_dto(dynamic raw);
@@ -108,6 +111,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceGroupDto sse_decode_device_group_dto(SseDeserializer deserializer);
 
   @protected
+  ExtraRequirementDto sse_decode_extra_requirement_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ExtraRoleDto sse_decode_extra_role_dto(SseDeserializer deserializer);
 
   @protected
@@ -131,7 +139,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<ExtraRoleDto> sse_decode_list_extra_role_dto(
+  List<ExtraRequirementDto> sse_decode_list_extra_requirement_dto(
     SseDeserializer deserializer,
   );
 
@@ -188,6 +196,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_extra_requirement_dto(
+    ExtraRequirementDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_extra_role_dto(ExtraRoleDto self, SseSerializer serializer);
 
   @protected
@@ -215,8 +229,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_extra_role_dto(
-    List<ExtraRoleDto> self,
+  void sse_encode_list_extra_requirement_dto(
+    List<ExtraRequirementDto> self,
     SseSerializer serializer,
   );
 

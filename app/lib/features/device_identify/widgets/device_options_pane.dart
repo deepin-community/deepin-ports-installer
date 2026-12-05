@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
+import '../../../core/models/target.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
@@ -26,9 +27,9 @@ enum _ImageSourceTab {
   local;
 
   String label(AppLocalizations l10n) => switch (this) {
-        _ImageSourceTab.online => l10n.imageSourceOnline,
-        _ImageSourceTab.local => l10n.imageSourceLocal,
-      };
+    _ImageSourceTab.online => l10n.imageSourceOnline,
+    _ImageSourceTab.local => l10n.imageSourceLocal,
+  };
 }
 
 /// Right-hand split-pane configuration view for selecting online/local image
@@ -60,35 +61,32 @@ class DeviceOptionsPane extends StatelessWidget {
   });
 
   final bool hasDevice;
-  final List<FlashMethod> methods;
-  final FlashMethod? activeMethod;
+  final List<FlashMethodDto> methods;
+  final FlashMethodDto? activeMethod;
   final bool useLocalImage;
-  final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
-  final OnlineImage? selectedOnlineImage;
+  final AsyncValue<AppResult<List<ImageDto>>> asyncImages;
+  final ImageDto? selectedOnlineImage;
   final String? localImagePath;
   final int sectorSize;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
   final bool canConfirm;
   final ValueChanged<bool> onToggleLocalImage;
-  final ValueChanged<OnlineImage> onSelectOnlineImage;
+  final ValueChanged<ImageDto> onSelectOnlineImage;
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
   final ValueChanged<int> onSelectSectorSize;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
-  final ValueChanged<ExtraFileRole> onPickExtraFile;
-  final ValueChanged<ExtraFileRole> onClearExtraFile;
+  final ValueChanged<ExtraRequirementDto> onPickExtraFile;
+  final ValueChanged<ExtraRequirementDto> onClearExtraFile;
   final VoidCallback onConfirm;
 
   Widget _buildConfirmButton(AppLocalizations l10n) {
     return FilledButton(
       onPressed: canConfirm ? onConfirm : null,
       style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         shape: const RoundedRectangleBorder(),
       ),
       child: Text(l10n.confirmLabel),
@@ -215,23 +213,23 @@ class _DeviceOptionsBody extends StatelessWidget {
     required this.confirmButton,
   });
 
-  final List<FlashMethod> methods;
-  final FlashMethod? activeMethod;
+  final List<FlashMethodDto> methods;
+  final FlashMethodDto? activeMethod;
   final bool useLocalImage;
-  final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
-  final OnlineImage? selectedOnlineImage;
+  final AsyncValue<AppResult<List<ImageDto>>> asyncImages;
+  final ImageDto? selectedOnlineImage;
   final String? localImagePath;
   final int sectorSize;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
-  final ValueChanged<OnlineImage> onSelectOnlineImage;
+  final ValueChanged<ImageDto> onSelectOnlineImage;
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
   final ValueChanged<int> onSelectSectorSize;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
-  final ValueChanged<ExtraFileRole> onPickExtraFile;
-  final ValueChanged<ExtraFileRole> onClearExtraFile;
+  final ValueChanged<ExtraRequirementDto> onPickExtraFile;
+  final ValueChanged<ExtraRequirementDto> onClearExtraFile;
   final Widget confirmButton;
 
   @override
@@ -306,7 +304,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (method.extraRoles.isNotEmpty) ...[
+                      if (method.extras.isNotEmpty) ...[
                         if (hasImageSection ||
                             showMethodSelector ||
                             showSectorSizeSelector)
@@ -320,15 +318,14 @@ class _DeviceOptionsBody extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        for (final (i, role) in method.extraRoles.indexed) ...[
+                        for (final (i, extra) in method.extras.indexed) ...[
                           if (i > 0) const SizedBox(height: 8),
                           _ExtraFileRow(
-                            via: method.via,
-                            role: role,
-                            selectedPath: extraFiles[role.slug],
+                            extra: extra,
+                            selectedPath: extraFiles[extra.slug],
                             disabled: isPickingFile,
-                            onPick: () => onPickExtraFile(role),
-                            onClear: () => onClearExtraFile(role),
+                            onPick: () => onPickExtraFile(extra),
+                            onClear: () => onClearExtraFile(extra),
                           ),
                         ],
                       ],
@@ -352,10 +349,7 @@ class _DeviceOptionsBody extends StatelessWidget {
 }
 
 class _Align4kCheckboxTile extends StatelessWidget {
-  const _Align4kCheckboxTile({
-    required this.checked,
-    required this.onChanged,
-  });
+  const _Align4kCheckboxTile({required this.checked, required this.onChanged});
 
   final bool checked;
   final ValueChanged<bool> onChanged;
@@ -422,7 +416,7 @@ class _FlashMethodButtonGroup extends StatelessWidget {
     required this.onSelectMethod,
   });
 
-  final List<FlashMethod> methods;
+  final List<FlashMethodDto> methods;
   final String selectedId;
   final ValueChanged<String> onSelectMethod;
 
@@ -441,7 +435,9 @@ class _FlashMethodButtonGroup extends StatelessWidget {
       top: isSelected || index == 0 ? side : BorderSide.none,
       bottom: isSelected
           ? side
-          : (nextSelected ? BorderSide.none : BorderSide(color: palette.border)),
+          : (nextSelected
+                ? BorderSide.none
+                : BorderSide(color: palette.border)),
     );
   }
 
@@ -472,15 +468,13 @@ class _FlashMethodOptionTile extends StatelessWidget {
     required this.onTap,
   });
 
-  final FlashMethod method;
+  final FlashMethodDto method;
   final bool isSelected;
   final Border border;
   final VoidCallback onTap;
 
   IconData _methodIcon() {
-    return method.via.targetKind.isUsb
-        ? Icons.usb_rounded
-        : Icons.storage_outlined;
+    return method.targetKind.isUsb ? Icons.usb_rounded : Icons.storage_outlined;
   }
 
   @override
@@ -535,16 +529,14 @@ class _FlashMethodOptionTile extends StatelessWidget {
 
 class _ExtraFileRow extends StatelessWidget {
   const _ExtraFileRow({
-    required this.via,
-    required this.role,
+    required this.extra,
     required this.selectedPath,
     required this.disabled,
     required this.onPick,
     required this.onClear,
   });
 
-  final FlashViaKind via;
-  final ExtraFileRole role;
+  final ExtraRequirementDto extra;
   final String? selectedPath;
   final bool disabled;
   final VoidCallback onPick;
@@ -554,7 +546,6 @@ class _ExtraFileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final hint = role.hintFor(via);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -562,7 +553,7 @@ class _ExtraFileRow extends StatelessWidget {
         Row(
           children: [
             Text(
-              role.label(l10n),
+              extra.role.label(l10n),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
@@ -570,12 +561,12 @@ class _ExtraFileRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            HelpBubbleIcon(message: hint),
+            HelpBubbleIcon(message: extra.hint),
           ],
         ),
         const SizedBox(height: 4),
         FilePickerField(
-          placeholder: l10n.selectFilePlaceholder(hint),
+          placeholder: l10n.selectFilePlaceholder(extra.hint),
           selectedPath: selectedPath,
           disabled: disabled,
           onPick: onPick,

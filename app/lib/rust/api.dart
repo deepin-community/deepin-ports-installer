@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `from_role`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `from_role`, `from_role`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 Future<List<DeviceGroupDto>> listDeviceGroups() =>
     RustLib.instance.api.crateApiListDeviceGroups();
@@ -62,6 +62,30 @@ class DeviceGroupDto {
           flashMethods == other.flashMethods;
 }
 
+class ExtraRequirementDto {
+  final ExtraRoleDto role;
+  final String slug;
+  final String hint;
+
+  const ExtraRequirementDto({
+    required this.role,
+    required this.slug,
+    required this.hint,
+  });
+
+  @override
+  int get hashCode => role.hashCode ^ slug.hashCode ^ hint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExtraRequirementDto &&
+          runtimeType == other.runtimeType &&
+          role == other.role &&
+          slug == other.slug &&
+          hint == other.hint;
+}
+
 enum ExtraRoleDto {
   loader,
   bootinfo,
@@ -76,15 +100,17 @@ enum ExtraRoleDto {
 class FlashMethodDto {
   final FlashViaDto via;
   final String id;
+  final TargetKindDto targetKind;
   final bool needsImage;
-  final List<ExtraRoleDto> extraRoles;
+  final List<ExtraRequirementDto> extras;
   final bool supportsSectorSize;
 
   const FlashMethodDto({
     required this.via,
     required this.id,
+    required this.targetKind,
     required this.needsImage,
-    required this.extraRoles,
+    required this.extras,
     required this.supportsSectorSize,
   });
 
@@ -92,8 +118,9 @@ class FlashMethodDto {
   int get hashCode =>
       via.hashCode ^
       id.hashCode ^
+      targetKind.hashCode ^
       needsImage.hashCode ^
-      extraRoles.hashCode ^
+      extras.hashCode ^
       supportsSectorSize.hashCode;
 
   @override
@@ -103,8 +130,9 @@ class FlashMethodDto {
           runtimeType == other.runtimeType &&
           via == other.via &&
           id == other.id &&
+          targetKind == other.targetKind &&
           needsImage == other.needsImage &&
-          extraRoles == other.extraRoles &&
+          extras == other.extras &&
           supportsSectorSize == other.supportsSectorSize;
 }
 
@@ -131,6 +159,7 @@ class ImageDto {
   final String variant;
   final BigInt sizeBytes;
   final String date;
+  final String formattedDate;
   final String link;
 
   const ImageDto({
@@ -139,6 +168,7 @@ class ImageDto {
     required this.variant,
     required this.sizeBytes,
     required this.date,
+    required this.formattedDate,
     required this.link,
   });
 
@@ -149,6 +179,7 @@ class ImageDto {
       variant.hashCode ^
       sizeBytes.hashCode ^
       date.hashCode ^
+      formattedDate.hashCode ^
       link.hashCode;
 
   @override
@@ -161,6 +192,7 @@ class ImageDto {
           variant == other.variant &&
           sizeBytes == other.sizeBytes &&
           date == other.date &&
+          formattedDate == other.formattedDate &&
           link == other.link;
 }
 

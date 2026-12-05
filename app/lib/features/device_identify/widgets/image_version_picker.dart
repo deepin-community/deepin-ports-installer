@@ -21,9 +21,9 @@ class ImageVersionPicker extends StatefulWidget {
     required this.onRetry,
   });
 
-  final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
-  final OnlineImage? selectedImage;
-  final ValueChanged<OnlineImage> onSelect;
+  final AsyncValue<AppResult<List<ImageDto>>> asyncImages;
+  final ImageDto? selectedImage;
+  final ValueChanged<ImageDto> onSelect;
   final VoidCallback onRetry;
 
   @override
@@ -94,7 +94,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
     }
   }
 
-  void _toggleMenu(List<OnlineImage> images) {
+  void _toggleMenu(List<ImageDto> images) {
     if (images.length <= 1) return;
     if (_isOpen) {
       _closeMenu();
@@ -130,7 +130,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
     }
   }
 
-  OnlineImage _effectiveImage(List<OnlineImage> images) {
+  ImageDto _effectiveImage(List<ImageDto> images) {
     final selected = widget.selectedImage;
     if (selected != null && images.contains(selected)) {
       return selected;
@@ -143,7 +143,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
     final palette = context.palette;
     final l10n = context.l10n;
 
-    return AsyncValueSwitcher<List<OnlineImage>>(
+    return AsyncValueSwitcher<List<ImageDto>>(
       value: widget.asyncImages,
       alignment: Alignment.centerLeft,
       loading: (_) => _StatusBox(
@@ -213,17 +213,23 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
 
         return OverlayPortal(
           controller: _controller,
-          overlayChildBuilder: (_) => _buildMenuOverlay(context, images, effective),
+          overlayChildBuilder: (_) =>
+              _buildMenuOverlay(context, images, effective),
           child: Material(
             color: palette.canvas,
             child: InkWell(
               onTap: canExpand ? () => _toggleMenu(images) : null,
               hoverColor: palette.surface,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: _isOpen ? palette.primaryBorder : palette.borderStrong,
+                    color: _isOpen
+                        ? palette.primaryBorder
+                        : palette.borderStrong,
                   ),
                 ),
                 child: Row(
@@ -264,8 +270,8 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
 
   Widget _buildMenuOverlay(
     BuildContext context,
-    List<OnlineImage> images,
-    OnlineImage effective,
+    List<ImageDto> images,
+    ImageDto effective,
   ) {
     final anchorRect = _anchorRect;
     if (anchorRect == null) return const SizedBox.shrink();
@@ -307,11 +313,8 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
           padding: EdgeInsets.zero,
           shrinkWrap: true,
           itemCount: images.length,
-          separatorBuilder: (_, _) => Divider(
-            height: 1,
-            thickness: 1,
-            color: palette.border,
-          ),
+          separatorBuilder: (_, _) =>
+              Divider(height: 1, thickness: 1, color: palette.border),
           itemBuilder: (_, index) {
             final image = images[index];
             final isSelected = image == effective;
@@ -346,10 +349,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
             bottom: openAbove
                 ? _overlaySize.height - anchorRect.top + verticalGap
                 : null,
-            child: FadeTransition(
-              opacity: _menuCurve,
-              child: menu,
-            ),
+            child: FadeTransition(opacity: _menuCurve, child: menu),
           ),
         ],
       ),
@@ -386,7 +386,7 @@ class _ImageSummaryColumn extends StatelessWidget {
     required this.variantColor,
   });
 
-  final OnlineImage image;
+  final ImageDto image;
   final bool isLatest;
   final Color variantColor;
 
@@ -454,7 +454,7 @@ class _ImageOptionRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final OnlineImage image;
+  final ImageDto image;
   final bool isLatest;
   final bool isSelected;
   final VoidCallback onTap;
@@ -476,17 +476,14 @@ class _ImageOptionRow extends StatelessWidget {
                 child: _ImageSummaryColumn(
                   image: image,
                   isLatest: isLatest,
-                  variantColor:
-                      isSelected ? palette.primaryText : palette.textStrong,
+                  variantColor: isSelected
+                      ? palette.primaryText
+                      : palette.textStrong,
                 ),
               ),
               if (isSelected) ...[
                 const SizedBox(width: 6),
-                Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: palette.primaryText,
-                ),
+                Icon(Icons.check_rounded, size: 16, color: palette.primaryText),
               ],
             ],
           ),

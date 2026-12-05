@@ -77,26 +77,28 @@ AsyncAppResult<T> _minLoading<T extends Object>(
   return result;
 }
 
-typedef DeviceImageKey = ({DeviceArch arch, String soc});
+typedef DeviceImageKey = ({DeviceArchDto arch, String soc});
 
-final deviceGroupsProvider = FutureProvider<AppResult<List<DeviceGroup>>>(
+final deviceGroupsProvider = FutureProvider<AppResult<List<DeviceGroupDto>>>(
   (ref) => _minLoading(ref.watch(installerCoreProvider).listDeviceGroups()),
   retry: _noRetry,
 );
 
 final deviceImagesProvider =
-    FutureProvider.family<AppResult<List<OnlineImage>>, DeviceImageKey>(
-  (ref, key) => _minLoading(
-    ref.watch(installerCoreProvider).listImages(arch: key.arch, soc: key.soc),
-  ),
-  retry: _noRetry,
-);
+    FutureProvider.family<AppResult<List<ImageDto>>, DeviceImageKey>(
+      (ref, key) => _minLoading(
+        ref
+            .watch(installerCoreProvider)
+            .listImages(arch: key.arch, soc: key.soc),
+      ),
+      retry: _noRetry,
+    );
 
 final targetsProvider =
-    FutureProvider.autoDispose<AppResult<List<TargetDevice>>>(
-  (ref) => _minLoading(ref.watch(installerCoreProvider).listTargets()),
-  retry: _noRetry,
-);
+    FutureProvider.autoDispose<AppResult<List<TargetDeviceDto>>>(
+      (ref) => _minLoading(ref.watch(installerCoreProvider).listTargets()),
+      retry: _noRetry,
+    );
 
 @immutable
 class InstallerState {
@@ -107,7 +109,7 @@ class InstallerState {
   });
 
   final ImageSource? selectedSource;
-  final TargetDevice? selectedTarget;
+  final TargetDeviceDto? selectedTarget;
   final FlashStatus? lastFlashStatus;
 
   SelectedDevice? get selectedDevice {
@@ -115,11 +117,11 @@ class InstallerState {
     return source is CatalogDeviceSource ? source.device : null;
   }
 
-  TargetKind? get requiredTargetKind {
+  TargetKindDto? get requiredTargetKind {
     final source = selectedSource;
     return switch (source) {
       CatalogDeviceSource(:final device) => device.requiredTargetKind,
-      LocalFileSource() => TargetKind.block,
+      LocalFileSource() => TargetKindDto.block,
       null => null,
     };
   }
@@ -137,7 +139,7 @@ class InstallerState {
           : selectedSource as ImageSource?,
       selectedTarget: identical(selectedTarget, _unset)
           ? this.selectedTarget
-          : selectedTarget as TargetDevice?,
+          : selectedTarget as TargetDeviceDto?,
       lastFlashStatus: identical(lastFlashStatus, _unset)
           ? this.lastFlashStatus
           : lastFlashStatus as FlashStatus?,
@@ -152,7 +154,8 @@ class InstallerNotifier extends Notifier<InstallerState> {
   void selectDevice(SelectedDevice device) {
     if (state.isFlashing) return;
     final requiredKind = device.requiredTargetKind;
-    final clearTarget = state.selectedTarget != null &&
+    final clearTarget =
+        state.selectedTarget != null &&
         requiredKind != null &&
         state.selectedTarget!.kind != requiredKind;
     state = state.copyWith(
@@ -164,8 +167,9 @@ class InstallerNotifier extends Notifier<InstallerState> {
 
   void selectLocalFile(String path, {String? displayName}) {
     if (state.isFlashing) return;
-    final clearTarget = state.selectedTarget != null &&
-        state.selectedTarget!.kind != TargetKind.block;
+    final clearTarget =
+        state.selectedTarget != null &&
+        state.selectedTarget!.kind != TargetKindDto.block;
     state = state.copyWith(
       selectedSource: LocalFileSource(path, displayName: displayName),
       selectedTarget: clearTarget ? null : _unset,
@@ -173,12 +177,9 @@ class InstallerNotifier extends Notifier<InstallerState> {
     );
   }
 
-  void selectTarget(TargetDevice target) {
+  void selectTarget(TargetDeviceDto target) {
     if (state.isFlashing) return;
-    state = state.copyWith(
-      selectedTarget: target,
-      lastFlashStatus: null,
-    );
+    state = state.copyWith(selectedTarget: target, lastFlashStatus: null);
   }
 
   AsyncAppResult<FlashStatus> startFlashPreview() async {
@@ -200,11 +201,8 @@ class InstallerNotifier extends Notifier<InstallerState> {
     state = state.copyWith(lastFlashStatus: null);
     final stream = guardResultStream(
       core.flash(source: source, target: target),
-      onError: (error, stackTrace) => FlashError(
-        '$error',
-        cause: error,
-        stackTrace: stackTrace,
-      ),
+      onError: (error, stackTrace) =>
+          FlashError('$error', cause: error, stackTrace: stackTrace),
     );
 
     final completer = Completer<AppResult<FlashStatus>>();

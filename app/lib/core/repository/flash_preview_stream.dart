@@ -17,27 +17,31 @@ typedef _PreviewTick = ({
 /// real flashing lands.
 Stream<AppResult<FlashStatus>> previewFlashStream({
   required ImageSource source,
-  required TargetDevice target,
+  required TargetDeviceDto target,
   Duration tickInterval = const Duration(milliseconds: 220),
 }) async* {
   final targetId = target.id;
   final sourceLabel = source.displayLabel;
-  final isExtraOnly = source is CatalogDeviceSource &&
+  final isExtraOnly =
+      source is CatalogDeviceSource &&
       !(source.device.selectedFlashMethod?.needsImage ?? true);
-  final isLocalImage = source is LocalFileSource ||
+  final isLocalImage =
+      source is LocalFileSource ||
       (source is CatalogDeviceSource &&
           source.device.localImagePath != null &&
           source.device.localImagePath!.isNotEmpty);
-  final selectedMethod =
-      source is CatalogDeviceSource ? source.device.selectedFlashMethod : null;
-  final sectorSuffix = source is CatalogDeviceSource &&
+  final selectedMethod = source is CatalogDeviceSource
+      ? source.device.selectedFlashMethod
+      : null;
+  final sectorSuffix =
+      source is CatalogDeviceSource &&
           (selectedMethod?.supportsSectorSize ?? false)
       ? ', ${source.device.sectorSize}B sectors'
       : '';
 
   final List<_PreviewTick> ticks;
   final int totalSteps;
-  final needsSync = target.kind == TargetKind.block;
+  final needsSync = target.kind == TargetKindDto.block;
 
   if (isExtraOnly) {
     totalSteps = needsSync ? 3 : 2;
@@ -134,8 +138,9 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
         ),
     ];
   } else {
-    final selectedOnline =
-        source is CatalogDeviceSource ? source.device.onlineImage : null;
+    final selectedOnline = source is CatalogDeviceSource
+        ? source.device.onlineImage
+        : null;
     final versionLabel = selectedOnline != null
         ? '${selectedOnline.variant} (${selectedOnline.formattedDate})'
         : 'latest online image';
