@@ -31,12 +31,36 @@ const MAX_WRITE_SECTORS: usize = 128;
 const WRITE_CHUNK_SIZE: usize = MAX_WRITE_SECTORS * SECTOR_SIZE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
-    Loader,
-    Root,
-    Spi,
-    IdbloaderUboot,
+pub(super) struct LbaSpec {
+    sector: u32,
+    role: Role,
+    max_bytes: Option<u64>,
 }
+
+pub(super) const ROOT: &[LbaSpec] = &[LbaSpec {
+    sector: ROOT_SECTOR,
+    role: Role::Root,
+    max_bytes: None,
+}];
+
+pub(super) const SPI: &[LbaSpec] = &[LbaSpec {
+    sector: SPI_UBOOT_SECTOR,
+    role: Role::Uboot,
+    max_bytes: None,
+}];
+
+pub(super) const IDBLOADER_UBOOT: &[LbaSpec] = &[
+    LbaSpec {
+        sector: IDBLOADER_SECTOR,
+        role: Role::Idbloader,
+        max_bytes: Some((UBOOT_SECTOR - IDBLOADER_SECTOR) as u64 * SECTOR_SIZE as u64),
+    },
+    LbaSpec {
+        sector: UBOOT_SECTOR,
+        role: Role::Uboot,
+        max_bytes: None,
+    },
+];
 
 struct LbaWrite<'a> {
     sector: u32,
@@ -44,39 +68,20 @@ struct LbaWrite<'a> {
     max_bytes: Option<u64>,
 }
 
-impl Mode {
-    fn build_writes(self, artifacts: &[Artifact]) -> Result<Vec<LbaWrite<'_>>, Error> {
-        match self {
-            Mode::Root => Ok(vec![LbaWrite {
-                sector: ROOT_SECTOR,
-                artifact: require_artifact(artifacts, Role::Root)?,
-                max_bytes: None,
-            }]),
-            Mode::Spi => Ok(vec![LbaWrite {
-                sector: SPI_UBOOT_SECTOR,
-                artifact: require_artifact(artifacts, Role::Uboot)?,
-                max_bytes: None,
-            }]),
-            Mode::IdbloaderUboot => {
-                let max_idbloader = u64::from(UBOOT_SECTOR - IDBLOADER_SECTOR) * SECTOR_SIZE as u64;
-                Ok(vec![
-                    LbaWrite {
-                        sector: IDBLOADER_SECTOR,
-                        artifact: require_artifact(artifacts, Role::Idbloader)?,
-                        max_bytes: Some(max_idbloader),
-                    },
-                    LbaWrite {
-                        sector: UBOOT_SECTOR,
-                        artifact: require_artifact(artifacts, Role::Uboot)?,
-                        max_bytes: None,
-                    },
-                ])
-            }
-            Mode::Loader => Err(Error::InvalidPlan(
-                "rk-loader does not produce LBA writes".into(),
-            )),
-        }
-    }
+fn resolve_writes<'a>(
+    specs: &[LbaSpec],
+    artifacts: &'a [Artifact],
+) -> Result<Vec<LbaWrite<'a>>, Error> {
+    specs
+        .iter()
+        .map(|spec| {
+            Ok(LbaWrite {
+                sector: spec.sector,
+                artifact: require_artifact(artifacts, spec.role)?,
+                max_bytes: spec.max_bytes,
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,8 +111,8 @@ impl BootBlob {
         let header =
             RkBootHeader::from_bytes(header_bytes).ok_or_else(|| invalid("invalid header"))?;
 
-        let mut blobs = Self::parse_entry(header.entry_471, CODE_471, bytes)
-            .map_err(|err| invalid(&err))?;
+        let mut blobs =
+            Self::parse_entry(header.entry_471, CODE_471, bytes).map_err(|err| invalid(&err))?;
         blobs.extend(
             Self::parse_entry(header.entry_472, CODE_472, bytes).map_err(|err| invalid(&err))?,
         );
@@ -179,24 +184,27 @@ async fn open_device(target: &Path) -> Result<rockusb::nusb::Device, Error> {
     Ok(device)
 }
 
-pub(super) async fn write(
-    mode: Mode,
+pub(super) async fn load_loader(
     plan: &FlashPlan,
     mut progress: impl FnMut(FlashUpdate),
 ) -> Result<(), Error> {
-    if mode == Mode::Loader {
-        let loader = require_artifact(&plan.artifacts, Role::Loader)?;
-        let bytes = tokio::fs::read(&loader.path)
-            .await
-            .map_err(|source| fsx::Error::read(&loader.path, source))?;
-        let blobs = BootBlob::parse_loader(&loader.path, &bytes)?;
-        let total = blobs.iter().map(|blob| blob.data.len() as u64).sum();
-        let mut device = open_device(&plan.target).await?;
-        let mut progress = Progress::new(Some(total), &mut progress);
-        return download_boot(&mut device, &blobs, &mut progress).await;
-    }
+    let loader = require_artifact(&plan.artifacts, Role::Loader)?;
+    let bytes = tokio::fs::read(&loader.path)
+        .await
+        .map_err(|source| fsx::Error::read(&loader.path, source))?;
+    let blobs = BootBlob::parse_loader(&loader.path, &bytes)?;
+    let total = blobs.iter().map(|blob| blob.data.len() as u64).sum();
+    let mut device = open_device(&plan.target).await?;
+    let mut progress = Progress::new(Some(total), &mut progress);
+    download_boot(&mut device, &blobs, &mut progress).await
+}
 
-    let specs = mode.build_writes(&plan.artifacts)?;
+pub(super) async fn write_lba(
+    specs: &[LbaSpec],
+    plan: &FlashPlan,
+    mut progress: impl FnMut(FlashUpdate),
+) -> Result<(), Error> {
+    let specs = resolve_writes(specs, &plan.artifacts)?;
     let mut writes = Vec::with_capacity(specs.len());
     let mut total = 0u64;
     for spec in specs {
@@ -228,7 +236,15 @@ pub(super) async fn write(
 
     let mut buffer = vec![0u8; WRITE_CHUNK_SIZE];
     for (sector, path, mut file) in writes {
-        write_lba_file(&mut device, path, &mut file, sector, &mut buffer, &mut progress).await?;
+        write_lba_file(
+            &mut device,
+            path,
+            &mut file,
+            sector,
+            &mut buffer,
+            &mut progress,
+        )
+        .await?;
     }
 
     device
@@ -338,18 +354,18 @@ mod tests {
     #[test]
     fn builds_writes_for_all_rk_lba_modes() {
         let root_only = [artifact(Role::Root, 512)];
-        let writes = Mode::Root.build_writes(&root_only).unwrap();
+        let writes = resolve_writes(ROOT, &root_only).unwrap();
         assert_eq!(writes.len(), 1);
         assert_eq!(writes[0].sector, ROOT_SECTOR);
         assert_eq!(writes[0].max_bytes, None);
 
         let spi_only = [artifact(Role::Uboot, 512)];
-        let writes = Mode::Spi.build_writes(&spi_only).unwrap();
+        let writes = resolve_writes(SPI, &spi_only).unwrap();
         assert_eq!(writes.len(), 1);
         assert_eq!(writes[0].sector, SPI_UBOOT_SECTOR);
 
         let idb_uboot = [artifact(Role::Idbloader, 512), artifact(Role::Uboot, 1024)];
-        let writes = Mode::IdbloaderUboot.build_writes(&idb_uboot).unwrap();
+        let writes = resolve_writes(IDBLOADER_UBOOT, &idb_uboot).unwrap();
         assert_eq!(writes.len(), 2);
         assert_eq!(writes[0].sector, IDBLOADER_SECTOR);
         assert_eq!(
@@ -376,8 +392,7 @@ mod tests {
 
         let mut empty_header = vec![0u8; size_of::<RkBootHeaderBytes>()];
         empty_header[0..4].copy_from_slice(b"BOOT");
-        empty_header[4..6]
-            .copy_from_slice(&(size_of::<RkBootHeaderBytes>() as u16).to_le_bytes());
+        empty_header[4..6].copy_from_slice(&(size_of::<RkBootHeaderBytes>() as u16).to_le_bytes());
         assert!(matches!(
             BootBlob::parse_loader(path, &empty_header),
             Err(Error::InvalidPlan(_))

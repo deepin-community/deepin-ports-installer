@@ -24,31 +24,29 @@ use crate::Error;
 
 const DEFAULT_MAX_DOWNLOAD: u32 = 256 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
-    Standard,
-    Th1520,
-    Spacemit,
+#[derive(Clone, Copy)]
+pub(super) struct Recipe(fn(&[Artifact]) -> Result<Vec<Step>, Error>);
+
+pub(super) const STANDARD: Recipe = Recipe(standard_steps);
+pub(super) const TH1520: Recipe = Recipe(th1520_steps);
+pub(super) const SPACEMIT: Recipe = Recipe(spacemit::steps);
+
+fn standard_steps(artifacts: &[Artifact]) -> Result<Vec<Step>, Error> {
+    Ok(vec![
+        Step::flash(artifacts, "boot", Role::Boot)?,
+        Step::flash(artifacts, "root", Role::Root)?,
+    ])
 }
 
-impl Mode {
-    fn build_steps(self, artifacts: &[Artifact]) -> Result<Vec<Step>, Error> {
-        match self {
-            Mode::Standard => Ok(vec![
-                Step::flash(artifacts, "boot", Role::Boot)?,
-                Step::flash(artifacts, "root", Role::Root)?,
-            ]),
-            Mode::Th1520 => Ok(vec![
-                Step::flash(artifacts, "ram", Role::Uboot)?,
-                Step::RebootAndReconnect,
-                Step::flash(artifacts, "uboot", Role::Uboot)?,
-                Step::flash(artifacts, "boot", Role::Boot)?,
-                Step::flash(artifacts, "root", Role::Root)?,
-                Step::Reboot,
-            ]),
-            Mode::Spacemit => spacemit::steps(artifacts),
-        }
-    }
+fn th1520_steps(artifacts: &[Artifact]) -> Result<Vec<Step>, Error> {
+    Ok(vec![
+        Step::flash(artifacts, "ram", Role::Uboot)?,
+        Step::RebootAndReconnect,
+        Step::flash(artifacts, "uboot", Role::Uboot)?,
+        Step::flash(artifacts, "boot", Role::Boot)?,
+        Step::flash(artifacts, "root", Role::Root)?,
+        Step::Reboot,
+    ])
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -98,11 +96,11 @@ impl Step {
 }
 
 pub(super) async fn write(
-    mode: Mode,
+    recipe: Recipe,
     plan: &FlashPlan,
     mut progress: impl FnMut(FlashUpdate),
 ) -> Result<(), Error> {
-    let steps = mode.build_steps(&plan.artifacts)?;
+    let steps = (recipe.0)(&plan.artifacts)?;
     FastbootSession::run_all(&plan.target, &steps, &mut progress).await
 }
 
@@ -226,7 +224,12 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
         self.download_raw(path, &mut file, size).await
     }
 
-    async fn flash_file(&mut self, partition: &str, path: &Path, file_size: u64) -> Result<(), Error> {
+    async fn flash_file(
+        &mut self,
+        partition: &str,
+        path: &Path,
+        file_size: u64,
+    ) -> Result<(), Error> {
         let max_download = self.max_download().await?;
         let splits = prepare_splits(path, file_size, max_download).await?;
         let mut file = File::open(path)

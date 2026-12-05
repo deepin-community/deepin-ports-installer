@@ -191,31 +191,19 @@ pub(crate) async fn write(
 ) -> Result<(), Error> {
     match plan.via {
         FlashVia::DdWhole | FlashVia::IsoWrite => whole::write(plan, &mut progress).await,
-        FlashVia::DdBootRoot => {
-            partitions::write(partitions::Mode::BootRoot, plan, &mut progress).await
-        }
-        FlashVia::DdEfiRoot => {
-            partitions::write(partitions::Mode::EfiRoot, plan, &mut progress).await
-        }
-        FlashVia::DdRoot => partitions::write(partitions::Mode::Root, plan, &mut progress).await,
-        FlashVia::DdTh1520 => {
-            partitions::write(partitions::Mode::Th1520, plan, &mut progress).await
-        }
-        FlashVia::DdA733 => partitions::write(partitions::Mode::A733, plan, &mut progress).await,
-        FlashVia::Fastboot => {
-            fastboot::write(fastboot::Mode::Standard, plan, &mut progress).await
-        }
-        FlashVia::FastbootTh1520 => {
-            fastboot::write(fastboot::Mode::Th1520, plan, &mut progress).await
-        }
+        FlashVia::DdBootRoot => partitions::write(partitions::BOOT_ROOT, plan, &mut progress).await,
+        FlashVia::DdEfiRoot => partitions::write(partitions::EFI_ROOT, plan, &mut progress).await,
+        FlashVia::DdRoot => partitions::write(partitions::ROOT, plan, &mut progress).await,
+        FlashVia::DdTh1520 => partitions::write(partitions::TH1520, plan, &mut progress).await,
+        FlashVia::DdA733 => partitions::write(partitions::A733, plan, &mut progress).await,
+        FlashVia::Fastboot => fastboot::write(fastboot::STANDARD, plan, &mut progress).await,
+        FlashVia::FastbootTh1520 => fastboot::write(fastboot::TH1520, plan, &mut progress).await,
         FlashVia::FastbootSpacemit => {
-            fastboot::write(fastboot::Mode::Spacemit, plan, &mut progress).await
+            fastboot::write(fastboot::SPACEMIT, plan, &mut progress).await
         }
-        FlashVia::RkLoader => rk::write(rk::Mode::Loader, plan, &mut progress).await,
-        FlashVia::RkRoot => rk::write(rk::Mode::Root, plan, &mut progress).await,
-        FlashVia::RkSpi => rk::write(rk::Mode::Spi, plan, &mut progress).await,
-        FlashVia::RkIdbloaderUboot => {
-            rk::write(rk::Mode::IdbloaderUboot, plan, &mut progress).await
-        }
+        FlashVia::RkLoader => rk::load_loader(plan, &mut progress).await,
+        FlashVia::RkRoot => rk::write_lba(rk::ROOT, plan, &mut progress).await,
+        FlashVia::RkSpi => rk::write_lba(rk::SPI, plan, &mut progress).await,
+        FlashVia::RkIdbloaderUboot => rk::write_lba(rk::IDBLOADER_UBOOT, plan, &mut progress).await,
     }
 }

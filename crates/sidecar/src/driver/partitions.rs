@@ -28,16 +28,16 @@ const A733_BOOT0_OFFSET: u64 = 256 * 512;
 const A733_UBOOT_OFFSET: u64 = 24576 * 512;
 const A733_ROOT_OFFSET: u64 = 65536 * 512;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
-    BootRoot,
-    EfiRoot,
-    Root,
-    Th1520,
-    A733,
-}
+#[derive(Clone, Copy)]
+pub(super) struct LayoutRecipe(fn(&[Artifact], &mut LayoutBuilder) -> Result<(), Error>);
 
-impl Mode {
+pub(super) const ROOT: LayoutRecipe = LayoutRecipe(root_layout);
+pub(super) const BOOT_ROOT: LayoutRecipe = LayoutRecipe(boot_root_layout);
+pub(super) const EFI_ROOT: LayoutRecipe = LayoutRecipe(efi_root_layout);
+pub(super) const TH1520: LayoutRecipe = LayoutRecipe(th1520_layout);
+pub(super) const A733: LayoutRecipe = LayoutRecipe(a733_layout);
+
+impl LayoutRecipe {
     async fn partition_target(self, plan: &FlashPlan) -> Result<PreparedDisk, Error> {
         let plan = plan.clone();
         let sector_size = plan.sector_size;
@@ -102,71 +102,73 @@ impl Mode {
         sector_size: SectorSize,
     ) -> Result<Layout, Error> {
         let mut builder = LayoutBuilder::new(first_usable, last_usable, sector_size);
-
-        match self {
-            Mode::Root => {
-                let root = require_artifact(artifacts, Role::Root)?;
-                builder.add_rest("root", TYPE_LINUX_FS, root)?;
-            }
-            Mode::BootRoot => {
-                let boot = require_artifact(artifacts, Role::Boot)?;
-                let root = require_artifact(artifacts, Role::Root)?;
-                let boot_sectors = builder.gib(2).max(builder.sectors_for(boot.size));
-                builder.add_fixed("boot", TYPE_LINUX_FS, boot_sectors, Some(boot))?;
-                builder.add_rest("root", TYPE_LINUX_FS, root)?;
-            }
-            Mode::EfiRoot => {
-                let efi = require_artifact(artifacts, Role::Efi)?;
-                let root = require_artifact(artifacts, Role::Root)?;
-                let efi_sectors = builder.mib(512).max(builder.sectors_for(efi.size));
-                builder.add_fixed("efi", TYPE_EFI_SYSTEM, efi_sectors, Some(efi))?;
-                builder.add_rest("root", TYPE_LINUX_FS, root)?;
-            }
-            Mode::Th1520 => {
-                let boot = require_artifact(artifacts, Role::Boot)?;
-                let root = require_artifact(artifacts, Role::Root)?;
-                let reserved_sectors = builder.mib(2);
-                let boot_sectors = builder.mib(500).max(builder.sectors_for(boot.size));
-                let swap_sectors = builder.gib(4);
-                builder.add_fixed("reserved", TYPE_LINUX_FS, reserved_sectors, None)?;
-                builder.add_fixed("boot", TYPE_LINUX_FS, boot_sectors, Some(boot))?;
-                builder.add_fixed("swap", TYPE_LINUX_SWAP, swap_sectors, None)?;
-                builder.add_rest("root", TYPE_LINUX_FS, root)?;
-            }
-            Mode::A733 => {
-                let boot0 = require_artifact(artifacts, Role::Boot0)?;
-                let uboot = require_artifact(artifacts, Role::Uboot)?;
-                let root = require_artifact(artifacts, Role::Root)?;
-
-                let boot0_sector = A733_BOOT0_OFFSET / builder.sector_size;
-                let uboot_sector = A733_UBOOT_OFFSET / builder.sector_size;
-                let root_sector = A733_ROOT_OFFSET / builder.sector_size;
-
-                if boot0_sector < builder.first_usable {
-                    return Err(Error::InvalidPlan(
-                        "a733 boot0 sector overlaps the primary GPT header".into(),
-                    ));
-                }
-                if builder.sectors_for(boot0.size) > uboot_sector - boot0_sector {
-                    return Err(Error::InvalidPlan(
-                        "a733 boot0 image exceeds the gap before uboot".into(),
-                    ));
-                }
-                if builder.sectors_for(uboot.size) > root_sector - uboot_sector {
-                    return Err(Error::InvalidPlan(
-                        "a733 uboot image exceeds the gap before root partition".into(),
-                    ));
-                }
-
-                builder.add_raw_region(boot0_sector, uboot_sector - boot0_sector, boot0);
-                builder.add_raw_region(uboot_sector, root_sector - uboot_sector, uboot);
-                builder.seek_to_byte(A733_ROOT_OFFSET);
-                builder.add_rest("root", TYPE_LINUX_FS, root)?;
-            }
-        }
-
+        (self.0)(artifacts, &mut builder)?;
         Ok(builder.finish())
     }
+}
+
+fn root_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<(), Error> {
+    let root = require_artifact(artifacts, Role::Root)?;
+    builder.add_rest("root", TYPE_LINUX_FS, root)
+}
+
+fn boot_root_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<(), Error> {
+    let boot = require_artifact(artifacts, Role::Boot)?;
+    let root = require_artifact(artifacts, Role::Root)?;
+    let boot_sectors = builder.gib(2).max(builder.sectors_for(boot.size));
+    builder.add_fixed("boot", TYPE_LINUX_FS, boot_sectors, Some(boot))?;
+    builder.add_rest("root", TYPE_LINUX_FS, root)
+}
+
+fn efi_root_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<(), Error> {
+    let efi = require_artifact(artifacts, Role::Efi)?;
+    let root = require_artifact(artifacts, Role::Root)?;
+    let efi_sectors = builder.mib(512).max(builder.sectors_for(efi.size));
+    builder.add_fixed("efi", TYPE_EFI_SYSTEM, efi_sectors, Some(efi))?;
+    builder.add_rest("root", TYPE_LINUX_FS, root)
+}
+
+fn th1520_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<(), Error> {
+    let boot = require_artifact(artifacts, Role::Boot)?;
+    let root = require_artifact(artifacts, Role::Root)?;
+    let reserved_sectors = builder.mib(2);
+    let boot_sectors = builder.mib(500).max(builder.sectors_for(boot.size));
+    let swap_sectors = builder.gib(4);
+    builder.add_fixed("reserved", TYPE_LINUX_FS, reserved_sectors, None)?;
+    builder.add_fixed("boot", TYPE_LINUX_FS, boot_sectors, Some(boot))?;
+    builder.add_fixed("swap", TYPE_LINUX_SWAP, swap_sectors, None)?;
+    builder.add_rest("root", TYPE_LINUX_FS, root)
+}
+
+fn a733_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<(), Error> {
+    let boot0 = require_artifact(artifacts, Role::Boot0)?;
+    let uboot = require_artifact(artifacts, Role::Uboot)?;
+    let root = require_artifact(artifacts, Role::Root)?;
+
+    let boot0_sector = A733_BOOT0_OFFSET / builder.sector_size;
+    let uboot_sector = A733_UBOOT_OFFSET / builder.sector_size;
+    let root_sector = A733_ROOT_OFFSET / builder.sector_size;
+
+    if boot0_sector < builder.first_usable {
+        return Err(Error::InvalidPlan(
+            "a733 boot0 sector overlaps the primary GPT header".into(),
+        ));
+    }
+    if builder.sectors_for(boot0.size) > uboot_sector - boot0_sector {
+        return Err(Error::InvalidPlan(
+            "a733 boot0 image exceeds the gap before uboot".into(),
+        ));
+    }
+    if builder.sectors_for(uboot.size) > root_sector - uboot_sector {
+        return Err(Error::InvalidPlan(
+            "a733 uboot image exceeds the gap before root partition".into(),
+        ));
+    }
+
+    builder.add_raw_region(boot0_sector, uboot_sector - boot0_sector, boot0);
+    builder.add_raw_region(uboot_sector, root_sector - uboot_sector, uboot);
+    builder.seek_to_byte(A733_ROOT_OFFSET);
+    builder.add_rest("root", TYPE_LINUX_FS, root)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -376,11 +378,12 @@ impl LayoutBuilder {
 }
 
 pub(super) async fn write(
-    mode: Mode,
+    recipe: LayoutRecipe,
     plan: &FlashPlan,
     mut progress: impl FnMut(FlashUpdate),
 ) -> Result<(), Error> {
-    mode.partition_target(plan)
+    recipe
+        .partition_target(plan)
         .await?
         .write_all(&plan.target, &mut progress)
         .await
@@ -414,7 +417,7 @@ mod tests {
     fn builds_boot_root_and_efi_root_layouts_for_512_and_4k_sectors() {
         let boot_root = [artifact(Role::Boot, 1024), artifact(Role::Root, 4096)];
         let last_512 = 20_000_000;
-        let layout = Mode::BootRoot
+        let layout = BOOT_ROOT
             .build_layout(&boot_root, 34, last_512, SectorSize::Bytes512)
             .unwrap();
         assert_eq!(layout.partitions.len(), 2);
@@ -431,7 +434,7 @@ mod tests {
 
         let efi_root = [artifact(Role::Efi, 1024), artifact(Role::Root, 4096)];
         let last_4k = 2_000_000;
-        let layout = Mode::EfiRoot
+        let layout = EFI_ROOT
             .build_layout(&efi_root, 6, last_4k, SectorSize::Bytes4096)
             .unwrap();
         assert_eq!(layout.partitions[0].name, "efi");
@@ -448,7 +451,7 @@ mod tests {
     fn builds_th1520_layout_with_reserved_and_swap_partitions() {
         let artifacts = [artifact(Role::Boot, 1024), artifact(Role::Root, 4096)];
         let last_lba = 30_000_000;
-        let layout = Mode::Th1520
+        let layout = TH1520
             .build_layout(&artifacts, 34, last_lba, SectorSize::Bytes512)
             .unwrap();
 
@@ -468,7 +471,7 @@ mod tests {
             artifact(Role::Uboot, 2048),
             artifact(Role::Root, 4096),
         ];
-        let layout = Mode::A733
+        let layout = A733
             .build_layout(&artifacts, 34, 200_000, SectorSize::Bytes512)
             .unwrap();
         assert_eq!(layout.partitions.len(), 1);
@@ -484,7 +487,7 @@ mod tests {
             artifact(Role::Root, 4096),
         ];
         assert!(matches!(
-            Mode::A733.build_layout(&oversized_boot0, 34, 200_000, SectorSize::Bytes512),
+            A733.build_layout(&oversized_boot0, 34, 200_000, SectorSize::Bytes512),
             Err(Error::InvalidPlan(_))
         ));
 
@@ -494,7 +497,7 @@ mod tests {
             artifact(Role::Root, 4096),
         ];
         assert!(matches!(
-            Mode::A733.build_layout(&oversized_uboot, 34, 200_000, SectorSize::Bytes512),
+            A733.build_layout(&oversized_uboot, 34, 200_000, SectorSize::Bytes512),
             Err(Error::InvalidPlan(_))
         ));
     }
@@ -503,7 +506,7 @@ mod tests {
     fn rejects_undersized_disk_for_partition() {
         let artifacts = [artifact(Role::Root, 100 * 512)];
         assert!(matches!(
-            Mode::Root.build_layout(&artifacts, 34, 50, SectorSize::Bytes512),
+            ROOT.build_layout(&artifacts, 34, 50, SectorSize::Bytes512),
             Err(Error::InvalidPlan(_))
         ));
     }
@@ -528,7 +531,7 @@ mod tests {
             }],
         };
 
-        let mut prepared = Mode::Root.partition_target(&plan).await.unwrap();
+        let mut prepared = ROOT.partition_target(&plan).await.unwrap();
         prepared.writes[0].max_bytes = 512;
         fs::write(&source_path, vec![0xCDu8; 1024]).unwrap();
 
@@ -561,7 +564,7 @@ mod tests {
         };
 
         let mut reports = Vec::new();
-        write(Mode::Root, &plan, |update| reports.push(update))
+        write(ROOT, &plan, |update| reports.push(update))
             .await
             .unwrap();
         assert_eq!(reports.last(), Some(&FlashUpdate::Sync));
@@ -579,9 +582,6 @@ mod tests {
         assert_eq!(root_entry.starting_lba * 4096, 24_576);
 
         let disk = fs::read(&target_path).unwrap();
-        assert_eq!(
-            &disk[24_576..24_576 + payload.len()],
-            payload.as_slice()
-        );
+        assert_eq!(&disk[24_576..24_576 + payload.len()], payload.as_slice());
     }
 }
