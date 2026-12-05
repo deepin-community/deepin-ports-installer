@@ -275,14 +275,11 @@ class _DeviceOptionsBody extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        for (final (i, option) in methods.indexed) ...[
-                          if (i > 0) const SizedBox(height: 6),
-                          _FlashMethodOptionTile(
-                            method: option,
-                            isSelected: option.id == method.id,
-                            onTap: () => onSelectMethod(option.id),
-                          ),
-                        ],
+                        _FlashMethodButtonGroup(
+                          methods: methods,
+                          selectedId: method.id,
+                          onSelectMethod: onSelectMethod,
+                        ),
                       ],
                       if (method.extraRoles.isNotEmpty) ...[
                         if (hasImageSection || showMethodSelector)
@@ -327,15 +324,66 @@ class _DeviceOptionsBody extends StatelessWidget {
   }
 }
 
+class _FlashMethodButtonGroup extends StatelessWidget {
+  const _FlashMethodButtonGroup({
+    required this.methods,
+    required this.selectedId,
+    required this.onSelectMethod,
+  });
+
+  final List<FlashMethod> methods;
+  final String selectedId;
+  final ValueChanged<String> onSelectMethod;
+
+  Border _borderFor(AppPalette palette, int index) {
+    final isSelected = methods[index].id == selectedId;
+    final nextSelected =
+        index + 1 < methods.length && methods[index + 1].id == selectedId;
+
+    final side = BorderSide(
+      color: isSelected ? palette.primaryBorder : palette.border,
+    );
+
+    return Border(
+      left: side,
+      right: side,
+      top: isSelected || index == 0 ? side : BorderSide.none,
+      bottom: isSelected
+          ? side
+          : (nextSelected ? BorderSide.none : BorderSide(color: palette.border)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, option) in methods.indexed)
+          _FlashMethodOptionTile(
+            method: option,
+            isSelected: option.id == selectedId,
+            border: _borderFor(palette, i),
+            onTap: () => onSelectMethod(option.id),
+          ),
+      ],
+    );
+  }
+}
+
 class _FlashMethodOptionTile extends StatelessWidget {
   const _FlashMethodOptionTile({
     required this.method,
     required this.isSelected,
+    required this.border,
     required this.onTap,
   });
 
   final FlashMethod method;
   final bool isSelected;
+  final Border border;
   final VoidCallback onTap;
 
   IconData _methodIcon() {
@@ -356,11 +404,7 @@ class _FlashMethodOptionTile extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: isSelected ? palette.primaryBorder : palette.border,
-            ),
-          ),
+          decoration: BoxDecoration(border: border),
           child: Row(
             children: [
               Icon(

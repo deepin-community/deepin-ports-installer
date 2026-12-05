@@ -318,6 +318,18 @@ void main() {
     expect(find.text('Flash method'), findsOneWidget);
     expect(find.text('RockUSB Root Image'), findsOneWidget);
     expect(find.text('RockUSB SPL Loader'), findsOneWidget);
+    final firstMethodTile = find.ancestor(
+      of: find.text('RockUSB Root Image'),
+      matching: find.byType(InkWell),
+    );
+    final secondMethodTile = find.ancestor(
+      of: find.text('Disk Write (Root)'),
+      matching: find.byType(InkWell),
+    );
+    expect(
+      tester.getBottomLeft(firstMethodTile).dy,
+      tester.getTopLeft(secondMethodTile).dy,
+    );
     expect(find.byIcon(Icons.radio_button_checked), findsNothing);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('Online'), findsOneWidget);
