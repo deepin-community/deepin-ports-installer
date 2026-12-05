@@ -12,8 +12,8 @@ use rockfile::boot::{
 use rockusb::device::{DeviceAsync, TransportAsync};
 use rockusb::protocol::ResetOpcode;
 use shared::catalog::{Artifact, FlashVia, Role};
-use shared::fsx::{self, Amount};
-use shared::protocol::FlashPlan;
+use shared::fsx;
+use shared::protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time::sleep;
@@ -71,7 +71,7 @@ fn build_writes(plan: &FlashPlan) -> Result<Vec<(u32, &Artifact, Option<u64>)>> 
     }
 }
 
-pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) -> Result<()> {
+pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
     if plan.via == FlashVia::RkLoader {
         let loader = Artifact::by_role(&plan.artifacts, Role::Loader)?;
         let blobs = parse_loader(&loader.path)?;
@@ -216,7 +216,7 @@ async fn download_boot<T, F>(
 ) -> Result<()>
 where
     T: TransportAsync,
-    F: FnMut(Amount) + ?Sized,
+    F: FnMut(FlashUpdate) + ?Sized,
 {
     for blob in blobs {
         device
@@ -248,7 +248,7 @@ async fn write_lba_file<T, F>(
 ) -> Result<()>
 where
     T: TransportAsync,
-    F: FnMut(Amount) + ?Sized,
+    F: FnMut(FlashUpdate) + ?Sized,
 {
     loop {
         let read = read_chunk(file, path, buffer).await?;

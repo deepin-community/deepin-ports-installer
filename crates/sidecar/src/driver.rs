@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use shared::fsx::{self, Amount};
-use shared::protocol::FlashPlan;
+use shared::protocol::{FlashPlan, FlashUpdate};
 use shared::targets::rockusb::DeviceInfo;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -35,7 +35,7 @@ pub(super) struct Progress<'a, F: ?Sized> {
     report: &'a mut F,
 }
 
-impl<'a, F: FnMut(Amount) + ?Sized> Progress<'a, F> {
+impl<'a, F: FnMut(FlashUpdate) + ?Sized> Progress<'a, F> {
     pub(super) fn new(total: Option<u64>, report: &'a mut F) -> Self {
         Self {
             done: 0,
@@ -48,7 +48,7 @@ impl<'a, F: FnMut(Amount) + ?Sized> Progress<'a, F> {
     fn emit(&mut self, done: u64) {
         if self.last_reported != Some(done) {
             self.last_reported = Some(done);
-            (self.report)(Amount::new(done, self.total));
+            (self.report)(FlashUpdate::Write(Amount::new(done, self.total)));
         }
     }
 
@@ -60,6 +60,22 @@ impl<'a, F: FnMut(Amount) + ?Sized> Progress<'a, F> {
         self.done += delta;
         self.emit(self.done);
     }
+
+    pub(super) fn sync(&mut self) {
+        (self.report)(FlashUpdate::Sync);
+    }
+}
+
+pub(super) async fn sync_target<F: FnMut(FlashUpdate) + ?Sized>(
+    target: &File,
+    target_path: &Path,
+    progress: &mut Progress<'_, F>,
+) -> Result<()> {
+    progress.sync();
+    target
+        .sync_all()
+        .await
+        .map_err(|source| fsx::Error::write(target_path, source).into())
 }
 
 pub(super) async fn copy(
@@ -162,7 +178,7 @@ where
     }
 }
 
-pub(crate) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) -> Result<()> {
+pub(crate) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
     match plan.via {
         shared::catalog::FlashVia::DdWhole | shared::catalog::FlashVia::IsoWrite => {
             whole::write(plan, &mut progress).await

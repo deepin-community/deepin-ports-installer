@@ -1294,6 +1294,62 @@ void main() {
     expect(find.text('正在校验 SHA256 校验和...'), findsNothing);
   });
 
+  testWidgets('FlashProgressBar renders indeterminate syncing phase in en and zh',
+      (tester) async {
+    Future<void> pumpSyncBar(Locale locale) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: Column(
+              children: [
+                Spacer(),
+                FlashProgressBar(
+                  status: FlashStatus(
+                    phase: FlashPhase.syncing,
+                    progress: null,
+                    stepIndex: 6,
+                    totalSteps: 6,
+                    message: 'Syncing /dev/sdb...',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pumpSyncBar(const Locale('en'));
+    final indicator = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(indicator.value, isNull);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(FlashProgressBar)));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Syncing'), findsOneWidget);
+    expect(find.text('6/6'), findsOneWidget);
+    expect(find.text('In progress'), findsOneWidget);
+    expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
+
+    await pumpSyncBar(const Locale('zh'));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('正在同步'), findsOneWidget);
+    expect(find.text('6/6'), findsOneWidget);
+    expect(find.text('进行中'), findsOneWidget);
+    expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
+  });
+
   testWidgets(
       'device dialog supports selecting an online image version and confirming it',
       (tester) async {

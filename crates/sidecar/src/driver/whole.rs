@@ -1,14 +1,14 @@
 //! `dd-whole` and `iso-write`: stream a single whole-disk or ISO image from offset 0.
 
 use shared::catalog::{Artifact, Role};
-use shared::fsx::{self, Amount, BUFFER_SIZE};
-use shared::protocol::FlashPlan;
+use shared::fsx::{self, BUFFER_SIZE};
+use shared::protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::{File, OpenOptions};
 
-use super::{Progress, copy};
+use super::{Progress, copy, sync_target};
 use crate::{Error, Result};
 
-pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) -> Result<()> {
+pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
     let artifact = disk_artifact(&plan.artifacts)?;
 
     let mut source = File::open(&artifact.path)
@@ -37,10 +37,7 @@ pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) ->
     )
     .await?;
 
-    target
-        .sync_all()
-        .await
-        .map_err(|source| fsx::Error::write(&plan.target, source))?;
+    sync_target(&target, &plan.target, &mut progress).await?;
 
     Ok(())
 }
@@ -65,6 +62,7 @@ mod tests {
     use std::path::Path;
 
     use shared::catalog::FlashVia;
+    use shared::fsx::Amount;
 
     use super::*;
     use crate::testutils::TestDir;
@@ -105,22 +103,30 @@ mod tests {
         );
 
         let mut reports = Vec::new();
-        write(&job, |amount| reports.push(amount)).await.unwrap();
+        write(&job, |update| reports.push(update)).await.unwrap();
 
         let written = fs::read(&target_path).unwrap();
         assert_eq!(written.len(), initial_target.len());
         assert_eq!(&written[..payload.len()], payload.as_slice());
         assert!(written[payload.len()..].iter().all(|&b| b == 0x55));
 
-        assert!(!reports.is_empty());
+        assert_eq!(reports.last(), Some(&FlashUpdate::Sync));
+        let writes: Vec<Amount> = reports
+            .iter()
+            .filter_map(|update| match update {
+                FlashUpdate::Write(amount) => Some(*amount),
+                FlashUpdate::Sync => None,
+            })
+            .collect();
+        assert!(!writes.is_empty());
         assert_eq!(
-            reports.last(),
+            writes.last(),
             Some(&Amount::new(
                 payload.len() as u64,
                 Some(payload.len() as u64)
             ))
         );
-        assert!(reports.windows(2).all(|w| w[0].done < w[1].done));
+        assert!(writes.windows(2).all(|w| w[0].done < w[1].done));
     }
 
     #[tokio::test]

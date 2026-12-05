@@ -132,10 +132,15 @@ void main() {
     double previousProgress = -1;
     for (final status in statuses.take(statuses.length - 1)) {
       expect(status.phase.isActive, isTrue);
-      expect(status.progress, isNotNull);
-      expect(status.progress!, greaterThan(previousProgress));
-      previousProgress = status.progress!;
+      if (status.phase == FlashPhase.syncing) {
+        expect(status.progress, isNull);
+      } else {
+        expect(status.progress, isNotNull);
+        expect(status.progress!, greaterThan(previousProgress));
+        previousProgress = status.progress!;
+      }
     }
+    expect(statuses.any((s) => s.phase == FlashPhase.syncing), isTrue);
     expect(statuses.last.phase, FlashPhase.completed);
     expect(statuses.last.progress, 1.0);
     expect(statuses.last.message, contains('Real flashing is not connected yet'));

@@ -128,9 +128,9 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     }
     print_plan_extras(&plan);
 
-    let bar = render::prepare_bar(quiet);
+    let mut bar = render::prepare_bar(quiet);
     let result = plan.execute(|progress| {
-        render::prepare_progress(&bar, &progress);
+        render::prepare_progress(&mut bar, &progress);
     });
     bar.finish_and_clear();
     result.context("failed to write the image to the target device")?;
@@ -155,9 +155,9 @@ fn prepare_image(args: &FlashArgs, downloaded: &Path, quiet: bool) -> Result<Pre
 
     log::info!("preparing {}", downloaded.display());
 
-    let bar = render::prepare_bar(quiet);
+    let mut bar = render::prepare_bar(quiet);
     let prepared = shared::flash::prepare(downloaded, &options, |progress| {
-        render::prepare_progress(&bar, &progress);
+        render::prepare_progress(&mut bar, &progress);
     });
     bar.finish_and_clear();
 

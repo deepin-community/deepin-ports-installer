@@ -87,6 +87,7 @@
   "flashPhaseExtracting": "正在解压",
   "flashPhaseVerifying": "正在校验",
   "flashPhaseWriting": "正在写入",
+  "flashPhaseSyncing": "正在同步",
   "flashPhaseCompleted": "刷写完成",
   "flashPhaseFailed": "刷写失败",
   "flashStepCounter": "{current}/{total}",

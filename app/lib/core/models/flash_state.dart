@@ -8,6 +8,7 @@ enum FlashPhase {
   extracting,
   verifying,
   writing,
+  syncing,
   completed,
   failed;
 
@@ -17,7 +18,8 @@ enum FlashPhase {
         FlashPhase.downloading ||
         FlashPhase.extracting ||
         FlashPhase.verifying ||
-        FlashPhase.writing =>
+        FlashPhase.writing ||
+        FlashPhase.syncing =>
           true,
         FlashPhase.idle || FlashPhase.completed || FlashPhase.failed => false,
       };

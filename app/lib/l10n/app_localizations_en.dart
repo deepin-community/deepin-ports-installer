@@ -297,6 +297,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flashPhaseWriting => 'Writing';
 
   @override
+  String get flashPhaseSyncing => 'Syncing';
+
+  @override
   String get flashPhaseCompleted => 'Completed';
 
   @override

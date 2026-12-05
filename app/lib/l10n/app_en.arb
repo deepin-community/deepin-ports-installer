@@ -118,6 +118,7 @@
   "flashPhaseExtracting": "Extracting",
   "flashPhaseVerifying": "Verifying",
   "flashPhaseWriting": "Writing",
+  "flashPhaseSyncing": "Syncing",
   "flashPhaseCompleted": "Completed",
   "flashPhaseFailed": "Failed",
   "flashStepCounter": "{current}/{total}",

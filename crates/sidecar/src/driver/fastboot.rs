@@ -14,8 +14,8 @@ use android_sparse_image::{
 use fastboot_protocol::nusb::{DataDownload, DeviceInfo, NusbFastBoot, NusbFastBootError};
 use fastboot_protocol::protocol::parse_u32;
 use shared::catalog::{Artifact, FlashVia, Role};
-use shared::fsx::{self, Amount};
-use shared::protocol::FlashPlan;
+use shared::fsx;
+use shared::protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt};
 
@@ -42,7 +42,7 @@ enum Step {
     Reboot,
 }
 
-pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) -> Result<()> {
+pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
     let steps = build_steps(plan.via, &plan.artifacts)?;
     execute_steps(&plan.target, &steps, &mut progress).await
 }
@@ -71,7 +71,7 @@ fn build_steps(via: FlashVia, artifacts: &[Artifact]) -> Result<Vec<Step>> {
 async fn execute_steps(
     target: &Path,
     steps: &[Step],
-    progress: &mut impl FnMut(Amount),
+    progress: &mut impl FnMut(FlashUpdate),
 ) -> Result<()> {
     let total: u64 = steps
         .iter()
@@ -182,7 +182,7 @@ fn checked_download_size(path: &Path, file_size: u64) -> Result<u32> {
     })
 }
 
-async fn stage_file<F: FnMut(Amount) + ?Sized>(
+async fn stage_file<F: FnMut(FlashUpdate) + ?Sized>(
     fb: &mut NusbFastBoot,
     path: &Path,
     file_size: u64,
@@ -196,7 +196,7 @@ async fn stage_file<F: FnMut(Amount) + ?Sized>(
     download_raw(fb, path, &mut file, size, progress).await
 }
 
-async fn flash_file<F: FnMut(Amount) + ?Sized>(
+async fn flash_file<F: FnMut(FlashUpdate) + ?Sized>(
     fb: &mut NusbFastBoot,
     partition: &str,
     path: &Path,
@@ -229,7 +229,7 @@ async fn flash_file<F: FnMut(Amount) + ?Sized>(
         .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
 }
 
-async fn flash_bytes<F: FnMut(Amount) + ?Sized>(
+async fn flash_bytes<F: FnMut(FlashUpdate) + ?Sized>(
     fb: &mut NusbFastBoot,
     partition: &str,
     data: &[u8],
@@ -350,7 +350,7 @@ fn parse_sparse_splits_sync(path: &Path, max_download: u32) -> Result<Option<Vec
     Ok(Some(splits))
 }
 
-async fn download_raw<R: AsyncRead + Unpin, F: FnMut(Amount) + ?Sized>(
+async fn download_raw<R: AsyncRead + Unpin, F: FnMut(FlashUpdate) + ?Sized>(
     fb: &mut NusbFastBoot,
     path: &Path,
     input: &mut R,
@@ -383,7 +383,7 @@ async fn download_raw<R: AsyncRead + Unpin, F: FnMut(Amount) + ?Sized>(
         .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
 }
 
-async fn flash_splits<F: FnMut(Amount) + ?Sized>(
+async fn flash_splits<F: FnMut(FlashUpdate) + ?Sized>(
     fb: &mut NusbFastBoot,
     partition: &str,
     path: &Path,
@@ -404,7 +404,7 @@ async fn flash_splits<F: FnMut(Amount) + ?Sized>(
     Ok(())
 }
 
-async fn send_sparse_split<F: FnMut(Amount) + ?Sized>(
+async fn send_sparse_split<F: FnMut(FlashUpdate) + ?Sized>(
     fb: &mut NusbFastBoot,
     path: &Path,
     file: &mut File,
@@ -458,7 +458,7 @@ async fn send_sparse_split<F: FnMut(Amount) + ?Sized>(
         .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
 }
 
-async fn stream_chunk_payload<F: FnMut(Amount) + ?Sized>(
+async fn stream_chunk_payload<F: FnMut(FlashUpdate) + ?Sized>(
     sender: &mut DataDownload<'_>,
     path: &Path,
     file: &mut File,

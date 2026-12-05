@@ -119,6 +119,7 @@ extension FlashPhaseL10n on FlashPhase {
       FlashPhase.extracting => l10n.flashPhaseExtracting,
       FlashPhase.verifying => l10n.flashPhaseVerifying,
       FlashPhase.writing => l10n.flashPhaseWriting,
+      FlashPhase.syncing => l10n.flashPhaseSyncing,
       FlashPhase.completed => l10n.flashPhaseCompleted,
       FlashPhase.failed => l10n.flashPhaseFailed,
     };

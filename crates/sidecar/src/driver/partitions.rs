@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use gptman::{GPT, GPTPartitionEntry};
 use shared::catalog::{Artifact, FlashVia, Role};
-use shared::fsx::{self, Amount, BUFFER_SIZE};
-use shared::protocol::{FlashPlan, is_supported_sector_size};
+use shared::fsx::{self, BUFFER_SIZE};
+use shared::protocol::{FlashPlan, FlashUpdate, is_supported_sector_size};
 use tokio::fs::File;
 use tokio::io::AsyncSeekExt;
 use uuid::{Builder, Uuid};
 
-use super::{Progress, copy};
+use super::{Progress, copy, sync_target};
 use crate::{Error, Result};
 
 const GPT_ENTRY_ARRAY_BYTES: u64 = 128 * 128;
@@ -107,7 +107,7 @@ struct TwoParts {
     min_sectors: u64,
 }
 
-pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) -> Result<()> {
+pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(FlashUpdate)) -> Result<()> {
     let sector_size = validate_sector_size(plan.sector_size)?;
     let (file, writes) = partition_target(plan, sector_size).await?;
     write_regions(&plan.target, file, sector_size, &writes, &mut progress).await
@@ -172,7 +172,7 @@ async fn write_regions(
     file: std::fs::File,
     sector_size: u64,
     writes: &[WriteSpec],
-    progress: &mut impl FnMut(Amount),
+    progress: &mut impl FnMut(FlashUpdate),
 ) -> Result<()> {
     let mut total = 0u64;
     for spec in writes {
@@ -216,10 +216,7 @@ async fn write_regions(
         .await?;
     }
 
-    target
-        .sync_all()
-        .await
-        .map_err(|source| fsx::Error::write(target_path, source))?;
+    sync_target(&target, target_path, &mut progress).await?;
 
     Ok(())
 }
@@ -432,7 +429,14 @@ mod tests {
             }],
         };
 
-        write(&plan, |_| {}).await.unwrap();
+        let mut reports = Vec::new();
+        write(&plan, |update| reports.push(update)).await.unwrap();
+        assert_eq!(reports.last(), Some(&FlashUpdate::Sync));
+        assert!(matches!(
+            reports.iter().rev().nth(1),
+            Some(FlashUpdate::Write(amount))
+                if amount.done == payload.len() as u64 && amount.total == Some(payload.len() as u64)
+        ));
 
         let mut file = fs::File::open(&target_path).unwrap();
         let gpt = GPT::read_from(&mut file, SECTOR_SIZE_4K).unwrap();

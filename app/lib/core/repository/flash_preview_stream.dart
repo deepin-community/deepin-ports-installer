@@ -7,7 +7,7 @@ import '../models/target.dart';
 
 typedef _PreviewTick = ({
   FlashPhase phase,
-  double progress,
+  double? progress,
   int stepIndex,
   String message,
 });
@@ -37,9 +37,10 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
 
   final List<_PreviewTick> ticks;
   final int totalSteps;
+  final needsSync = target.kind == TargetKind.block;
 
   if (isExtraOnly) {
-    totalSteps = 2;
+    totalSteps = needsSync ? 3 : 2;
     ticks = [
       (
         phase: FlashPhase.preparing,
@@ -55,25 +56,26 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
       ),
       (
         phase: FlashPhase.writing,
-        progress: 0.35,
+        progress: 0.45,
         stepIndex: 2,
         message: 'Writing bootloader payload to $targetId (preview)...',
       ),
       (
         phase: FlashPhase.writing,
-        progress: 0.68,
+        progress: 1.0,
         stepIndex: 2,
         message: 'Writing bootloader payload to $targetId (preview)...',
       ),
-      (
-        phase: FlashPhase.writing,
-        progress: 0.95,
-        stepIndex: 2,
-        message: 'Syncing $targetId (preview)...',
-      ),
+      if (needsSync)
+        (
+          phase: FlashPhase.syncing,
+          progress: null,
+          stepIndex: 3,
+          message: 'Syncing $targetId (preview)...',
+        ),
     ];
   } else if (isLocalImage) {
-    totalSteps = 4;
+    totalSteps = needsSync ? 5 : 4;
     ticks = [
       (
         phase: FlashPhase.preparing,
@@ -113,22 +115,23 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
       ),
       (
         phase: FlashPhase.writing,
-        progress: 0.72,
+        progress: 0.78,
         stepIndex: 4,
         message: 'Writing $sourceLabel to $targetId (preview)...',
       ),
       (
         phase: FlashPhase.writing,
-        progress: 0.86,
+        progress: 1.0,
         stepIndex: 4,
         message: 'Writing $sourceLabel to $targetId (preview)...',
       ),
-      (
-        phase: FlashPhase.writing,
-        progress: 0.96,
-        stepIndex: 4,
-        message: 'Flushing buffers on $targetId (preview)...',
-      ),
+      if (needsSync)
+        (
+          phase: FlashPhase.syncing,
+          progress: null,
+          stepIndex: 5,
+          message: 'Syncing $targetId (preview)...',
+        ),
     ];
   } else {
     final selectedOnline =
@@ -136,7 +139,7 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
     final versionLabel = selectedOnline != null
         ? '${selectedOnline.variant} (${selectedOnline.formattedDate})'
         : 'latest online image';
-    totalSteps = 5;
+    totalSteps = needsSync ? 6 : 5;
     ticks = [
       (
         phase: FlashPhase.preparing,
@@ -194,22 +197,23 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
       ),
       (
         phase: FlashPhase.writing,
-        progress: 0.80,
+        progress: 0.85,
         stepIndex: 5,
         message: 'Writing $sourceLabel to $targetId (preview)...',
       ),
       (
         phase: FlashPhase.writing,
-        progress: 0.90,
+        progress: 1.0,
         stepIndex: 5,
         message: 'Writing $sourceLabel to $targetId (preview)...',
       ),
-      (
-        phase: FlashPhase.writing,
-        progress: 0.96,
-        stepIndex: 5,
-        message: 'Flushing buffers on $targetId (preview)...',
-      ),
+      if (needsSync)
+        (
+          phase: FlashPhase.syncing,
+          progress: null,
+          stepIndex: 6,
+          message: 'Syncing $targetId (preview)...',
+        ),
     ];
   }
 

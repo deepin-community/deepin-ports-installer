@@ -52,12 +52,23 @@ pub enum Request {
     Shutdown,
 }
 
-/// A flash job replies with zero or more `Progress` frames, then one `Ok` or `Error`.
+/// Progress update emitted while a [`FlashPlan`] is executing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlashUpdate {
+    /// Bytes written to the target so far.
+    Write(Amount),
+    /// Flushing buffered writes to the target device.
+    Sync,
+}
+
+/// A flash job replies with zero or more `Progress` frames, an optional `Sync`
+/// frame while flushing to the target device, then one `Ok` or `Error`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Reply {
     Ok,
     Progress { amount: Amount },
+    Sync,
     Error { message: String },
 }
 
@@ -119,6 +130,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&progress).unwrap(),
             serde_json::json!({ "status": "progress", "amount": { "done": 512, "total": 1024 } })
+        );
+        assert_eq!(
+            serde_json::to_value(&Reply::Sync).unwrap(),
+            serde_json::json!({ "status": "sync" })
         );
     }
 }

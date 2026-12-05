@@ -13,6 +13,9 @@ pub enum Phase {
 
     /// Writing the artifacts to the target.
     Write,
+
+    /// Flushing buffered writes to the target device.
+    Sync,
 }
 
 impl Phase {
@@ -22,6 +25,7 @@ impl Phase {
             Phase::Extract => "extracting",
             Phase::Verify => "verifying",
             Phase::Write => "writing",
+            Phase::Sync => "syncing",
         }
     }
 }

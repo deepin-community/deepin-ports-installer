@@ -621,6 +621,12 @@ abstract class AppLocalizations {
   /// **'Writing'**
   String get flashPhaseWriting;
 
+  /// No description provided for @flashPhaseSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing'**
+  String get flashPhaseSyncing;
+
   /// No description provided for @flashPhaseCompleted.
   ///
   /// In en, this message translates to:

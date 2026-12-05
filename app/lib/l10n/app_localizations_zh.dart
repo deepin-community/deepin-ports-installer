@@ -285,6 +285,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashPhaseWriting => '正在写入';
 
   @override
+  String get flashPhaseSyncing => '正在同步';
+
+  @override
   String get flashPhaseCompleted => '刷写完成';
 
   @override

@@ -8,9 +8,7 @@ use std::process::Child;
 use tungstenite::stream::MaybeTlsStream;
 
 use super::platform;
-use crate::fsx::Amount;
-use crate::protocol::FlashPlan;
-use crate::protocol::{Handshake, Reply, Request};
+use crate::protocol::{FlashPlan, FlashUpdate, Handshake, Reply, Request};
 use crate::sidecar_client::{Error, Result};
 
 const HELPER_ENV: &str = "DEEPIN_PORTS_INSTALLER_HELPER";
@@ -114,16 +112,17 @@ impl Client {
         self.send(Request::Shutdown)
     }
 
-    /// Run a flash job through the helper, reporting its progress.
+    /// Run a flash job through the helper, reporting its write and sync updates.
     pub fn flash<F>(&mut self, plan: &FlashPlan, mut progress: F) -> Result<()>
     where
-        F: FnMut(Amount),
+        F: FnMut(FlashUpdate),
     {
         self.send(Request::Flash { plan: plan.clone() })?;
 
         loop {
             match self.recv()? {
-                Reply::Progress { amount } => progress(amount),
+                Reply::Progress { amount } => progress(FlashUpdate::Write(amount)),
+                Reply::Sync => progress(FlashUpdate::Sync),
                 Reply::Ok => return Ok(()),
                 Reply::Error { message } => return Err(Error::Reported(message)),
             }
@@ -193,6 +192,7 @@ mod tests {
     use std::thread;
 
     use crate::catalog::{Artifact, FlashVia, Role};
+    use crate::fsx::Amount;
 
     use super::*;
 
@@ -239,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn streams_flash_progress_until_ok() {
+    fn streams_flash_progress_and_sync_until_ok() {
         let replies = vec![
             Reply::Progress {
                 amount: Amount::new(512, Some(1024)),
@@ -247,19 +247,21 @@ mod tests {
             Reply::Progress {
                 amount: Amount::new(1024, Some(1024)),
             },
+            Reply::Sync,
             Reply::Ok,
         ];
         let (mut client, server) = spawn_mock_server(replies);
         let plan = sample_plan();
 
         let mut reports = Vec::new();
-        client.flash(&plan, |amount| reports.push(amount)).unwrap();
+        client.flash(&plan, |update| reports.push(update)).unwrap();
 
         assert_eq!(
             reports,
             [
-                Amount::new(512, Some(1024)),
-                Amount::new(1024, Some(1024)),
+                FlashUpdate::Write(Amount::new(512, Some(1024))),
+                FlashUpdate::Write(Amount::new(1024, Some(1024))),
+                FlashUpdate::Sync,
             ]
         );
         assert_eq!(server.join().unwrap(), Request::Flash { plan });
@@ -280,10 +282,10 @@ mod tests {
 
         let mut reports = Vec::new();
         let err = client
-            .flash(&plan, |amount| reports.push(amount))
+            .flash(&plan, |update| reports.push(update))
             .unwrap_err();
 
-        assert_eq!(reports, [Amount::new(256, Some(1024))]);
+        assert_eq!(reports, [FlashUpdate::Write(Amount::new(256, Some(1024)))]);
         assert!(matches!(err, Error::Reported(msg) if msg == "permission denied"));
         assert_eq!(server.join().unwrap(), Request::Flash { plan });
     }

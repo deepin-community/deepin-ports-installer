@@ -1,4 +1,5 @@
 use std::io::IsTerminal;
+use std::time::Duration;
 
 use anyhow::Result;
 use shared::catalog::{DeviceGroup, DeviceIndex, Image, ImageIndex};
@@ -170,9 +171,30 @@ fn print_plain_table(headers: &[&str], rows: &[Vec<String>]) {
     }
 }
 
-/// A progress bar for unpacking and verifying an image on stderr.
-pub fn prepare_bar(quiet: bool) -> ProgressBar {
-    progress_bar(0, quiet)
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BarMode {
+    Determinate,
+    Indeterminate,
+}
+
+/// Progress indicator supporting both byte-counted phases and indeterminate phases like sync.
+pub struct PhaseBar {
+    bar: ProgressBar,
+    mode: BarMode,
+}
+
+impl PhaseBar {
+    pub fn finish_and_clear(self) {
+        self.bar.finish_and_clear();
+    }
+}
+
+/// A progress bar for unpacking, verifying, writing, and syncing an image on stderr.
+pub fn prepare_bar(quiet: bool) -> PhaseBar {
+    PhaseBar {
+        bar: progress_bar(0, quiet),
+        mode: BarMode::Determinate,
+    }
 }
 
 /// A progress bar tracking a download of `total` bytes on stderr.
@@ -182,29 +204,50 @@ pub fn download_bar(total: u64, quiet: bool) -> ProgressBar {
     bar
 }
 
+fn determinate_style() -> ProgressStyle {
+    ProgressStyle::with_template(
+        "{msg:>10} [{bar:40}] {bytes}/{total_bytes} ({percent}%) {bytes_per_sec} ETA {eta}",
+    )
+    .expect("progress template is valid")
+    .progress_chars("#>-")
+}
+
+fn indeterminate_style() -> ProgressStyle {
+    ProgressStyle::with_template("{msg:>10} {spinner} {elapsed_precise}")
+        .expect("spinner template is valid")
+}
+
 fn progress_bar(total: u64, quiet: bool) -> ProgressBar {
     if quiet {
         return ProgressBar::hidden();
     }
 
     let bar = ProgressBar::new(total);
-    bar.set_style(
-        ProgressStyle::with_template(
-            "{msg:>10} [{bar:40}] {bytes}/{total_bytes} ({percent}%) {bytes_per_sec} ETA {eta}",
-        )
-        .expect("progress template is valid")
-        .progress_chars("#>-"),
-    );
+    bar.set_style(determinate_style());
     bar
 }
 
-/// Show a preparation progress report on `bar`.
-pub fn prepare_progress(bar: &ProgressBar, progress: &shared::flash::Progress) {
-    bar.set_message(progress.phase.as_str());
+/// Show a preparation, write, or sync progress report on `bar`.
+pub fn prepare_progress(bar: &mut PhaseBar, progress: &shared::flash::Progress) {
+    bar.bar.set_message(progress.phase.as_str());
 
     if let Some(total) = progress.amount.total {
-        bar.set_length(total);
+        if bar.mode != BarMode::Determinate {
+            bar.bar.disable_steady_tick();
+            bar.bar.set_style(determinate_style());
+            bar.bar.reset_elapsed();
+            bar.mode = BarMode::Determinate;
+        }
+        bar.bar.set_length(total);
+        bar.bar.set_position(progress.amount.done);
+    } else if bar.mode != BarMode::Indeterminate {
+        bar.bar.set_style(indeterminate_style());
+        bar.bar.set_length(0);
+        bar.bar.set_position(0);
+        bar.bar.reset_elapsed();
+        if !bar.bar.is_hidden() {
+            bar.bar.enable_steady_tick(Duration::from_millis(100));
+        }
+        bar.mode = BarMode::Indeterminate;
     }
-
-    bar.set_position(progress.amount.done);
 }

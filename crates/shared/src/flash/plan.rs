@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use crate::catalog::{Artifact, FlashVia, Role};
 use crate::flash::{Error, Phase, Prepared, Progress, Result, Source};
-use crate::protocol::{DEFAULT_SECTOR_SIZE, FlashPlan, is_supported_sector_size};
+use crate::fsx::Amount;
+use crate::protocol::{DEFAULT_SECTOR_SIZE, FlashPlan, FlashUpdate, is_supported_sector_size};
 use crate::sidecar_client::{Client, LaunchOptions};
 
 /// Build the [`FlashPlan`] that writes `prepared` and `extras` to `target`.
@@ -59,17 +60,24 @@ fn resolve_sector_size(via: FlashVia, requested: Option<u64>) -> Result<u64> {
 }
 
 impl FlashPlan {
-    /// Launch the privileged sidecar and execute this plan, reporting write progress.
+    /// Launch the privileged sidecar and execute this plan, reporting write and sync progress.
     pub fn execute<F>(&self, mut progress: F) -> Result<()>
     where
         F: FnMut(Progress),
     {
         let mut client = Client::launch(LaunchOptions::default())?;
-        let result = client.flash(self, |amount| {
-            progress(Progress {
-                phase: Phase::Write,
-                amount,
-            });
+        let result = client.flash(self, |update| {
+            let report = match update {
+                FlashUpdate::Write(amount) => Progress {
+                    phase: Phase::Write,
+                    amount,
+                },
+                FlashUpdate::Sync => Progress {
+                    phase: Phase::Sync,
+                    amount: Amount::default(),
+                },
+            };
+            progress(report);
         });
         let _ = client.shutdown();
         result.map_err(Into::into)

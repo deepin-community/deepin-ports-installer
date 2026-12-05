@@ -9,11 +9,11 @@ use std::fmt::Write as _;
 use std::future::Future;
 use std::io::{self, Write};
 use std::net::Ipv4Addr;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 
 use futures_util::{SinkExt, StreamExt};
 use shared::fsx::Amount;
-use shared::protocol::{Handshake, Reply, Request};
+use shared::protocol::{FlashUpdate, Handshake, Reply, Request};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{Duration, Instant, timeout};
 use tokio_tungstenite::tungstenite::Message;
@@ -103,18 +103,75 @@ async fn serve_socket(mut socket: WebSocketStream<TcpStream>) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Default)]
+struct FlashState {
+    write: Option<Amount>,
+    syncing: bool,
+}
+
+#[derive(Default)]
+struct ProgressRelay {
+    last_sent: Option<Instant>,
+    last_sent_write: Option<Amount>,
+    pending_progress: bool,
+    sent_sync: bool,
+}
+
+impl ProgressRelay {
+    async fn flush(
+        &mut self,
+        socket: &mut WebSocketStream<TcpStream>,
+        state: FlashState,
+        throttle: &mut Pin<&mut tokio::time::Sleep>,
+        force_write: bool,
+    ) -> Result<()> {
+        if let Some(amount) = state.write
+            && self.last_sent_write != Some(amount)
+        {
+            let now = Instant::now();
+            let can_send = force_write
+                || state.syncing
+                || match self.last_sent {
+                    Some(prev) => now.duration_since(prev) >= PROGRESS_INTERVAL,
+                    None => true,
+                };
+
+            if can_send {
+                send_reply(socket, &Reply::Progress { amount }).await?;
+                self.last_sent_write = Some(amount);
+                self.last_sent = Some(now);
+                self.pending_progress = false;
+            } else if !self.pending_progress {
+                let prev = self.last_sent.expect("last_sent is Some when throttled");
+                self.pending_progress = true;
+                throttle.as_mut().reset(prev + PROGRESS_INTERVAL);
+            }
+        }
+
+        if state.syncing && !self.sent_sync {
+            send_reply(socket, &Reply::Sync).await?;
+            self.sent_sync = true;
+        }
+
+        Ok(())
+    }
+}
+
 async fn handle_request(socket: &mut WebSocketStream<TcpStream>, text: &str) -> Result<Flow> {
     let request: Request = serde_json::from_str(text)
         .map_err(|err| Error::Protocol(format!("invalid request: {err}")))?;
 
     match request {
         Request::Flash { plan } => {
-            let (tx, rx) = tokio::sync::watch::channel(Amount::default());
+            let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             drive_flash(
                 socket,
                 rx,
-                driver::write(&plan, |amount| {
-                    let _ = tx.send(amount);
+                driver::write(&plan, |update| {
+                    tx.send_modify(|state| match update {
+                        FlashUpdate::Write(amount) => state.write = Some(amount),
+                        FlashUpdate::Sync => state.syncing = true,
+                    });
                 }),
             )
             .await
@@ -133,42 +190,30 @@ async fn send_reply(socket: &mut WebSocketStream<TcpStream>, reply: &Reply) -> R
 
 async fn drive_flash(
     socket: &mut WebSocketStream<TcpStream>,
-    mut rx: tokio::sync::watch::Receiver<Amount>,
+    mut rx: tokio::sync::watch::Receiver<FlashState>,
     write: impl Future<Output = Result<()>>,
 ) -> Result<Flow> {
     let mut write = pin!(write);
     let mut progress_open = true;
-    let mut pending_progress = false;
-    let mut last_sent: Option<Instant> = None;
+    let mut relay = ProgressRelay::default();
     let mut throttle = pin!(tokio::time::sleep(Duration::ZERO));
 
     let outcome = loop {
         tokio::select! {
             result = &mut write => break result,
-            changed = rx.changed(), if progress_open && !pending_progress => {
+            changed = rx.changed(), if progress_open => {
                 match changed {
                     Ok(()) => {
-                        let now = Instant::now();
-                        match last_sent {
-                            Some(prev) if now.duration_since(prev) < PROGRESS_INTERVAL => {
-                                pending_progress = true;
-                                throttle.as_mut().reset(prev + PROGRESS_INTERVAL);
-                            }
-                            _ => {
-                                let amount = *rx.borrow_and_update();
-                                send_reply(socket, &Reply::Progress { amount }).await?;
-                                last_sent = Some(now);
-                            }
-                        }
+                        let state = *rx.borrow_and_update();
+                        relay.flush(socket, state, &mut throttle, false).await?;
                     }
                     Err(_) => progress_open = false,
                 }
             }
-            () = &mut throttle, if pending_progress => {
-                pending_progress = false;
-                let amount = *rx.borrow_and_update();
-                send_reply(socket, &Reply::Progress { amount }).await?;
-                last_sent = Some(Instant::now());
+            () = &mut throttle, if relay.pending_progress => {
+                relay.pending_progress = false;
+                let state = *rx.borrow_and_update();
+                relay.flush(socket, state, &mut throttle, true).await?;
             }
             incoming = socket.next() => {
                 match incoming {
@@ -180,10 +225,8 @@ async fn drive_flash(
         }
     };
 
-    if pending_progress || rx.has_changed().unwrap_or(false) {
-        let amount = *rx.borrow_and_update();
-        send_reply(socket, &Reply::Progress { amount }).await?;
-    }
+    let state = *rx.borrow_and_update();
+    relay.flush(socket, state, &mut throttle, true).await?;
 
     let reply = match outcome {
         Ok(()) => Reply::Ok,
@@ -317,14 +360,20 @@ mod tests {
         send_request(&mut socket, &Request::Flash { plan });
 
         let mut progress = Vec::new();
+        let mut saw_sync = false;
         loop {
             match read_reply(&mut socket) {
-                Reply::Progress { amount } => progress.push(amount),
+                Reply::Progress { amount } => {
+                    assert!(!saw_sync, "write progress arrived after sync started");
+                    progress.push(amount);
+                }
+                Reply::Sync => saw_sync = true,
                 Reply::Ok => break,
                 other => panic!("unexpected reply: {other:?}"),
             }
         }
 
+        assert!(saw_sync);
         assert_eq!(
             progress.last(),
             Some(&shared::fsx::Amount::new(
@@ -367,10 +416,10 @@ mod tests {
     #[test]
     fn throttles_burst_progress_and_flushes_final_amount() {
         let (handshake, server) = spawn_server(|mut socket| async move {
-            let (tx, rx) = tokio::sync::watch::channel(Amount::default());
+            let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 for done in 1..=20u64 {
-                    let _ = tx.send(Amount::new(done, Some(20)));
+                    tx.send_modify(|state| state.write = Some(Amount::new(done, Some(20))));
                     tokio::task::yield_now().await;
                 }
                 Ok(())
@@ -393,6 +442,54 @@ mod tests {
         assert!(matches!(server.join().unwrap(), Ok(Flow::Continue)));
     }
 
+    #[test]
+    fn emits_sync_immediately_without_waiting_for_throttle() {
+        let (handshake, server) = spawn_server(|mut socket| async move {
+            let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
+            let write = async move {
+                tx.send_modify(|state| state.write = Some(Amount::new(10, Some(20))));
+                tokio::task::yield_now().await;
+                tx.send_modify(|state| state.write = Some(Amount::new(20, Some(20))));
+                tx.send_modify(|state| state.syncing = true);
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                Ok(())
+            };
+            drive_flash(&mut socket, rx, write).await
+        });
+
+        let mut client = connect(&handshake);
+        let mut replies = Vec::new();
+        let sync_start = Instant::now();
+        let mut sync_elapsed = None;
+        loop {
+            let reply = read_reply(&mut client);
+            if matches!(reply, Reply::Sync) {
+                sync_elapsed = Some(sync_start.elapsed());
+            }
+            let done = matches!(reply, Reply::Ok);
+            replies.push(reply);
+            if done {
+                break;
+            }
+        }
+
+        assert_eq!(
+            replies,
+            vec![
+                Reply::Progress {
+                    amount: Amount::new(10, Some(20)),
+                },
+                Reply::Progress {
+                    amount: Amount::new(20, Some(20)),
+                },
+                Reply::Sync,
+                Reply::Ok,
+            ]
+        );
+        assert!(sync_elapsed.unwrap() < Duration::from_millis(100));
+        assert!(matches!(server.join().unwrap(), Ok(Flow::Continue)));
+    }
+
     fn run_disconnect_case(close_cleanly: bool) -> (Result<Flow>, bool) {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -409,10 +506,10 @@ mod tests {
         let worker_cancelled = Arc::clone(&cancelled);
 
         let (handshake, server) = spawn_server(move |mut socket| async move {
-            let (tx, rx) = tokio::sync::watch::channel(Amount::default());
+            let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 let _guard = DropFlag(worker_cancelled);
-                let _ = tx.send(Amount::new(1, Some(2)));
+                tx.send_modify(|state| state.write = Some(Amount::new(1, Some(2))));
                 std::future::pending::<Result<()>>().await
             };
             drive_flash(&mut socket, rx, write).await

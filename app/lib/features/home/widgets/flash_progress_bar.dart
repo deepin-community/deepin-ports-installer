@@ -226,6 +226,7 @@ class _ProgressBubbleContent extends StatelessWidget {
       FlashPhase.extracting => (Icons.unarchive_rounded, palette.textInverse),
       FlashPhase.verifying => (Icons.verified_user_rounded, palette.textInverse),
       FlashPhase.writing => (Icons.bolt_rounded, palette.textInverse),
+      FlashPhase.syncing => (Icons.sync_rounded, palette.textInverse),
       FlashPhase.completed => (Icons.check_circle_rounded, palette.success),
       FlashPhase.failed => (Icons.error_rounded, palette.danger),
     };
