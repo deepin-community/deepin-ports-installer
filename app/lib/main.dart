@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
-import 'core/rust/rust_bridge.dart';
+import 'rust/rust_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

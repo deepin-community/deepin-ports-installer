@@ -11,7 +11,7 @@ nix develop .#app    # Flutter desktop
 ## Generation
 
 ```bash
-# Rust <-> Dart FFI bridge -> app/lib/core/rust/gen & crates/bridge/src/frb_generated.rs
+# Rust <-> Dart FFI bridge -> app/lib/rust & crates/bridge/src/frb_generated.rs
 cd app && flutter_rust_bridge_codegen generate
 
 # Flutter l10n -> app/lib/l10n/app_localizations*.dart

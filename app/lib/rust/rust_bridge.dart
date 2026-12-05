@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
 
-import '../error/app_error.dart';
-import 'gen/frb_generated.dart';
+import '../core/error/app_error.dart';
+import 'frb_generated.dart';
 
 AsyncAppResult<Unit>? _initFuture;
 
@@ -48,7 +48,9 @@ AsyncAppResult<Unit> _doInit({ExternalLibrary? externalLibrary}) {
       if (!kIsWeb && Platform.isLinux) {
         final resolved = _findLinuxBridgeLibrary();
         if (resolved != null) {
-          await RustLib.init(externalLibrary: ExternalLibrary.open(resolved.path));
+          await RustLib.init(
+            externalLibrary: ExternalLibrary.open(resolved.path),
+          );
           return unit;
         }
       }
