@@ -5,21 +5,15 @@
 
 mod platform;
 
-use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 
 use tungstenite::stream::MaybeTlsStream;
 
-use crate::sidecar_protocol::{FlashPlan, FlashUpdate, Handshake, Reply, Request};
+use crate::sidecar_protocol::{FlashPlan, FlashUpdate, Reply, Request};
 
 const HELPER_ENV: &str = "DEEPIN_PORTS_INSTALLER_HELPER";
 const HELPER_NAME: &str = "deepin-ports-installer-helper";
-const HELPER_SYSTEM_PATHS: &[&str] = &[
-    "/usr/libexec/deepin-ports-installer-helper",
-    "/usr/lib/deepin-ports-installer/deepin-ports-installer-helper",
-];
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -50,6 +44,9 @@ pub enum Error {
 
     #[error("failed to serialize JSON: {0}")]
     SerializeJson(#[from] serde_json::Error),
+
+    #[error("launching the sidecar is not supported on this platform")]
+    UnsupportedPlatform,
 }
 
 /// How to start the sidecar.
@@ -59,12 +56,12 @@ pub struct LaunchOptions {
     pub program: PathBuf,
 
     /// Elevate through the platform mechanism (for example `pkexec` on Linux)
-    /// unless the current process is already root.
+    /// unless the current process is already privileged.
     pub elevate: bool,
 }
 
 impl LaunchOptions {
-    /// Launch `program`, elevating unless the caller is already root.
+    /// Launch `program`, elevating unless the caller is already privileged.
     pub fn new(program: impl Into<PathBuf>) -> Self {
         Self {
             program: program.into(),
@@ -80,20 +77,37 @@ impl Default for LaunchOptions {
 }
 
 fn default_helper_path() -> PathBuf {
-    if let Some(path) = std::env::var_os(HELPER_ENV).filter(|value| !value.is_empty()) {
-        return PathBuf::from(path);
-    }
-
+    let env_override = std::env::var_os(HELPER_ENV)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
     let binary_name = format!("{HELPER_NAME}{}", std::env::consts::EXE_SUFFIX);
     let sibling = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(&binary_name)));
 
+    resolve_helper_path(
+        env_override,
+        sibling,
+        platform::SYSTEM_HELPER_PATHS,
+        &binary_name,
+    )
+}
+
+fn resolve_helper_path(
+    env_override: Option<PathBuf>,
+    sibling: Option<PathBuf>,
+    system_paths: &[&str],
+    binary_name: &str,
+) -> PathBuf {
+    if let Some(path) = env_override {
+        return path;
+    }
+
     if let Some(path) = sibling.as_ref().filter(|path| path.is_file()) {
         return path.clone();
     }
 
-    if let Some(path) = HELPER_SYSTEM_PATHS
+    if let Some(path) = system_paths
         .iter()
         .map(Path::new)
         .find(|path| path.is_file())
@@ -109,36 +123,32 @@ fn default_helper_path() -> PathBuf {
 /// Dropping the client closes the WebSocket, which makes the helper exit, and
 /// reaps the spawned process.
 pub struct Client {
-    child: Option<Child>,
+    // Declared before `_process` so Rust closes and drops the TCP stream
+    // before `Process::drop` reaps the spawned sidecar.
     socket: tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
+    _process: Option<platform::Process>,
 }
 
 impl Client {
     /// Spawn and connect to a sidecar.
     pub fn launch(options: LaunchOptions) -> Result<Self, Error> {
-        let mut child = platform::spawn(&options.program, options.elevate)?;
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+        {
+            let (process, handshake) = platform::spawn(&options.program, options.elevate)?;
+            let (socket, _response) =
+                tungstenite::connect(handshake.url()).map_err(Error::WebSocket)?;
 
-        let handshake = match read_handshake(&mut child) {
-            Ok(handshake) => handshake,
-            Err(err) => {
-                stop(&mut child);
-                return Err(err);
-            }
-        };
+            Ok(Self {
+                socket,
+                _process: Some(process),
+            })
+        }
 
-        let url = handshake.url();
-        let socket = match tungstenite::connect(url) {
-            Ok((socket, _response)) => socket,
-            Err(err) => {
-                stop(&mut child);
-                return Err(Error::WebSocket(err));
-            }
-        };
-
-        Ok(Self {
-            child: Some(child),
-            socket,
-        })
+        #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+        {
+            let _ = options;
+            Err(Error::UnsupportedPlatform)
+        }
     }
 
     /// Ask the helper to stop.
@@ -194,30 +204,7 @@ impl Drop for Client {
         // on its own, even when the spawned process is only the elevator.
         let _ = self.socket.close(None);
         let _ = self.socket.flush();
-        if let Some(child) = self.child.as_mut() {
-            stop(child);
-        }
     }
-}
-
-/// Read the helper's handshake line.
-fn read_handshake(child: &mut Child) -> Result<Handshake, Error> {
-    let stdout = child.stdout.take().ok_or(Error::NoHandshake)?;
-
-    for line in BufReader::new(stdout).lines() {
-        let line = line.map_err(Error::Io)?;
-        if let Ok(handshake) = serde_json::from_str::<Handshake>(&line) {
-            return Ok(handshake);
-        }
-    }
-
-    Err(Error::NoHandshake)
-}
-
-/// Reap the spawned process.
-fn stop(child: &mut Child) {
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[cfg(test)]
@@ -267,8 +254,8 @@ mod tests {
 
         let (socket, _) = tungstenite::connect(format!("ws://{addr}/")).unwrap();
         let client = Client {
-            child: None,
             socket,
+            _process: None,
         };
         (client, server)
     }
@@ -323,5 +310,45 @@ mod tests {
         assert_eq!(reports, [FlashUpdate::Write(Amount::new(256, Some(1024)))]);
         assert!(matches!(err, Error::Reported(msg) if msg == "permission denied"));
         assert_eq!(server.join().unwrap(), Request::Flash { plan });
+    }
+
+    #[test]
+    fn resolves_helper_path_by_precedence() {
+        let dir = crate::testutils::Workspace::new("shared-sidecar", "helper-path");
+        let sibling_path = dir.join("sibling-helper");
+        let system_path = dir.join("system-helper");
+        let system_str = system_path.to_str().unwrap();
+
+        assert_eq!(
+            resolve_helper_path(
+                Some(PathBuf::from("/custom/helper")),
+                Some(sibling_path.clone()),
+                &[system_str],
+                HELPER_NAME,
+            ),
+            PathBuf::from("/custom/helper")
+        );
+
+        assert_eq!(
+            resolve_helper_path(None, Some(sibling_path.clone()), &[system_str], HELPER_NAME),
+            sibling_path
+        );
+
+        assert_eq!(
+            resolve_helper_path(None, None, &[system_str], HELPER_NAME),
+            PathBuf::from(HELPER_NAME)
+        );
+
+        std::fs::write(&system_path, b"helper").unwrap();
+        assert_eq!(
+            resolve_helper_path(None, Some(sibling_path.clone()), &[system_str], HELPER_NAME),
+            system_path
+        );
+
+        std::fs::write(&sibling_path, b"helper").unwrap();
+        assert_eq!(
+            resolve_helper_path(None, Some(sibling_path.clone()), &[system_str], HELPER_NAME),
+            sibling_path
+        );
     }
 }
