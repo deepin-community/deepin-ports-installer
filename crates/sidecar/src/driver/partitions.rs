@@ -12,7 +12,7 @@ use tokio::fs::File;
 use tokio::io::AsyncSeekExt;
 use uuid::{Builder, Uuid};
 
-use super::{Progress, copy, require_artifact, sync_target};
+use super::{Progress, block, require_artifact};
 use crate::Error;
 
 const GPT_ENTRY_ARRAY_BYTES: u64 = 128 * 128;
@@ -241,7 +241,7 @@ impl PreparedDisk {
                 .await
                 .map_err(|source| fsx::Error::read(&spec.path, source))?;
 
-            copy(
+            block::copy(
                 &mut source,
                 &spec.path,
                 &mut target,
@@ -253,7 +253,7 @@ impl PreparedDisk {
             .await?;
         }
 
-        sync_target(&target, target_path, &mut progress).await?;
+        block::sync(&target, target_path, &mut progress).await?;
 
         Ok(())
     }

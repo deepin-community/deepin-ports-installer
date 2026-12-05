@@ -5,7 +5,7 @@ use shared::fsx::{self, BUFFER_SIZE};
 use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::{File, OpenOptions};
 
-use super::{Progress, copy, sync_target};
+use super::{Progress, block};
 use crate::Error;
 
 pub(super) async fn write(
@@ -29,7 +29,7 @@ pub(super) async fn write(
 
     let mut buffer = vec![0u8; BUFFER_SIZE];
     let mut progress = Progress::new(total, &mut progress);
-    copy(
+    block::copy(
         &mut source,
         &artifact.path,
         &mut target,
@@ -40,7 +40,7 @@ pub(super) async fn write(
     )
     .await?;
 
-    sync_target(&target, &plan.target, &mut progress).await?;
+    block::sync(&target, &plan.target, &mut progress).await?;
 
     Ok(())
 }

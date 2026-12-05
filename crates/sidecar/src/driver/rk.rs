@@ -17,7 +17,7 @@ use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time::sleep;
 
-use super::{Progress, open_usb_device, require_artifact};
+use super::{Progress, require_artifact, usb};
 use crate::Error;
 
 const CODE_471: u16 = 0x471;
@@ -173,7 +173,7 @@ impl BootBlob {
 }
 
 async fn open_device(target: &Path) -> Result<rockusb::nusb::Device, Error> {
-    let (device, _) = open_usb_device(
+    let (device, _) = usb::open(
         target,
         "rockusb",
         Error::Rockusb,

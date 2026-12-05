@@ -19,7 +19,7 @@ use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt};
 
-use super::{Progress, open_usb_device, reconnect_usb_device, require_artifact};
+use super::{Progress, require_artifact, usb};
 use crate::Error;
 
 const DEFAULT_MAX_DOWNLOAD: u32 = 256 * 1024 * 1024;
@@ -122,7 +122,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
     }
 
     async fn open(target: &Path, total: u64, report: &'a mut F) -> Result<Self, Error> {
-        let (fb, previous) = open_usb_device(
+        let (fb, previous) = usb::open(
             target,
             "fastboot",
             Error::Fastboot,
@@ -181,7 +181,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
     }
 
     async fn reconnect(&mut self) -> Result<(), Error> {
-        self.fb = reconnect_usb_device(
+        self.fb = usb::reconnect(
             &self.previous,
             "fastboot",
             Error::Fastboot,
