@@ -32,6 +32,14 @@ pub struct FlashArgs {
     #[arg(long, value_enum)]
     pub via: Option<FlashVia>,
 
+    /// GPT logical sector size in bytes (512 or 4096; default: 512)
+    #[arg(long, value_name = "BYTES")]
+    pub sector_size: Option<u64>,
+
+    /// Align GPT partitions to 4 KiB sectors (equivalent to --sector-size 4096)
+    #[arg(long = "4k", conflicts_with = "sector_size")]
+    pub align_4k: bool,
+
     /// Extra file required by the write method (repeatable, e.g. --extra uboot=/path/to/u-boot.bin)
     #[arg(long = "extra", value_name = "ROLE=PATH", value_parser = parse_extra)]
     pub extras: Vec<(Role, PathBuf)>,
@@ -79,12 +87,20 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     println!("target: {}", args.target.display());
 
     let needs_image = args.via.is_none_or(FlashVia::needs_image);
+    let requested_sector_size = if args.align_4k {
+        Some(4096)
+    } else {
+        args.sector_size
+    };
     let downloaded = source
         .cache_path()
         .context("failed to resolve the download destination")?;
 
     if args.dry_run {
         print_preparation(&downloaded, needs_image);
+        if let Some(sector_size) = requested_sector_size {
+            println!("sector-size: {sector_size}");
+        }
         for (role, path) in &args.extras {
             println!("extra: {} ({role})", path.display());
         }
@@ -97,9 +113,19 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
         Prepared::default()
     };
 
-    let plan = shared::flash::plan(&source, &prepared, &args.extras, args.via, &args.target)
-        .context("failed to plan the flash job")?;
+    let plan = shared::flash::plan(
+        &source,
+        &prepared,
+        &args.extras,
+        args.via,
+        &args.target,
+        requested_sector_size,
+    )
+    .context("failed to plan the flash job")?;
     println!("via: {}", plan.via);
+    if plan.via.supports_sector_size() {
+        println!("sector-size: {}", plan.sector_size);
+    }
     print_plan_extras(&plan);
 
     let bar = render::prepare_bar(quiet);

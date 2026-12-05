@@ -73,6 +73,7 @@ mod tests {
         FlashPlan {
             via: FlashVia::DdWhole,
             target: target.to_path_buf(),
+            sector_size: shared::protocol::DEFAULT_SECTOR_SIZE,
             artifacts,
         }
     }

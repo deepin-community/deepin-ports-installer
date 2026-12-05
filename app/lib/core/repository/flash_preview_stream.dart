@@ -28,6 +28,12 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
       (source is CatalogDeviceSource &&
           source.device.localImagePath != null &&
           source.device.localImagePath!.isNotEmpty);
+  final selectedMethod =
+      source is CatalogDeviceSource ? source.device.selectedFlashMethod : null;
+  final sectorSuffix = source is CatalogDeviceSource &&
+          (selectedMethod?.supportsSectorSize ?? false)
+      ? ', ${source.device.sectorSize}B sectors'
+      : '';
 
   final List<_PreviewTick> ticks;
   final int totalSteps;
@@ -229,7 +235,7 @@ Stream<AppResult<FlashStatus>> previewFlashStream({
       stepIndex: totalSteps,
       totalSteps: totalSteps,
       message:
-          'Preview flash completed ($sourceLabel -> $targetId). Real flashing is not connected yet.',
+          'Preview flash completed ($sourceLabel -> $targetId$sectorSuffix). Real flashing is not connected yet.',
     ),
   );
 }

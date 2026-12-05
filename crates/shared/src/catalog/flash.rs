@@ -104,6 +104,19 @@ impl FlashVia {
     pub fn needs_image(self) -> bool {
         self.required_roles().iter().any(|role| !role.is_extra())
     }
+
+    /// Whether this write method creates a GPT partition table whose logical
+    /// sector size can be configured (512 vs 4096 bytes).
+    pub const fn supports_sector_size(self) -> bool {
+        matches!(
+            self,
+            FlashVia::DdBootRoot
+                | FlashVia::DdEfiRoot
+                | FlashVia::DdRoot
+                | FlashVia::DdTh1520
+                | FlashVia::DdA733
+        )
+    }
 }
 
 impl fmt::Display for FlashVia {

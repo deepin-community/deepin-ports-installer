@@ -307,6 +307,7 @@ mod tests {
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target: target.clone(),
+            sector_size: shared::protocol::DEFAULT_SECTOR_SIZE,
             artifacts: vec![shared::catalog::Artifact {
                 path: image,
                 role: shared::catalog::Role::Disk,
@@ -349,6 +350,7 @@ mod tests {
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target,
+            sector_size: shared::protocol::DEFAULT_SECTOR_SIZE,
             artifacts: Vec::new(),
         };
         send_request(&mut socket, &Request::Flash { plan });

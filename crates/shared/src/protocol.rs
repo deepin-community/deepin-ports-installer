@@ -9,6 +9,21 @@ use crate::catalog::{Artifact, FlashVia};
 use crate::fsx::Amount;
 use serde::{Deserialize, Serialize};
 
+/// Default GPT logical sector size in bytes.
+pub const DEFAULT_SECTOR_SIZE: u64 = 512;
+
+/// 4 KiB-aligned GPT logical sector size in bytes.
+pub const SECTOR_SIZE_4K: u64 = 4096;
+
+const fn default_sector_size() -> u64 {
+    DEFAULT_SECTOR_SIZE
+}
+
+/// Returns whether `sector_size` is a supported GPT logical sector size.
+pub const fn is_supported_sector_size(sector_size: u64) -> bool {
+    matches!(sector_size, DEFAULT_SECTOR_SIZE | SECTOR_SIZE_4K)
+}
+
 /// What the helper should write, and where.
 ///
 /// To be extended with an explicit layout table when partition/offset drivers
@@ -20,6 +35,10 @@ pub struct FlashPlan {
 
     /// Block device node to write to, e.g. `/dev/sdb`.
     pub target: PathBuf,
+
+    /// Logical sector size in bytes used for GPT partitioning (default: 512).
+    #[serde(default = "default_sector_size")]
+    pub sector_size: u64,
 
     /// Artifacts to write, in flash order.
     pub artifacts: Vec<Artifact>,
@@ -74,6 +93,7 @@ mod tests {
             plan: FlashPlan {
                 via: crate::catalog::FlashVia::DdWhole,
                 target: "/dev/sdb".into(),
+                sector_size: SECTOR_SIZE_4K,
                 artifacts: vec![crate::catalog::Artifact {
                     path: "/tmp/image.img".into(),
                     role: crate::catalog::Role::Disk,

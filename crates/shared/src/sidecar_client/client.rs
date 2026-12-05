@@ -200,6 +200,7 @@ mod tests {
         FlashPlan {
             via: FlashVia::DdWhole,
             target: PathBuf::from("/dev/sdb"),
+            sector_size: crate::protocol::DEFAULT_SECTOR_SIZE,
             artifacts: vec![Artifact {
                 path: PathBuf::from("/tmp/disk.img"),
                 role: Role::Disk,

@@ -38,6 +38,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   bool _useLocalImage = false;
   OnlineImage? _selectedOnlineImage;
   String? _localImagePath;
+  int _sectorSize = defaultSectorSize;
   final Map<String, Map<String, String>> _extraFilesByVia = {};
   bool _isPickingFile = false;
 
@@ -55,6 +56,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       final via = initial.flashVia ?? defaultVia;
       _selectedFlashVia = via;
       _selectedOnlineImage = initial.onlineImage;
+      _sectorSize = initial.sectorSize;
       if (initial.localImagePath != null && initial.localImagePath!.isNotEmpty) {
         _useLocalImage = true;
         _localImagePath = initial.localImagePath;
@@ -134,6 +136,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
         _useLocalImage = false;
         _selectedOnlineImage = null;
         _localImagePath = null;
+        _sectorSize = defaultSectorSize;
         _extraFilesByVia.clear();
       }
     });
@@ -228,6 +231,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     };
 
     final needsImage = method != null && method.needsImage;
+    final supportsSectorSize = method != null && method.supportsSectorSize;
 
     widget.onConfirm(
       SelectedDevice(
@@ -239,6 +243,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
             : null,
         localImagePath: needsImage && _useLocalImage ? _localImagePath : null,
         extraFiles: Map<String, String>.unmodifiable(extras),
+        sectorSize: supportsSectorSize ? _sectorSize : defaultSectorSize,
       ),
     );
   }
@@ -283,6 +288,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
             asyncImages: asyncImages,
             selectedOnlineImage: _resolveOnlineImage(asyncImages),
             localImagePath: _localImagePath,
+            sectorSize: _sectorSize,
             extraFiles: _currentExtraFiles,
             isPickingFile: _isPickingFile,
             canConfirm: _canConfirmWith(asyncImages),
@@ -300,6 +306,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
               }
             },
             onSelectMethod: _selectFlashMethod,
+            onSelectSectorSize: (sectorSize) {
+              setState(() => _sectorSize = sectorSize);
+            },
             onPickLocalImage: _pickLocalImage,
             onClearLocalImage: () {
               setState(() => _localImagePath = null);

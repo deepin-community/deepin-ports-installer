@@ -43,6 +43,7 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.asyncImages,
     required this.selectedOnlineImage,
     required this.localImagePath,
+    required this.sectorSize,
     required this.extraFiles,
     required this.isPickingFile,
     required this.canConfirm,
@@ -50,6 +51,7 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.onSelectOnlineImage,
     required this.onRetryImages,
     required this.onSelectMethod,
+    required this.onSelectSectorSize,
     required this.onPickLocalImage,
     required this.onClearLocalImage,
     required this.onPickExtraFile,
@@ -64,6 +66,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
   final OnlineImage? selectedOnlineImage;
   final String? localImagePath;
+  final int sectorSize;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
   final bool canConfirm;
@@ -71,6 +74,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final ValueChanged<OnlineImage> onSelectOnlineImage;
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
+  final ValueChanged<int> onSelectSectorSize;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
   final ValueChanged<ExtraFileRole> onPickExtraFile;
@@ -167,11 +171,13 @@ class DeviceOptionsPane extends StatelessWidget {
                         asyncImages: asyncImages,
                         selectedOnlineImage: selectedOnlineImage,
                         localImagePath: localImagePath,
+                        sectorSize: sectorSize,
                         extraFiles: extraFiles,
                         isPickingFile: isPickingFile,
                         onSelectOnlineImage: onSelectOnlineImage,
                         onRetryImages: onRetryImages,
                         onSelectMethod: onSelectMethod,
+                        onSelectSectorSize: onSelectSectorSize,
                         onPickLocalImage: onPickLocalImage,
                         onClearLocalImage: onClearLocalImage,
                         onPickExtraFile: onPickExtraFile,
@@ -195,11 +201,13 @@ class _DeviceOptionsBody extends StatelessWidget {
     required this.asyncImages,
     required this.selectedOnlineImage,
     required this.localImagePath,
+    required this.sectorSize,
     required this.extraFiles,
     required this.isPickingFile,
     required this.onSelectOnlineImage,
     required this.onRetryImages,
     required this.onSelectMethod,
+    required this.onSelectSectorSize,
     required this.onPickLocalImage,
     required this.onClearLocalImage,
     required this.onPickExtraFile,
@@ -213,11 +221,13 @@ class _DeviceOptionsBody extends StatelessWidget {
   final AsyncValue<AppResult<List<OnlineImage>>> asyncImages;
   final OnlineImage? selectedOnlineImage;
   final String? localImagePath;
+  final int sectorSize;
   final Map<String, String> extraFiles;
   final bool isPickingFile;
   final ValueChanged<OnlineImage> onSelectOnlineImage;
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
+  final ValueChanged<int> onSelectSectorSize;
   final VoidCallback onPickLocalImage;
   final VoidCallback onClearLocalImage;
   final ValueChanged<ExtraFileRole> onPickExtraFile;
@@ -234,6 +244,7 @@ class _DeviceOptionsBody extends StatelessWidget {
         method != null && method.needsImage && !useLocalImage;
     final showLocalImagePicker =
         method != null && method.needsImage && useLocalImage;
+    final showSectorSizeSelector = method != null && method.supportsSectorSize;
     final hasImageSection = showLocalImagePicker || showOnlineVersionPicker;
 
     return LayoutBuilder(
@@ -285,8 +296,33 @@ class _DeviceOptionsBody extends StatelessWidget {
                           onSelectMethod: onSelectMethod,
                         ),
                       ],
-                      if (method.extraRoles.isNotEmpty) ...[
+                      if (showSectorSizeSelector) ...[
                         if (hasImageSection || showMethodSelector)
+                          const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Text(
+                              l10n.sectorSizeSectionTitle,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            HelpBubbleIcon(message: l10n.sectorSizeHelp),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        _SectorSizeButtonGroup(
+                          sectorSize: sectorSize,
+                          onSelectSectorSize: onSelectSectorSize,
+                        ),
+                      ],
+                      if (method.extraRoles.isNotEmpty) ...[
+                        if (hasImageSection ||
+                            showMethodSelector ||
+                            showSectorSizeSelector)
                           const SizedBox(height: 14),
                         Text(
                           l10n.requiredFilesSectionTitle,
@@ -324,6 +360,93 @@ class _DeviceOptionsBody extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _SectorSizeButtonGroup extends StatelessWidget {
+  const _SectorSizeButtonGroup({
+    required this.sectorSize,
+    required this.onSelectSectorSize,
+  });
+
+  final int sectorSize;
+  final ValueChanged<int> onSelectSectorSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final options = [
+      (size: defaultSectorSize, label: l10n.sectorSize512Label),
+      (size: sectorSize4k, label: l10n.sectorSize4096Label),
+    ];
+
+    return Row(
+      children: [
+        for (final (i, option) in options.indexed)
+          Expanded(
+            child: _SectorSizeOptionTile(
+              label: option.label,
+              isSelected: sectorSize == option.size,
+              border: _borderFor(palette, i, sectorSize == option.size),
+              onTap: () => onSelectSectorSize(option.size),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Border _borderFor(AppPalette palette, int index, bool isSelected) {
+    final side = BorderSide(
+      color: isSelected ? palette.primaryBorder : palette.border,
+    );
+    return Border(
+      top: side,
+      bottom: side,
+      left: isSelected || index == 0 ? side : BorderSide.none,
+      right: isSelected || index == 1 ? side : BorderSide.none,
+    );
+  }
+}
+
+class _SectorSizeOptionTile extends StatelessWidget {
+  const _SectorSizeOptionTile({
+    required this.label,
+    required this.isSelected,
+    required this.border,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isSelected;
+  final Border border;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Material(
+      color: isSelected ? palette.primarySoft : palette.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(border: border),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: isSelected ? palette.primaryText : palette.textStrong,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

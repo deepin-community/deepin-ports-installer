@@ -2225,4 +2225,66 @@ void main() {
     expect(find.byType(Confetti), findsNothing);
     expect(find.text('Write failed on /dev/sdb'), findsOneWidget);
   });
+
+  testWidgets(
+      'device dialog shows sector size 4K option for partitioned dd methods',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    SelectedDevice? confirmed;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(
+                onConfirm: (device) => confirmed = device,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('VisionFive 2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sector size'), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('EIC7700 EVB'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sector size'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('4096 B (4K)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4096 B (4K)'));
+    await tester.pumpAndSettle();
+
+    final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+    await tester.ensureVisible(confirmFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(confirmFinder);
+    await tester.pumpAndSettle();
+
+    expect(confirmed?.flashVia, 'dd-boot-root');
+    expect(confirmed?.sectorSize, 4096);
+  });
 }

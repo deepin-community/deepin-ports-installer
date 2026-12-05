@@ -3,6 +3,12 @@ import 'package:flutter/foundation.dart';
 
 import 'target.dart';
 
+/// Default GPT logical sector size in bytes.
+const int defaultSectorSize = 512;
+
+/// 4 KiB-aligned GPT logical sector size in bytes.
+const int sectorSize4k = 4096;
+
 /// Supported CPU architectures matching `crates/shared/src/catalog/arch.rs`.
 enum DeviceArch {
   riscv,
@@ -51,6 +57,18 @@ enum FlashViaKind {
         TargetKind.rockusb,
     };
   }
+
+  bool get supportsSectorSize {
+    return switch (this) {
+      FlashViaKind.ddBootRoot ||
+      FlashViaKind.ddEfiRoot ||
+      FlashViaKind.ddRoot ||
+      FlashViaKind.ddTh1520 ||
+      FlashViaKind.ddA733 =>
+        true,
+      _ => false,
+    };
+  }
 }
 
 /// User-supplied extra file roles matching `Role::is_extra()` in
@@ -79,11 +97,13 @@ class FlashMethod {
     required this.via,
     required this.needsImage,
     this.extraRoles = const [],
+    this.supportsSectorSize = false,
   });
 
   final FlashViaKind via;
   final bool needsImage;
   final List<ExtraFileRole> extraRoles;
+  final bool supportsSectorSize;
 
   String get id => via.id;
 
@@ -96,12 +116,14 @@ class FlashMethod {
           runtimeType == other.runtimeType &&
           via == other.via &&
           needsImage == other.needsImage &&
+          supportsSectorSize == other.supportsSectorSize &&
           _rolesEquality.equals(extraRoles, other.extraRoles);
 
   @override
   int get hashCode => Object.hash(
         via,
         needsImage,
+        supportsSectorSize,
         _rolesEquality.hash(extraRoles),
       );
 }
@@ -222,6 +244,7 @@ class SelectedDevice {
     this.onlineImage,
     this.localImagePath,
     this.extraFiles = const {},
+    this.sectorSize = defaultSectorSize,
   });
 
   final DeviceGroup group;
@@ -230,6 +253,7 @@ class SelectedDevice {
   final OnlineImage? onlineImage;
   final String? localImagePath;
   final Map<String, String> extraFiles;
+  final int sectorSize;
 
   static const _extraFilesEquality = MapEquality<String, String>();
 
@@ -248,6 +272,7 @@ class SelectedDevice {
           flashVia == other.flashVia &&
           onlineImage == other.onlineImage &&
           localImagePath == other.localImagePath &&
+          sectorSize == other.sectorSize &&
           _extraFilesEquality.equals(extraFiles, other.extraFiles);
 
   @override
@@ -258,6 +283,7 @@ class SelectedDevice {
         flashVia,
         onlineImage,
         localImagePath,
+        sectorSize,
         _extraFilesEquality.hash(extraFiles),
       );
 }

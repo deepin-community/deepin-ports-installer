@@ -267,13 +267,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return FlashMethodDto(
       via: dco_decode_flash_via_dto(arr[0]),
       id: dco_decode_String(arr[1]),
       needsImage: dco_decode_bool(arr[2]),
       extraRoles: dco_decode_list_extra_role_dto(arr[3]),
+      supportsSectorSize: dco_decode_bool(arr[4]),
     );
   }
 
@@ -456,11 +457,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_needsImage = sse_decode_bool(deserializer);
     var var_extraRoles = sse_decode_list_extra_role_dto(deserializer);
+    var var_supportsSectorSize = sse_decode_bool(deserializer);
     return FlashMethodDto(
       via: var_via,
       id: var_id,
       needsImage: var_needsImage,
       extraRoles: var_extraRoles,
+      supportsSectorSize: var_supportsSectorSize,
     );
   }
 
@@ -702,6 +705,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_bool(self.needsImage, serializer);
     sse_encode_list_extra_role_dto(self.extraRoles, serializer);
+    sse_encode_bool(self.supportsSectorSize, serializer);
   }
 
   @protected

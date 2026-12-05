@@ -84,6 +84,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flashMethodSectionTitle => 'Flash method';
 
   @override
+  String get sectorSizeSectionTitle => 'Sector size';
+
+  @override
+  String get sectorSizeHelp =>
+      'Default is 512 B. Choose 4096 B for 4KiB-aligned GPT partitioning.';
+
+  @override
+  String get sectorSize512Label => '512 B';
+
+  @override
+  String get sectorSize4096Label => '4096 B (4K)';
+
+  @override
   String get requiredFilesSectionTitle => 'Required files';
 
   @override

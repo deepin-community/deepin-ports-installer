@@ -136,6 +136,7 @@ class RustInstallerCore implements InstallerCore {
       extraRoles: List<ExtraFileRole>.unmodifiable(
         dto.extraRoles.map(_mapExtraRole),
       ),
+      supportsSectorSize: dto.supportsSectorSize,
     );
   }
 

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::catalog::{Artifact, FlashVia, Role};
 use crate::flash::{Error, Phase, Prepared, Progress, Result, Source};
-use crate::protocol::FlashPlan;
+use crate::protocol::{DEFAULT_SECTOR_SIZE, FlashPlan, is_supported_sector_size};
 use crate::sidecar_client::{Client, LaunchOptions};
 
 /// Build the [`FlashPlan`] that writes `prepared` and `extras` to `target`.
@@ -12,12 +12,16 @@ use crate::sidecar_client::{Client, LaunchOptions};
 /// When `via` is provided and `source` lists allowed `flash_via` methods, `via`
 /// must be one of them. Otherwise, `via` defaults to the first listed method,
 /// or is inferred from a single whole-disk image or ISO.
+///
+/// When `sector_size` is provided, it must be `512` or `4096` and `via` must be
+/// a GPT-partitioned `dd-*` method.
 pub fn plan(
     source: &Source,
     prepared: &Prepared,
     extras: &[(Role, PathBuf)],
     via: Option<FlashVia>,
     target: &Path,
+    sector_size: Option<u64>,
 ) -> Result<FlashPlan> {
     let (soc, allowed) = match source {
         Source::Remote { image, flash_via } => {
@@ -27,14 +31,31 @@ pub fn plan(
     };
 
     let via = select_via(soc, allowed, &prepared.artifacts, via)?;
+    let sector_size = resolve_sector_size(via, sector_size)?;
     let extra_artifacts = resolve_extras(via, extras)?;
     let artifacts = assemble_artifacts(via, &extra_artifacts, &prepared.artifacts)?;
 
     Ok(FlashPlan {
         via,
         target: target.to_path_buf(),
+        sector_size,
         artifacts,
     })
+}
+
+fn resolve_sector_size(via: FlashVia, requested: Option<u64>) -> Result<u64> {
+    let Some(sector_size) = requested else {
+        return Ok(DEFAULT_SECTOR_SIZE);
+    };
+
+    if !is_supported_sector_size(sector_size) {
+        return Err(Error::InvalidSectorSize { sector_size });
+    }
+    if !via.supports_sector_size() {
+        return Err(Error::UnsupportedSectorSize { via });
+    }
+
+    Ok(sector_size)
 }
 
 impl FlashPlan {
@@ -201,11 +222,13 @@ mod tests {
             &[],
             Some(FlashVia::DdWhole),
             Path::new("/dev/sdb"),
+            None,
         )
         .unwrap();
 
         assert_eq!(plan.via, FlashVia::DdWhole);
         assert_eq!(plan.target, PathBuf::from("/dev/sdb"));
+        assert_eq!(plan.sector_size, DEFAULT_SECTOR_SIZE);
         assert_eq!(plan.artifacts, prepared.artifacts);
     }
 
@@ -213,7 +236,7 @@ mod tests {
     fn defaults_to_the_device_groups_preferred_method() {
         let source = remote_source(&[FlashVia::DdBootRoot, FlashVia::Fastboot]);
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
-        let plan = plan(&source, &prepared, &[], None, Path::new("/dev/sdb")).unwrap();
+        let plan = plan(&source, &prepared, &[], None, Path::new("/dev/sdb"), None).unwrap();
 
         assert_eq!(plan.via, FlashVia::DdBootRoot);
         assert_eq!(
@@ -235,6 +258,7 @@ mod tests {
             &[],
             Some(FlashVia::Fastboot),
             Path::new("/dev/sdb"),
+            None,
         )
         .unwrap_err();
 
@@ -257,6 +281,7 @@ mod tests {
             &[],
             None,
             Path::new("/dev/sdb"),
+            None,
         )
         .unwrap();
         assert_eq!(disk_plan.via, FlashVia::DdWhole);
@@ -267,6 +292,7 @@ mod tests {
             &[],
             None,
             Path::new("/dev/sdb"),
+            None,
         )
         .unwrap();
         assert_eq!(iso_plan.via, FlashVia::IsoWrite);
@@ -277,7 +303,7 @@ mod tests {
         let source = local_source();
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
 
-        let error = plan(&source, &prepared, &[], None, Path::new("/dev/sdb")).unwrap_err();
+        let error = plan(&source, &prepared, &[], None, Path::new("/dev/sdb"), None).unwrap_err();
         assert!(matches!(error, Error::MissingFlashVia));
 
         let plan = plan(
@@ -286,6 +312,7 @@ mod tests {
             &[],
             Some(FlashVia::Fastboot),
             Path::new("/dev/sdb"),
+            None,
         )
         .unwrap();
         assert_eq!(plan.via, FlashVia::Fastboot);
@@ -301,6 +328,7 @@ mod tests {
             &extras,
             None,
             Path::new("/dev/null"),
+            None,
         )
         .unwrap();
 
@@ -321,7 +349,7 @@ mod tests {
         let target = Path::new("/dev/null");
 
         assert!(matches!(
-            plan(&rk_loader, &Prepared::default(), &[], None, target),
+            plan(&rk_loader, &Prepared::default(), &[], None, target, None),
             Err(Error::MissingExtra {
                 via: FlashVia::RkLoader,
                 role: Role::Loader,
@@ -330,7 +358,14 @@ mod tests {
 
         let rk_extras = write_extras(&root, &[Role::Loader]);
         assert!(matches!(
-            plan(&rk_root, &prepared_with(&[Role::Boot]), &[], None, target),
+            plan(
+                &rk_root,
+                &prepared_with(&[Role::Boot]),
+                &[],
+                None,
+                target,
+                None
+            ),
             Err(Error::MissingArtifact {
                 via: FlashVia::RkRoot,
                 role: Role::Root,
@@ -344,6 +379,7 @@ mod tests {
                 &rk_extras,
                 None,
                 Path::new("/dev/sdb"),
+                None,
             ),
             Err(Error::UnexpectedExtra {
                 via: FlashVia::DdWhole,
@@ -362,6 +398,7 @@ mod tests {
                 ],
                 None,
                 target,
+                None,
             ),
             Err(Error::DuplicateExtra { role: Role::Loader })
         ));
@@ -373,8 +410,64 @@ mod tests {
                 &[(Role::Loader, root.path().to_path_buf())],
                 None,
                 target,
+                None,
             ),
             Err(Error::NotAFile { .. })
+        ));
+    }
+
+    #[test]
+    fn configures_and_validates_sector_size() {
+        let source = remote_source(&[FlashVia::DdBootRoot, FlashVia::Fastboot]);
+        let prepared = prepared_with(&[Role::Boot, Role::Root]);
+        let target = Path::new("/dev/sdb");
+
+        let built_4k = plan(
+            &source,
+            &prepared,
+            &[],
+            Some(FlashVia::DdBootRoot),
+            target,
+            Some(4096),
+        )
+        .unwrap();
+        assert_eq!(built_4k.sector_size, 4096);
+
+        let built_512 = plan(
+            &source,
+            &prepared,
+            &[],
+            Some(FlashVia::DdBootRoot),
+            target,
+            Some(512),
+        )
+        .unwrap();
+        assert_eq!(built_512.sector_size, 512);
+
+        assert!(matches!(
+            plan(
+                &source,
+                &prepared,
+                &[],
+                Some(FlashVia::DdBootRoot),
+                target,
+                Some(1024),
+            ),
+            Err(Error::InvalidSectorSize { sector_size: 1024 })
+        ));
+
+        assert!(matches!(
+            plan(
+                &source,
+                &prepared,
+                &[],
+                Some(FlashVia::Fastboot),
+                target,
+                Some(4096),
+            ),
+            Err(Error::UnsupportedSectorSize {
+                via: FlashVia::Fastboot
+            })
         ));
     }
 }

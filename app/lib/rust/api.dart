@@ -78,17 +78,23 @@ class FlashMethodDto {
   final String id;
   final bool needsImage;
   final List<ExtraRoleDto> extraRoles;
+  final bool supportsSectorSize;
 
   const FlashMethodDto({
     required this.via,
     required this.id,
     required this.needsImage,
     required this.extraRoles,
+    required this.supportsSectorSize,
   });
 
   @override
   int get hashCode =>
-      via.hashCode ^ id.hashCode ^ needsImage.hashCode ^ extraRoles.hashCode;
+      via.hashCode ^
+      id.hashCode ^
+      needsImage.hashCode ^
+      extraRoles.hashCode ^
+      supportsSectorSize.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -98,7 +104,8 @@ class FlashMethodDto {
           via == other.via &&
           id == other.id &&
           needsImage == other.needsImage &&
-          extraRoles == other.extraRoles;
+          extraRoles == other.extraRoles &&
+          supportsSectorSize == other.supportsSectorSize;
 }
 
 enum FlashViaDto {

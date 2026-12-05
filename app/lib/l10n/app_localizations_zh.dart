@@ -83,6 +83,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashMethodSectionTitle => '刷写方式';
 
   @override
+  String get sectorSizeSectionTitle => '扇区大小';
+
+  @override
+  String get sectorSizeHelp => '默认为 512 B；需要 4KiB 扇区对齐的 GPT 分区时请选择 4096 B。';
+
+  @override
+  String get sectorSize512Label => '512 B';
+
+  @override
+  String get sectorSize4096Label => '4096 B (4K 对齐)';
+
+  @override
   String get requiredFilesSectionTitle => '所需文件';
 
   @override

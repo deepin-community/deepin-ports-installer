@@ -59,6 +59,12 @@ pub enum Error {
     #[error("extra `{role}` file was specified more than once")]
     DuplicateExtra { role: crate::catalog::Role },
 
+    #[error("unsupported sector size `{sector_size}` bytes; expected 512 or 4096")]
+    InvalidSectorSize { sector_size: u64 },
+
+    #[error("`{via}` does not use GPT partitioning, so `--sector-size` is not supported")]
+    UnsupportedSectorSize { via: crate::catalog::FlashVia },
+
     #[error(transparent)]
     Sidecar(#[from] crate::sidecar_client::Error),
 }

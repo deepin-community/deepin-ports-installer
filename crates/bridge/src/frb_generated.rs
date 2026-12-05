@@ -255,11 +255,13 @@ impl SseDecode for crate::api::FlashMethodDto {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_needsImage = <bool>::sse_decode(deserializer);
         let mut var_extraRoles = <Vec<crate::api::ExtraRoleDto>>::sse_decode(deserializer);
+        let mut var_supportsSectorSize = <bool>::sse_decode(deserializer);
         return crate::api::FlashMethodDto {
             via: var_via,
             id: var_id,
             needs_image: var_needsImage,
             extra_roles: var_extraRoles,
+            supports_sector_size: var_supportsSectorSize,
         };
     }
 }
@@ -567,6 +569,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::FlashMethodDto {
             self.id.into_into_dart().into_dart(),
             self.needs_image.into_into_dart().into_dart(),
             self.extra_roles.into_into_dart().into_dart(),
+            self.supports_sector_size.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -740,6 +743,7 @@ impl SseEncode for crate::api::FlashMethodDto {
         <String>::sse_encode(self.id, serializer);
         <bool>::sse_encode(self.needs_image, serializer);
         <Vec<crate::api::ExtraRoleDto>>::sse_encode(self.extra_roles, serializer);
+        <bool>::sse_encode(self.supports_sector_size, serializer);
     }
 }
 

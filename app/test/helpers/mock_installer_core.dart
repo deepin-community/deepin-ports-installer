@@ -26,23 +26,28 @@ class MockInstallerCore implements InstallerCore {
   static const _ddBootRoot = FlashMethod(
     via: FlashViaKind.ddBootRoot,
     needsImage: true,
+    supportsSectorSize: true,
   );
   static const _ddEfiRoot = FlashMethod(
     via: FlashViaKind.ddEfiRoot,
     needsImage: true,
+    supportsSectorSize: true,
   );
   static const _ddRoot = FlashMethod(
     via: FlashViaKind.ddRoot,
     needsImage: true,
+    supportsSectorSize: true,
   );
   static const _ddTh1520 = FlashMethod(
     via: FlashViaKind.ddTh1520,
     needsImage: true,
+    supportsSectorSize: true,
   );
   static const _ddA733 = FlashMethod(
     via: FlashViaKind.ddA733,
     needsImage: true,
     extraRoles: [ExtraFileRole.boot0, ExtraFileRole.uboot],
+    supportsSectorSize: true,
   );
   static const _fastboot = FlashMethod(
     via: FlashViaKind.fastboot,

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use gptman::{GPT, GPTPartitionEntry};
 use shared::catalog::{Artifact, FlashVia, Role};
 use shared::fsx::{self, Amount, BUFFER_SIZE};
-use shared::protocol::FlashPlan;
+use shared::protocol::{FlashPlan, is_supported_sector_size};
 use tokio::fs::File;
 use tokio::io::AsyncSeekExt;
 use uuid::{Builder, Uuid};
@@ -18,10 +18,29 @@ use uuid::{Builder, Uuid};
 use super::{Progress, copy};
 use crate::{Error, Result};
 
-const SECTOR_SIZE: u64 = 512;
-const MIB_SECTORS: u64 = (1024 * 1024) / SECTOR_SIZE;
-const GIB_SECTORS: u64 = 1024 * MIB_SECTORS;
-const MIN_GPT_SECTORS: u64 = 68;
+const GPT_ENTRY_ARRAY_BYTES: u64 = 128 * 128;
+
+fn validate_sector_size(sector_size: u64) -> Result<u64> {
+    if is_supported_sector_size(sector_size) {
+        Ok(sector_size)
+    } else {
+        Err(Error::InvalidPlan(format!(
+            "unsupported GPT sector size `{sector_size}`; expected 512 or 4096"
+        )))
+    }
+}
+
+fn mib_sectors(sector_size: u64) -> u64 {
+    (1024 * 1024) / sector_size
+}
+
+fn gib_sectors(sector_size: u64) -> u64 {
+    1024 * mib_sectors(sector_size)
+}
+
+fn min_gpt_sectors(sector_size: u64) -> u64 {
+    2 * GPT_ENTRY_ARRAY_BYTES.div_ceil(sector_size) + 4
+}
 
 const TYPE_LINUX_FS: [u8; 16] =
     Uuid::from_u128(0x0fc63daf_8483_4772_8e79_3d69d8477de4).to_bytes_le();
@@ -59,18 +78,18 @@ struct WriteSpec {
 }
 
 impl WriteSpec {
-    fn partition((start, end): (u64, u64), artifact: &Artifact) -> Self {
+    fn partition((start, end): (u64, u64), artifact: &Artifact, sector_size: u64) -> Self {
         Self {
             sector: start,
-            max_bytes: (end - start + 1) * SECTOR_SIZE,
+            max_bytes: (end - start + 1) * sector_size,
             path: artifact.path.clone(),
         }
     }
 
-    fn region(sector: u64, sectors: u64, artifact: &Artifact) -> Self {
+    fn region(sector: u64, sectors: u64, artifact: &Artifact, sector_size: u64) -> Self {
         Self {
             sector,
-            max_bytes: sectors * SECTOR_SIZE,
+            max_bytes: sectors * sector_size,
             path: artifact.path.clone(),
         }
     }
@@ -89,11 +108,15 @@ struct TwoParts {
 }
 
 pub(super) async fn write(plan: &FlashPlan, mut progress: impl FnMut(Amount)) -> Result<()> {
-    let (file, writes) = partition_target(plan).await?;
-    write_regions(&plan.target, file, &writes, &mut progress).await
+    let sector_size = validate_sector_size(plan.sector_size)?;
+    let (file, writes) = partition_target(plan, sector_size).await?;
+    write_regions(&plan.target, file, sector_size, &writes, &mut progress).await
 }
 
-async fn partition_target(plan: &FlashPlan) -> Result<(std::fs::File, Vec<WriteSpec>)> {
+async fn partition_target(
+    plan: &FlashPlan,
+    sector_size: u64,
+) -> Result<(std::fs::File, Vec<WriteSpec>)> {
     let plan = plan.clone();
 
     tokio::task::spawn_blocking(move || -> Result<(std::fs::File, Vec<WriteSpec>)> {
@@ -106,21 +129,22 @@ async fn partition_target(plan: &FlashPlan) -> Result<(std::fs::File, Vec<WriteS
         let disk_bytes = target
             .seek(SeekFrom::End(0))
             .map_err(|source| fsx::Error::write(&plan.target, source))?;
-        if disk_bytes < MIN_GPT_SECTORS * SECTOR_SIZE {
+        if disk_bytes < min_gpt_sectors(sector_size) * sector_size {
             return Err(Error::InvalidPlan(format!(
                 "target `{}` ({disk_bytes} bytes) is too small for a GPT partition table",
                 plan.target.display()
             )));
         }
 
-        GPT::write_protective_mbr_into(&mut target, SECTOR_SIZE)?;
-        let mut gpt = GPT::new_from(&mut target, SECTOR_SIZE, random_guid()?)?;
+        GPT::write_protective_mbr_into(&mut target, sector_size)?;
+        let mut gpt = GPT::new_from(&mut target, sector_size, random_guid()?)?;
 
         let Layout { partitions, writes } = build_layout(
             plan.via,
             &plan.artifacts,
             gpt.header.first_usable_lba,
             gpt.header.last_usable_lba,
+            sector_size,
         )?;
 
         for (index, part) in partitions.into_iter().enumerate() {
@@ -146,6 +170,7 @@ async fn partition_target(plan: &FlashPlan) -> Result<(std::fs::File, Vec<WriteS
 async fn write_regions(
     target_path: &Path,
     file: std::fs::File,
+    sector_size: u64,
     writes: &[WriteSpec],
     progress: &mut impl FnMut(Amount),
 ) -> Result<()> {
@@ -171,7 +196,7 @@ async fn write_regions(
 
     for spec in writes {
         target
-            .seek(SeekFrom::Start(spec.sector * SECTOR_SIZE))
+            .seek(SeekFrom::Start(spec.sector * sector_size))
             .await
             .map_err(|source| fsx::Error::write(target_path, source))?;
 
@@ -204,47 +229,60 @@ fn build_layout(
     artifacts: &[Artifact],
     first_usable: u64,
     last_usable: u64,
+    sector_size: u64,
 ) -> Result<Layout> {
     match via {
         FlashVia::DdBootRoot => layout_two_partitions(
             artifacts,
             first_usable,
             last_usable,
+            sector_size,
             TwoParts {
                 role: Role::Boot,
                 name: "boot",
                 type_guid: TYPE_LINUX_FS,
-                min_sectors: 2 * GIB_SECTORS,
+                min_sectors: 2 * gib_sectors(sector_size),
             },
         ),
         FlashVia::DdEfiRoot => layout_two_partitions(
             artifacts,
             first_usable,
             last_usable,
+            sector_size,
             TwoParts {
                 role: Role::Efi,
                 name: "efi",
                 type_guid: TYPE_EFI_SYSTEM,
-                min_sectors: 512 * MIB_SECTORS,
+                min_sectors: 512 * mib_sectors(sector_size),
             },
         ),
-        FlashVia::DdRoot => layout_root(artifacts, first_usable, last_usable),
-        FlashVia::DdTh1520 => th1520::layout(artifacts, first_usable, last_usable),
-        FlashVia::DdA733 => a733::layout(artifacts, first_usable, last_usable),
+        FlashVia::DdRoot => layout_root(artifacts, first_usable, last_usable, sector_size),
+        FlashVia::DdTh1520 => th1520::layout(artifacts, first_usable, last_usable, sector_size),
+        FlashVia::DdA733 => a733::layout(artifacts, first_usable, last_usable, sector_size),
         other => Err(Error::InvalidPlan(format!(
             "partitions driver does not support `{other}`"
         ))),
     }
 }
 
-fn layout_root(artifacts: &[Artifact], first_usable: u64, last_usable: u64) -> Result<Layout> {
+fn layout_root(
+    artifacts: &[Artifact],
+    first_usable: u64,
+    last_usable: u64,
+    sector_size: u64,
+) -> Result<Layout> {
     let root = Artifact::by_role(artifacts, Role::Root)?;
     let mut cursor = first_usable;
-    let p1 = allocate_rest(&mut cursor, sectors_for(root.size), last_usable, "root")?;
+    let p1 = allocate_rest(
+        &mut cursor,
+        sectors_for(root.size, sector_size),
+        last_usable,
+        "root",
+    )?;
 
     Ok(Layout {
         partitions: vec![PartitionSpec::new("root", TYPE_LINUX_FS, p1)],
-        writes: vec![WriteSpec::partition(p1, root)],
+        writes: vec![WriteSpec::partition(p1, root, sector_size)],
     })
 }
 
@@ -252,15 +290,23 @@ fn layout_two_partitions(
     artifacts: &[Artifact],
     first_usable: u64,
     last_usable: u64,
+    sector_size: u64,
     first_spec: TwoParts,
 ) -> Result<Layout> {
     let first = Artifact::by_role(artifacts, first_spec.role)?;
     let root = Artifact::by_role(artifacts, Role::Root)?;
 
     let mut cursor = first_usable;
-    let first_sectors = first_spec.min_sectors.max(sectors_for(first.size));
+    let first_sectors = first_spec
+        .min_sectors
+        .max(sectors_for(first.size, sector_size));
     let p1 = allocate_fixed(&mut cursor, first_sectors, last_usable, first_spec.name)?;
-    let p2 = allocate_rest(&mut cursor, sectors_for(root.size), last_usable, "root")?;
+    let p2 = allocate_rest(
+        &mut cursor,
+        sectors_for(root.size, sector_size),
+        last_usable,
+        "root",
+    )?;
 
     Ok(Layout {
         partitions: vec![
@@ -268,14 +314,14 @@ fn layout_two_partitions(
             PartitionSpec::new("root", TYPE_LINUX_FS, p2),
         ],
         writes: vec![
-            WriteSpec::partition(p1, first),
-            WriteSpec::partition(p2, root),
+            WriteSpec::partition(p1, first, sector_size),
+            WriteSpec::partition(p2, root, sector_size),
         ],
     })
 }
 
-fn sectors_for(bytes: u64) -> u64 {
-    bytes.div_ceil(SECTOR_SIZE).max(1)
+fn sectors_for(bytes: u64, sector_size: u64) -> u64 {
+    bytes.div_ceil(sector_size).max(1)
 }
 
 fn allocate_fixed(
@@ -324,6 +370,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use shared::protocol::{DEFAULT_SECTOR_SIZE, SECTOR_SIZE_4K};
+
     use super::*;
     use crate::testutils::TestDir;
 
@@ -339,6 +387,7 @@ mod tests {
         let plan = FlashPlan {
             via: FlashVia::DdRoot,
             target: target_path.clone(),
+            sector_size: DEFAULT_SECTOR_SIZE,
             artifacts: vec![Artifact {
                 path: source_path.clone(),
                 role: Role::Root,
@@ -346,13 +395,56 @@ mod tests {
             }],
         };
 
-        let (file, mut writes) = partition_target(&plan).await.unwrap();
+        let (file, mut writes) = partition_target(&plan, DEFAULT_SECTOR_SIZE).await.unwrap();
         writes[0].max_bytes = 512;
         fs::write(&source_path, vec![0xCDu8; 1024]).unwrap();
 
-        let err = write_regions(Path::new(&target_path), file, &writes, &mut |_| {})
-            .await
-            .unwrap_err();
+        let err = write_regions(
+            Path::new(&target_path),
+            file,
+            DEFAULT_SECTOR_SIZE,
+            &writes,
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, Error::InvalidPlan(_)));
+    }
+
+    #[tokio::test]
+    async fn writes_4k_sector_gpt_table_and_aligned_root_partition() {
+        let dir = TestDir::new("partitions", "gpt-4k");
+        let source_path = dir.join("root.img");
+        let target_path = dir.join("disk.img");
+
+        let payload: Vec<u8> = (0..5000).map(|i| (i % 251) as u8).collect();
+        fs::write(&source_path, &payload).unwrap();
+        fs::write(&target_path, vec![0u8; 256 * 1024]).unwrap();
+
+        let plan = FlashPlan {
+            via: FlashVia::DdRoot,
+            target: target_path.clone(),
+            sector_size: SECTOR_SIZE_4K,
+            artifacts: vec![Artifact {
+                path: source_path,
+                role: Role::Root,
+                size: payload.len() as u64,
+            }],
+        };
+
+        write(&plan, |_| {}).await.unwrap();
+
+        let mut file = fs::File::open(&target_path).unwrap();
+        let gpt = GPT::read_from(&mut file, SECTOR_SIZE_4K).unwrap();
+        assert_eq!(gpt.header.first_usable_lba, 6);
+        let root_entry = &gpt[1];
+        assert_eq!(root_entry.starting_lba, 6);
+        assert_eq!(root_entry.starting_lba * SECTOR_SIZE_4K, 24_576);
+
+        let disk = fs::read(&target_path).unwrap();
+        assert_eq!(
+            &disk[24_576..24_576 + payload.len()],
+            payload.as_slice()
+        );
     }
 }

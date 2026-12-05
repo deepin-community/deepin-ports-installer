@@ -30,6 +30,10 @@
   "imageSourceLocal": "Local",
   "selectDeviceToContinue": "Select a device to continue",
   "flashMethodSectionTitle": "Flash method",
+  "sectorSizeSectionTitle": "Sector size",
+  "sectorSizeHelp": "Default is 512 B. Choose 4096 B for 4KiB-aligned GPT partitioning.",
+  "sectorSize512Label": "512 B",
+  "sectorSize4096Label": "4096 B (4K)",
   "requiredFilesSectionTitle": "Required files",
   "failedToScanTargets": "Failed to scan targets: {error}",
   "@failedToScanTargets": {

@@ -98,6 +98,7 @@ pub struct FlashMethodDto {
     pub id: String,
     pub needs_image: bool,
     pub extra_roles: Vec<ExtraRoleDto>,
+    pub supports_sector_size: bool,
 }
 
 impl From<FlashVia> for FlashMethodDto {
@@ -114,6 +115,7 @@ impl From<FlashVia> for FlashMethodDto {
             id: via.as_str().to_owned(),
             needs_image: via.needs_image(),
             extra_roles,
+            supports_sector_size: via.supports_sector_size(),
         }
     }
 }
