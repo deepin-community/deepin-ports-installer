@@ -2412,4 +2412,66 @@ void main() {
       expect(confirmed?.sectorSize, 4096);
     },
   );
+
+  testWidgets(
+    'device dialog places 4K alignment option below required files',
+    (tester) async {
+      setDesktopWindowSize(tester);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 672,
+                height: 384,
+                child: DeviceIdentifyContent(onConfirm: (_) {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('Radxa Cubie A7A'),
+        ),
+        120,
+        scrollable: find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('Radxa Cubie A7A'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final requiredFilesFinder = find.text('Required files');
+      final align4kFinder = find.text('4K sector alignment');
+      final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+
+      expect(requiredFilesFinder, findsOneWidget);
+      expect(align4kFinder, findsOneWidget);
+      expect(
+        tester.getTopLeft(align4kFinder).dy,
+        greaterThan(tester.getBottomLeft(requiredFilesFinder).dy),
+      );
+      expect(
+        tester.getTopLeft(confirmFinder).dy,
+        greaterThan(tester.getBottomLeft(align4kFinder).dy),
+      );
+    },
+  );
 }

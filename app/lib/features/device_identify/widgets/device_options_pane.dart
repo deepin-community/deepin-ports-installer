@@ -294,20 +294,8 @@ class _DeviceOptionsBody extends StatelessWidget {
                           onSelectMethod: onSelectMethod,
                         ),
                       ],
-                      if (showSectorSizeSelector) ...[
-                        if (hasImageSection || showMethodSelector)
-                          const SizedBox(height: 14),
-                        _Align4kCheckboxTile(
-                          checked: sectorSize == sectorSize4k,
-                          onChanged: (enabled) => onSelectSectorSize(
-                            enabled ? sectorSize4k : defaultSectorSize,
-                          ),
-                        ),
-                      ],
                       if (method.extras.isNotEmpty) ...[
-                        if (hasImageSection ||
-                            showMethodSelector ||
-                            showSectorSizeSelector)
+                        if (hasImageSection || showMethodSelector)
                           const SizedBox(height: 14),
                         Text(
                           l10n.requiredFilesSectionTitle,
@@ -328,6 +316,18 @@ class _DeviceOptionsBody extends StatelessWidget {
                             onClear: () => onClearExtraFile(extra),
                           ),
                         ],
+                      ],
+                      if (showSectorSizeSelector) ...[
+                        if (hasImageSection ||
+                            showMethodSelector ||
+                            method.extras.isNotEmpty)
+                          const SizedBox(height: 14),
+                        _Align4kCheckboxTile(
+                          checked: sectorSize == sectorSize4k,
+                          onChanged: (enabled) => onSelectSectorSize(
+                            enabled ? sectorSize4k : defaultSectorSize,
+                          ),
+                        ),
                       ],
                     ],
                   ],
