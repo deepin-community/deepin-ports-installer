@@ -2262,7 +2262,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sector size'), findsNothing);
+    expect(find.text('4K sector alignment'), findsNothing);
 
     await tester.tap(
       find.descendant(
@@ -2271,12 +2271,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sector size'), findsOneWidget);
+    expect(find.text('4K sector alignment'), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
 
-    await tester.ensureVisible(find.text('4096 B (4K)'));
+    await tester.ensureVisible(find.text('4K sector alignment'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('4096 B (4K)'));
+    await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
 
     final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
     await tester.ensureVisible(confirmFinder);

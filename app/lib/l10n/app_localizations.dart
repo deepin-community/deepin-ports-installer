@@ -237,29 +237,17 @@ abstract class AppLocalizations {
   /// **'Flash method'**
   String get flashMethodSectionTitle;
 
-  /// No description provided for @sectorSizeSectionTitle.
+  /// No description provided for @align4kLabel.
   ///
   /// In en, this message translates to:
-  /// **'Sector size'**
-  String get sectorSizeSectionTitle;
+  /// **'4K sector alignment'**
+  String get align4kLabel;
 
-  /// No description provided for @sectorSizeHelp.
+  /// No description provided for @align4kHelp.
   ///
   /// In en, this message translates to:
-  /// **'Default is 512 B. Choose 4096 B for 4KiB-aligned GPT partitioning.'**
-  String get sectorSizeHelp;
-
-  /// No description provided for @sectorSize512Label.
-  ///
-  /// In en, this message translates to:
-  /// **'512 B'**
-  String get sectorSize512Label;
-
-  /// No description provided for @sectorSize4096Label.
-  ///
-  /// In en, this message translates to:
-  /// **'4096 B (4K)'**
-  String get sectorSize4096Label;
+  /// **'Use 4096-byte sectors (4Kn), typically required by UFS modules.'**
+  String get align4kHelp;
 
   /// No description provided for @requiredFilesSectionTitle.
   ///

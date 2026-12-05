@@ -299,24 +299,11 @@ class _DeviceOptionsBody extends StatelessWidget {
                       if (showSectorSizeSelector) ...[
                         if (hasImageSection || showMethodSelector)
                           const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Text(
-                              l10n.sectorSizeSectionTitle,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            HelpBubbleIcon(message: l10n.sectorSizeHelp),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        _SectorSizeButtonGroup(
-                          sectorSize: sectorSize,
-                          onSelectSectorSize: onSelectSectorSize,
+                        _Align4kCheckboxTile(
+                          checked: sectorSize == sectorSize4k,
+                          onChanged: (enabled) => onSelectSectorSize(
+                            enabled ? sectorSize4k : defaultSectorSize,
+                          ),
                         ),
                       ],
                       if (method.extraRoles.isNotEmpty) ...[
@@ -364,86 +351,63 @@ class _DeviceOptionsBody extends StatelessWidget {
   }
 }
 
-class _SectorSizeButtonGroup extends StatelessWidget {
-  const _SectorSizeButtonGroup({
-    required this.sectorSize,
-    required this.onSelectSectorSize,
+class _Align4kCheckboxTile extends StatelessWidget {
+  const _Align4kCheckboxTile({
+    required this.checked,
+    required this.onChanged,
   });
 
-  final int sectorSize;
-  final ValueChanged<int> onSelectSectorSize;
+  final bool checked;
+  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final options = [
-      (size: defaultSectorSize, label: l10n.sectorSize512Label),
-      (size: sectorSize4k, label: l10n.sectorSize4096Label),
-    ];
 
-    return Row(
-      children: [
-        for (final (i, option) in options.indexed)
-          Expanded(
-            child: _SectorSizeOptionTile(
-              label: option.label,
-              isSelected: sectorSize == option.size,
-              border: _borderFor(palette, i, sectorSize == option.size),
-              onTap: () => onSelectSectorSize(option.size),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Border _borderFor(AppPalette palette, int index, bool isSelected) {
-    final side = BorderSide(
-      color: isSelected ? palette.primaryBorder : palette.border,
-    );
-    return Border(
-      top: side,
-      bottom: side,
-      left: isSelected || index == 0 ? side : BorderSide.none,
-      right: isSelected || index == 1 ? side : BorderSide.none,
-    );
-  }
-}
-
-class _SectorSizeOptionTile extends StatelessWidget {
-  const _SectorSizeOptionTile({
-    required this.label,
-    required this.isSelected,
-    required this.border,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final Border border;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Material(
-      color: isSelected ? palette.primarySoft : palette.surface,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(border: border),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: isSelected ? palette.primaryText : palette.textStrong,
-            ),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!checked),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        l10n.align4kLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    HelpBubbleIcon(message: l10n.align4kHelp),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: Checkbox(
+                  value: checked,
+                  onChanged: (value) => onChanged(value ?? false),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  shape: const RoundedRectangleBorder(),
+                  side: BorderSide(color: palette.borderStrong, width: 1.5),
+                ),
+              ),
+            ],
           ),
         ),
       ),
