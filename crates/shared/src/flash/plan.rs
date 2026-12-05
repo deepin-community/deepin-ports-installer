@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::catalog::{Artifact, FlashVia, Role};
 use crate::flash::{Error, Phase, Prepared, Progress, Result, Source};
 use crate::fsx::Amount;
-use crate::protocol::{DEFAULT_SECTOR_SIZE, FlashPlan, FlashUpdate, is_supported_sector_size};
+use crate::sidecar_protocol::{DEFAULT_SECTOR_SIZE, FlashPlan, FlashUpdate, is_supported_sector_size};
 use crate::sidecar_client::{Client, LaunchOptions};
 
 /// Build the [`FlashPlan`] that writes `prepared` and `extras` to `target`.

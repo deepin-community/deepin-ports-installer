@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use gptman::{GPT, GPTPartitionEntry};
 use shared::catalog::{Artifact, FlashVia, Role};
 use shared::fsx::{self, BUFFER_SIZE};
-use shared::protocol::{FlashPlan, FlashUpdate, is_supported_sector_size};
+use shared::sidecar_protocol::{FlashPlan, FlashUpdate, is_supported_sector_size};
 use tokio::fs::File;
 use tokio::io::AsyncSeekExt;
 use uuid::{Builder, Uuid};
@@ -367,7 +367,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use shared::protocol::{DEFAULT_SECTOR_SIZE, SECTOR_SIZE_4K};
+    use shared::sidecar_protocol::{DEFAULT_SECTOR_SIZE, SECTOR_SIZE_4K};
 
     use super::*;
     use crate::testutils::TestDir;

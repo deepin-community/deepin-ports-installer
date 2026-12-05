@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use shared::fsx::{self, Amount};
-use shared::protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use shared::targets::rockusb::DeviceInfo;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

@@ -3,7 +3,7 @@
 //! The sidecar runs as root (through the platform elevation mechanism: `pkexec`
 //! on Linux). It binds a loopback WebSocket, announces its address and a per-run
 //! token on stdout, and serves the closed set of operations in
-//! [`shared::protocol::Request`].
+//! [`shared::sidecar_protocol::Request`].
 
 use std::fmt::Write as _;
 use std::future::Future;
@@ -13,7 +13,7 @@ use std::pin::{Pin, pin};
 
 use futures_util::{SinkExt, StreamExt};
 use shared::fsx::Amount;
-use shared::protocol::{FlashUpdate, Handshake, Reply, Request};
+use shared::sidecar_protocol::{FlashUpdate, Handshake, Reply, Request};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{Duration, Instant, timeout};
 use tokio_tungstenite::tungstenite::Message;
@@ -270,7 +270,7 @@ mod tests {
     use std::net::TcpStream as StdTcpStream;
     use std::thread;
 
-    use shared::protocol::FlashPlan;
+    use shared::sidecar_protocol::FlashPlan;
     use tokio_tungstenite::tungstenite;
 
     use super::*;
@@ -350,7 +350,7 @@ mod tests {
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target: target.clone(),
-            sector_size: shared::protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: shared::sidecar_protocol::DEFAULT_SECTOR_SIZE,
             artifacts: vec![shared::catalog::Artifact {
                 path: image,
                 role: shared::catalog::Role::Disk,
@@ -399,7 +399,7 @@ mod tests {
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target,
-            sector_size: shared::protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: shared::sidecar_protocol::DEFAULT_SECTOR_SIZE,
             artifacts: Vec::new(),
         };
         send_request(&mut socket, &Request::Flash { plan });

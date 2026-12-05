@@ -2,7 +2,7 @@
 
 use shared::catalog::{Artifact, Role};
 use shared::fsx::{self, BUFFER_SIZE};
-use shared::protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::{File, OpenOptions};
 
 use super::{Progress, copy, sync_target};
@@ -71,7 +71,7 @@ mod tests {
         FlashPlan {
             via: FlashVia::DdWhole,
             target: target.to_path_buf(),
-            sector_size: shared::protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: shared::sidecar_protocol::DEFAULT_SECTOR_SIZE,
             artifacts,
         }
     }

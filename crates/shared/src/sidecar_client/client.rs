@@ -8,7 +8,7 @@ use std::process::Child;
 use tungstenite::stream::MaybeTlsStream;
 
 use super::platform;
-use crate::protocol::{FlashPlan, FlashUpdate, Handshake, Reply, Request};
+use crate::sidecar_protocol::{FlashPlan, FlashUpdate, Handshake, Reply, Request};
 use crate::sidecar_client::{Error, Result};
 
 const HELPER_ENV: &str = "DEEPIN_PORTS_INSTALLER_HELPER";
@@ -200,7 +200,7 @@ mod tests {
         FlashPlan {
             via: FlashVia::DdWhole,
             target: PathBuf::from("/dev/sdb"),
-            sector_size: crate::protocol::DEFAULT_SECTOR_SIZE,
+            sector_size: crate::sidecar_protocol::DEFAULT_SECTOR_SIZE,
             artifacts: vec![Artifact {
                 path: PathBuf::from("/tmp/disk.img"),
                 role: Role::Disk,

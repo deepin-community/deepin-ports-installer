@@ -13,7 +13,7 @@ use rockusb::device::{DeviceAsync, TransportAsync};
 use rockusb::protocol::ResetOpcode;
 use shared::catalog::{Artifact, FlashVia, Role};
 use shared::fsx;
-use shared::protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time::sleep;

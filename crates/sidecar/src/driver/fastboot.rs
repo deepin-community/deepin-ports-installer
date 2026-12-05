@@ -15,7 +15,7 @@ use fastboot_protocol::nusb::{DataDownload, DeviceInfo, NusbFastBoot, NusbFastBo
 use fastboot_protocol::protocol::parse_u32;
 use shared::catalog::{Artifact, FlashVia, Role};
 use shared::fsx;
-use shared::protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt};
 
