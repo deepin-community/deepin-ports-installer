@@ -2,6 +2,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../l10n/flash_l10n.dart';
 import '../theme/app_theme.dart';
 
 /// Custom frameless title bar matching `origin/legacy` TitleBar.tsx:
@@ -28,6 +29,7 @@ class AppHeaderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
 
     return SizedBox(
       height: 32,
@@ -50,7 +52,7 @@ class AppHeaderBar extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Deepin Ports Installer',
+                        l10n.appTitle,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -64,12 +66,12 @@ class AppHeaderBar extends StatelessWidget {
             ),
           ),
           _WindowControlButton(
-            tooltip: 'Minimize',
+            tooltip: l10n.minimizeTooltip,
             onPressed: () => _resolveWindow()?.minimize(),
             painter: _MinimizeIconPainter(color: palette.textSoft),
           ),
           _WindowControlButton(
-            tooltip: 'Close',
+            tooltip: l10n.closeTooltip,
             onPressed: () => _resolveWindow()?.close(),
             painter: _CloseIconPainter(color: palette.textSoft),
           ),

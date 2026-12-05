@@ -4,6 +4,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
+import '../../l10n/catalog_l10n.dart';
 import '../../l10n/flash_l10n.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_header_bar.dart';
@@ -41,7 +42,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final state = ref.read(installerStateProvider);
     if (state.selectedSource == null) {
       _targetShakeKey.currentState?.shake();
-      _showMessage('Please select a device first.');
+      _showMessage(context.l10n.selectDeviceFirstMessage);
       return;
     }
     final selected = await showTargetSelectDialog(context);
@@ -54,12 +55,12 @@ class _HomePageState extends ConsumerState<HomePage> {
     final state = ref.read(installerStateProvider);
     if (state.selectedSource == null) {
       _flashShakeKey.currentState?.shake();
-      _showMessage('Please select a device first.');
+      _showMessage(context.l10n.selectDeviceFirstMessage);
       return;
     }
     if (state.selectedTarget == null) {
       _flashShakeKey.currentState?.shake();
-      _showMessage('Please select a target drive first.');
+      _showMessage(context.l10n.selectTargetFirstMessage);
       return;
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -151,10 +152,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                                     iconColor: source != null
                                         ? palette.primary
                                         : palette.textMuted,
-                                    semanticsLabel: 'Select device type',
+                                    semanticsLabel: l10n.selectDeviceSemantics,
                                     child: _StepSelectButton(
-                                      label: source?.displayLabel ??
-                                          'Select device',
+                                      label: source?.localizedLabel(l10n) ??
+                                          l10n.selectDeviceButtonLabel,
                                       isSelected: source != null,
                                       onPressed:
                                           isFlashing ? null : _openDeviceDialog,
@@ -169,18 +170,19 @@ class _HomePageState extends ConsumerState<HomePage> {
                                         : (source != null
                                             ? palette.textMuted
                                             : palette.surfaceStrong),
-                                    semanticsLabel: 'Select target device',
+                                    semanticsLabel: l10n.selectTargetSemantics,
                                     child: _ShakeBox(
                                       key: _targetShakeKey,
                                       child: source == null
                                           ? DashedPillButton(
-                                              label: 'Select target',
+                                              label:
+                                                  l10n.selectTargetButtonLabel,
                                               isDisabled: true,
                                               onPressed: _openTargetDialog,
                                             )
                                           : _StepSelectButton(
                                               label: target?.name ??
-                                                  'Select target',
+                                                  l10n.selectTargetButtonLabel,
                                               isSelected: target != null,
                                               onPressed: isFlashing
                                                   ? null
@@ -193,7 +195,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                   child: _WizardStep(
                                     icon: Icons.bolt_rounded,
                                     iconColor: palette.warning,
-                                    semanticsLabel: 'Start flashing',
+                                    semanticsLabel: l10n.startFlashingSemantics,
                                     child: _ShakeBox(
                                       key: _flashShakeKey,
                                       child: SizedBox(
@@ -219,7 +221,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                           label: Text(
                                             isFlashing
                                                 ? l10n.flashingButtonLabel
-                                                : 'Flash!',
+                                                : l10n.flashButtonLabel,
                                           ),
                                           style: FilledButton.styleFrom(
                                             shape: const StadiumBorder(),

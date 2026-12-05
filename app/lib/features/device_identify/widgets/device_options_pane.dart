@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/help_bubble_icon.dart';
@@ -21,11 +22,13 @@ const String _devicesWatermarkSvg =
     '</svg>';
 
 enum _ImageSourceTab {
-  online('Online'),
-  local('Local');
+  online,
+  local;
 
-  const _ImageSourceTab(this.label);
-  final String label;
+  String label(AppLocalizations l10n) => switch (this) {
+        _ImageSourceTab.online => l10n.imageSourceOnline,
+        _ImageSourceTab.local => l10n.imageSourceLocal,
+      };
 }
 
 /// Right-hand split-pane configuration view for selecting online/local image
@@ -74,7 +77,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final ValueChanged<ExtraFileRole> onClearExtraFile;
   final VoidCallback onConfirm;
 
-  Widget _buildConfirmButton() {
+  Widget _buildConfirmButton(AppLocalizations l10n) {
     return FilledButton(
       onPressed: canConfirm ? onConfirm : null,
       style: FilledButton.styleFrom(
@@ -84,13 +87,14 @@ class DeviceOptionsPane extends StatelessWidget {
         ),
         shape: const RoundedRectangleBorder(),
       ),
-      child: const Text('Confirm'),
+      child: Text(l10n.confirmLabel),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
 
     return ClipRect(
       child: Stack(
@@ -121,7 +125,7 @@ class DeviceOptionsPane extends StatelessWidget {
                 UnderlineTabBar<_ImageSourceTab>(
                   tabs: [
                     for (final tab in _ImageSourceTab.values)
-                      (value: tab, label: tab.label),
+                      (value: tab, label: tab.label(l10n)),
                   ],
                   activeTab: useLocalImage
                       ? _ImageSourceTab.local
@@ -139,7 +143,7 @@ class DeviceOptionsPane extends StatelessWidget {
                             Expanded(
                               child: Center(
                                 child: Text(
-                                  'Select a device to continue',
+                                  l10n.selectDeviceToContinue,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -151,7 +155,7 @@ class DeviceOptionsPane extends StatelessWidget {
                             const SizedBox(height: 12),
                             Align(
                               alignment: Alignment.bottomRight,
-                              child: _buildConfirmButton(),
+                              child: _buildConfirmButton(l10n),
                             ),
                           ],
                         ),
@@ -172,7 +176,7 @@ class DeviceOptionsPane extends StatelessWidget {
                         onClearLocalImage: onClearLocalImage,
                         onPickExtraFile: onPickExtraFile,
                         onClearExtraFile: onClearExtraFile,
-                        confirmButton: _buildConfirmButton(),
+                        confirmButton: _buildConfirmButton(l10n),
                       ),
               ),
             ],
@@ -267,7 +271,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                       if (showMethodSelector) ...[
                         if (hasImageSection) const SizedBox(height: 14),
                         Text(
-                          'Flash method',
+                          l10n.flashMethodSectionTitle,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -285,7 +289,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                         if (hasImageSection || showMethodSelector)
                           const SizedBox(height: 14),
                         Text(
-                          'Required files',
+                          l10n.requiredFilesSectionTitle,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,

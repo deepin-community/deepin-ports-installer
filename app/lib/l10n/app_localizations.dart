@@ -99,6 +99,174 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deepin Ports Installer'**
+  String get appTitle;
+
+  /// No description provided for @minimizeTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get minimizeTooltip;
+
+  /// No description provided for @closeTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get closeTooltip;
+
+  /// No description provided for @selectDeviceFirstMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select a device first.'**
+  String get selectDeviceFirstMessage;
+
+  /// No description provided for @selectTargetFirstMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select a target drive first.'**
+  String get selectTargetFirstMessage;
+
+  /// No description provided for @selectDeviceSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Select device type'**
+  String get selectDeviceSemantics;
+
+  /// No description provided for @selectDeviceButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Select device'**
+  String get selectDeviceButtonLabel;
+
+  /// No description provided for @selectTargetSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Select target device'**
+  String get selectTargetSemantics;
+
+  /// No description provided for @selectTargetButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Select target'**
+  String get selectTargetButtonLabel;
+
+  /// No description provided for @startFlashingSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Start flashing'**
+  String get startFlashingSemantics;
+
+  /// No description provided for @flashButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash!'**
+  String get flashButtonLabel;
+
+  /// No description provided for @closeDeviceDialogLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close device selection dialog'**
+  String get closeDeviceDialogLabel;
+
+  /// No description provided for @closeTargetDialogLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close target selection dialog'**
+  String get closeTargetDialogLabel;
+
+  /// No description provided for @archTabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get archTabAll;
+
+  /// No description provided for @archTabRiscv.
+  ///
+  /// In en, this message translates to:
+  /// **'RISC-V'**
+  String get archTabRiscv;
+
+  /// No description provided for @archTabArm64.
+  ///
+  /// In en, this message translates to:
+  /// **'ARM64'**
+  String get archTabArm64;
+
+  /// No description provided for @failedToLoadDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load devices: {error}'**
+  String failedToLoadDevices(String error);
+
+  /// No description provided for @noMatchingDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching devices.'**
+  String get noMatchingDevices;
+
+  /// No description provided for @searchDevicesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search devices, e.g. visionfive-2, radxa-rock-5'**
+  String get searchDevicesHint;
+
+  /// No description provided for @imageSourceOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get imageSourceOnline;
+
+  /// No description provided for @imageSourceLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get imageSourceLocal;
+
+  /// No description provided for @selectDeviceToContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a device to continue'**
+  String get selectDeviceToContinue;
+
+  /// No description provided for @flashMethodSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash method'**
+  String get flashMethodSectionTitle;
+
+  /// No description provided for @requiredFilesSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Required files'**
+  String get requiredFilesSectionTitle;
+
+  /// No description provided for @failedToScanTargets.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to scan targets: {error}'**
+  String failedToScanTargets(String error);
+
+  /// No description provided for @refreshLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get refreshLabel;
+
+  /// No description provided for @cancelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancelLabel;
+
+  /// No description provided for @confirmLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get confirmLabel;
+
   /// No description provided for @flashMethodDdWholeLabel.
   ///
   /// In en, this message translates to:
@@ -476,6 +644,288 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Flashing...'**
   String get flashingButtonLabel;
+
+  /// No description provided for @socJh7110Label.
+  ///
+  /// In en, this message translates to:
+  /// **'StarFive JH7110'**
+  String get socJh7110Label;
+
+  /// No description provided for @socEic7700Label.
+  ///
+  /// In en, this message translates to:
+  /// **'ESWIN EIC7700'**
+  String get socEic7700Label;
+
+  /// No description provided for @socSg2042Label.
+  ///
+  /// In en, this message translates to:
+  /// **'Sophgo SG2042'**
+  String get socSg2042Label;
+
+  /// No description provided for @socSg2044Label.
+  ///
+  /// In en, this message translates to:
+  /// **'Sophgo SG2044'**
+  String get socSg2044Label;
+
+  /// No description provided for @socTh1520Label.
+  ///
+  /// In en, this message translates to:
+  /// **'T-Head TH1520'**
+  String get socTh1520Label;
+
+  /// No description provided for @socK1Label.
+  ///
+  /// In en, this message translates to:
+  /// **'SpacemiT K1'**
+  String get socK1Label;
+
+  /// No description provided for @socK3Label.
+  ///
+  /// In en, this message translates to:
+  /// **'SpacemiT K3'**
+  String get socK3Label;
+
+  /// No description provided for @socGenericLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Generic RISC-V'**
+  String get socGenericLabel;
+
+  /// No description provided for @socPhytiumpiLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Phytium'**
+  String get socPhytiumpiLabel;
+
+  /// No description provided for @socQcomLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Qualcomm'**
+  String get socQcomLabel;
+
+  /// No description provided for @socRockchipLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Rockchip'**
+  String get socRockchipLabel;
+
+  /// No description provided for @socA733Label.
+  ///
+  /// In en, this message translates to:
+  /// **'Allwinner A733'**
+  String get socA733Label;
+
+  /// No description provided for @modelVisionfive2Label.
+  ///
+  /// In en, this message translates to:
+  /// **'VisionFive 2'**
+  String get modelVisionfive2Label;
+
+  /// No description provided for @modelMilkvMarsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Milk-V Mars'**
+  String get modelMilkvMarsLabel;
+
+  /// No description provided for @modelDcRomaLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'DC-ROMA'**
+  String get modelDcRomaLabel;
+
+  /// No description provided for @modelEic7700EvbLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'EIC7700 EVB'**
+  String get modelEic7700EvbLabel;
+
+  /// No description provided for @modelHifivePremierP550Label.
+  ///
+  /// In en, this message translates to:
+  /// **'HiFive Premier P550'**
+  String get modelHifivePremierP550Label;
+
+  /// No description provided for @modelMilkvMegrezLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Milk-V Megrez'**
+  String get modelMilkvMegrezLabel;
+
+  /// No description provided for @modelStarPro64Label.
+  ///
+  /// In en, this message translates to:
+  /// **'StarPro64'**
+  String get modelStarPro64Label;
+
+  /// No description provided for @modelEic7700SbcLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'EIC7700 SBC'**
+  String get modelEic7700SbcLabel;
+
+  /// No description provided for @modelSg2042EvbLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'SG2042 EVB'**
+  String get modelSg2042EvbLabel;
+
+  /// No description provided for @modelMilkvPioneerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Milk-V Pioneer'**
+  String get modelMilkvPioneerLabel;
+
+  /// No description provided for @modelSg2044EvbLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'SG2044 EVB'**
+  String get modelSg2044EvbLabel;
+
+  /// No description provided for @modelTHeadLightALabel.
+  ///
+  /// In en, this message translates to:
+  /// **'T-Head Light-A'**
+  String get modelTHeadLightALabel;
+
+  /// No description provided for @modelLicheepi4aLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'LicheePi 4A'**
+  String get modelLicheepi4aLabel;
+
+  /// No description provided for @modelMilkvMelesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Milk-V Meles'**
+  String get modelMilkvMelesLabel;
+
+  /// No description provided for @modelMuseBoxLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'MUSE Box'**
+  String get modelMuseBoxLabel;
+
+  /// No description provided for @modelMuseBookLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'MUSE Book'**
+  String get modelMuseBookLabel;
+
+  /// No description provided for @modelMusePiLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'MUSE Pi'**
+  String get modelMusePiLabel;
+
+  /// No description provided for @modelMusePiProLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'MUSE Pi Pro'**
+  String get modelMusePiProLabel;
+
+  /// No description provided for @modelDcRoma2Label.
+  ///
+  /// In en, this message translates to:
+  /// **'DC-ROMA II'**
+  String get modelDcRoma2Label;
+
+  /// No description provided for @modelLicheepi3aLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'LicheePi 3A'**
+  String get modelLicheepi3aLabel;
+
+  /// No description provided for @modelOrangepiRv2Label.
+  ///
+  /// In en, this message translates to:
+  /// **'Orange Pi RV2'**
+  String get modelOrangepiRv2Label;
+
+  /// No description provided for @modelK3PicoItxLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'K3 Pico-ITX'**
+  String get modelK3PicoItxLabel;
+
+  /// No description provided for @modelQemuRvLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'QEMU RISC-V'**
+  String get modelQemuRvLabel;
+
+  /// No description provided for @modelMilkvTitanLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Milk-V Titan'**
+  String get modelMilkvTitanLabel;
+
+  /// No description provided for @modelUltrariscDp1000Label.
+  ///
+  /// In en, this message translates to:
+  /// **'UltraRISC DP1000'**
+  String get modelUltrariscDp1000Label;
+
+  /// No description provided for @modelSophgoSg2044Label.
+  ///
+  /// In en, this message translates to:
+  /// **'Sophgo SG2044'**
+  String get modelSophgoSg2044Label;
+
+  /// No description provided for @modelPhytiumPiLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Phytium Pi'**
+  String get modelPhytiumPiLabel;
+
+  /// No description provided for @modelRadxaDragonQ6aLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Radxa Dragon Q6A'**
+  String get modelRadxaDragonQ6aLabel;
+
+  /// No description provided for @modelRadxaDragonQ8bLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Radxa Dragon Q8B'**
+  String get modelRadxaDragonQ8bLabel;
+
+  /// No description provided for @modelRadxaRock5Label.
+  ///
+  /// In en, this message translates to:
+  /// **'Radxa ROCK 5'**
+  String get modelRadxaRock5Label;
+
+  /// No description provided for @modelRadxaRock4dLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Radxa ROCK 4D'**
+  String get modelRadxaRock4dLabel;
+
+  /// No description provided for @modelDshanpiA1Label.
+  ///
+  /// In en, this message translates to:
+  /// **'DShanPi A1'**
+  String get modelDshanpiA1Label;
+
+  /// No description provided for @modelOtherRockchipDevicesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Rockchip Devices'**
+  String get modelOtherRockchipDevicesLabel;
+
+  /// No description provided for @modelRadxaCubieA7aLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Radxa Cubie A7A'**
+  String get modelRadxaCubieA7aLabel;
+
+  /// No description provided for @modelRadxaCubieA7zLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Radxa Cubie A7Z'**
+  String get modelRadxaCubieA7zLabel;
 }
 
 class _AppLocalizationsDelegate

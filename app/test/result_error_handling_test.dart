@@ -249,7 +249,7 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
-      expect(find.text('visionfive-2'), findsOneWidget);
+      expect(find.text('VisionFive 2'), findsOneWidget);
       expect(attempts, 2);
     });
 
@@ -286,7 +286,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('visionfive-2'));
+      await tester.tap(find.text('VisionFive 2'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Local'));
       await tester.pumpAndSettle();
@@ -347,13 +347,13 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(CustomScrollView),
-          matching: find.text('visionfive-2'),
+          matching: find.text('VisionFive 2'),
         ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
       await tester.pumpAndSettle();
-      expect(find.text('visionfive-2'), findsOneWidget);
+      expect(find.text('VisionFive 2'), findsOneWidget);
 
       await tester.tap(find.text('Select target'));
       await tester.pumpAndSettle();

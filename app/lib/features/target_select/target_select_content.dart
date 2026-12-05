@@ -93,7 +93,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Failed to scan targets: ${error.message}',
+                        l10n.failedToScanTargets(error.message),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12.5,
@@ -103,7 +103,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => ref.invalidate(targetsProvider),
-                        child: const Text('Retry'),
+                        child: Text(l10n.retryLabel),
                       ),
                     ],
                   ),
@@ -177,7 +177,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                       ? null
                       : () => ref.invalidate(targetsProvider),
                   icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Refresh'),
+                  label: Text(l10n.refreshLabel),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -196,7 +196,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                   ),
                   shape: const RoundedRectangleBorder(),
                 ),
-                child: const Text('Cancel'),
+                child: Text(l10n.cancelLabel),
               ),
               const SizedBox(width: 8),
               FilledButton(
@@ -208,7 +208,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
                   ),
                   shape: const RoundedRectangleBorder(),
                 ),
-                child: const Text('Confirm'),
+                child: Text(l10n.confirmLabel),
               ),
             ],
           ),

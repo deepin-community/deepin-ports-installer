@@ -12,6 +12,95 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get appTitle => 'Deepin Ports Installer';
+
+  @override
+  String get minimizeTooltip => 'Minimize';
+
+  @override
+  String get closeTooltip => 'Close';
+
+  @override
+  String get selectDeviceFirstMessage => 'Please select a device first.';
+
+  @override
+  String get selectTargetFirstMessage => 'Please select a target drive first.';
+
+  @override
+  String get selectDeviceSemantics => 'Select device type';
+
+  @override
+  String get selectDeviceButtonLabel => 'Select device';
+
+  @override
+  String get selectTargetSemantics => 'Select target device';
+
+  @override
+  String get selectTargetButtonLabel => 'Select target';
+
+  @override
+  String get startFlashingSemantics => 'Start flashing';
+
+  @override
+  String get flashButtonLabel => 'Flash!';
+
+  @override
+  String get closeDeviceDialogLabel => 'Close device selection dialog';
+
+  @override
+  String get closeTargetDialogLabel => 'Close target selection dialog';
+
+  @override
+  String get archTabAll => 'All';
+
+  @override
+  String get archTabRiscv => 'RISC-V';
+
+  @override
+  String get archTabArm64 => 'ARM64';
+
+  @override
+  String failedToLoadDevices(String error) {
+    return 'Failed to load devices: $error';
+  }
+
+  @override
+  String get noMatchingDevices => 'No matching devices.';
+
+  @override
+  String get searchDevicesHint =>
+      'Search devices, e.g. visionfive-2, radxa-rock-5';
+
+  @override
+  String get imageSourceOnline => 'Online';
+
+  @override
+  String get imageSourceLocal => 'Local';
+
+  @override
+  String get selectDeviceToContinue => 'Select a device to continue';
+
+  @override
+  String get flashMethodSectionTitle => 'Flash method';
+
+  @override
+  String get requiredFilesSectionTitle => 'Required files';
+
+  @override
+  String failedToScanTargets(String error) {
+    return 'Failed to scan targets: $error';
+  }
+
+  @override
+  String get refreshLabel => 'Refresh';
+
+  @override
+  String get cancelLabel => 'Cancel';
+
+  @override
+  String get confirmLabel => 'Confirm';
+
+  @override
   String get flashMethodDdWholeLabel => 'Whole-Disk Write';
 
   @override
@@ -219,4 +308,145 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get flashingButtonLabel => 'Flashing...';
+
+  @override
+  String get socJh7110Label => 'StarFive JH7110';
+
+  @override
+  String get socEic7700Label => 'ESWIN EIC7700';
+
+  @override
+  String get socSg2042Label => 'Sophgo SG2042';
+
+  @override
+  String get socSg2044Label => 'Sophgo SG2044';
+
+  @override
+  String get socTh1520Label => 'T-Head TH1520';
+
+  @override
+  String get socK1Label => 'SpacemiT K1';
+
+  @override
+  String get socK3Label => 'SpacemiT K3';
+
+  @override
+  String get socGenericLabel => 'Generic RISC-V';
+
+  @override
+  String get socPhytiumpiLabel => 'Phytium';
+
+  @override
+  String get socQcomLabel => 'Qualcomm';
+
+  @override
+  String get socRockchipLabel => 'Rockchip';
+
+  @override
+  String get socA733Label => 'Allwinner A733';
+
+  @override
+  String get modelVisionfive2Label => 'VisionFive 2';
+
+  @override
+  String get modelMilkvMarsLabel => 'Milk-V Mars';
+
+  @override
+  String get modelDcRomaLabel => 'DC-ROMA';
+
+  @override
+  String get modelEic7700EvbLabel => 'EIC7700 EVB';
+
+  @override
+  String get modelHifivePremierP550Label => 'HiFive Premier P550';
+
+  @override
+  String get modelMilkvMegrezLabel => 'Milk-V Megrez';
+
+  @override
+  String get modelStarPro64Label => 'StarPro64';
+
+  @override
+  String get modelEic7700SbcLabel => 'EIC7700 SBC';
+
+  @override
+  String get modelSg2042EvbLabel => 'SG2042 EVB';
+
+  @override
+  String get modelMilkvPioneerLabel => 'Milk-V Pioneer';
+
+  @override
+  String get modelSg2044EvbLabel => 'SG2044 EVB';
+
+  @override
+  String get modelTHeadLightALabel => 'T-Head Light-A';
+
+  @override
+  String get modelLicheepi4aLabel => 'LicheePi 4A';
+
+  @override
+  String get modelMilkvMelesLabel => 'Milk-V Meles';
+
+  @override
+  String get modelMuseBoxLabel => 'MUSE Box';
+
+  @override
+  String get modelMuseBookLabel => 'MUSE Book';
+
+  @override
+  String get modelMusePiLabel => 'MUSE Pi';
+
+  @override
+  String get modelMusePiProLabel => 'MUSE Pi Pro';
+
+  @override
+  String get modelDcRoma2Label => 'DC-ROMA II';
+
+  @override
+  String get modelLicheepi3aLabel => 'LicheePi 3A';
+
+  @override
+  String get modelOrangepiRv2Label => 'Orange Pi RV2';
+
+  @override
+  String get modelK3PicoItxLabel => 'K3 Pico-ITX';
+
+  @override
+  String get modelQemuRvLabel => 'QEMU RISC-V';
+
+  @override
+  String get modelMilkvTitanLabel => 'Milk-V Titan';
+
+  @override
+  String get modelUltrariscDp1000Label => 'UltraRISC DP1000';
+
+  @override
+  String get modelSophgoSg2044Label => 'Sophgo SG2044';
+
+  @override
+  String get modelPhytiumPiLabel => 'Phytium Pi';
+
+  @override
+  String get modelRadxaDragonQ6aLabel => 'Radxa Dragon Q6A';
+
+  @override
+  String get modelRadxaDragonQ8bLabel => 'Radxa Dragon Q8B';
+
+  @override
+  String get modelRadxaRock5Label => 'Radxa ROCK 5';
+
+  @override
+  String get modelRadxaRock4dLabel => 'Radxa ROCK 4D';
+
+  @override
+  String get modelDshanpiA1Label => 'DShanPi A1';
+
+  @override
+  String get modelOtherRockchipDevicesLabel => 'Other Rockchip Devices';
+
+  @override
+  String get modelRadxaCubieA7aLabel => 'Radxa Cubie A7A';
+
+  @override
+  String get modelRadxaCubieA7zLabel => 'Radxa Cubie A7Z';
 }

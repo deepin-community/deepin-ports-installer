@@ -3,17 +3,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../l10n/catalog_l10n.dart';
+import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/async_state_switcher.dart';
 import 'underline_tab_bar.dart';
 
 enum _ArchTab {
-  all('All'),
-  riscv('RISC-V'),
-  arm64('ARM64');
+  all,
+  riscv,
+  arm64;
 
-  const _ArchTab(this.label);
-  final String label;
+  String label(AppLocalizations l10n) => switch (this) {
+        _ArchTab.all => l10n.archTabAll,
+        _ArchTab.riscv => l10n.archTabRiscv,
+        _ArchTab.arm64 => l10n.archTabArm64,
+      };
 }
 
 /// Left-hand split-pane browser for searching, filtering by architecture,
@@ -49,7 +55,10 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
     super.dispose();
   }
 
-  List<DeviceGroup> _filterGroups(List<DeviceGroup> allGroups) {
+  List<DeviceGroup> _filterGroups(
+    List<DeviceGroup> allGroups,
+    AppLocalizations l10n,
+  ) {
     final trimmed = _query.trim().toLowerCase();
     final result = <DeviceGroup>[];
 
@@ -66,11 +75,16 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
         continue;
       }
 
-      final socMatches = group.soc.toLowerCase().contains(trimmed);
+      final socMatches = group.soc.toLowerCase().contains(trimmed) ||
+          l10n.devicePlatformLabel(group.soc).toLowerCase().contains(trimmed);
       final matchingDevices = socMatches
           ? group.devices
           : group.devices
-              .where((d) => d.toLowerCase().contains(trimmed))
+              .where(
+                (d) =>
+                    d.toLowerCase().contains(trimmed) ||
+                    l10n.deviceModelLabel(d).toLowerCase().contains(trimmed),
+              )
               .toList();
 
       if (matchingDevices.isNotEmpty) {
@@ -93,9 +107,10 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final visibleGroups = widget.asyncGroups.maybeWhen(
       data: (result) => result.fold(
-        _filterGroups,
+        (groups) => _filterGroups(groups, l10n),
         (_) => const <DeviceGroup>[],
       ),
       orElse: () => const <DeviceGroup>[],
@@ -114,7 +129,8 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
         ),
         UnderlineTabBar<_ArchTab>(
           tabs: [
-            for (final tab in _ArchTab.values) (value: tab, label: tab.label),
+            for (final tab in _ArchTab.values)
+              (value: tab, label: tab.label(l10n)),
           ],
           activeTab: _activeTab,
           onSelect: (tab) => setState(() => _activeTab = tab),
@@ -136,7 +152,7 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Failed to load devices: ${error.message}',
+                      l10n.failedToLoadDevices(error.message),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,
@@ -146,7 +162,7 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: widget.onRetry,
-                      child: const Text('Retry'),
+                      child: Text(l10n.retryLabel),
                     ),
                   ],
                 ),
@@ -155,7 +171,7 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
             data: (_, _) => visibleGroups.isEmpty
                 ? Center(
                     child: Text(
-                      'No matching devices.',
+                      l10n.noMatchingDevices,
                       style: TextStyle(
                         fontSize: 12,
                         color: palette.textFaint,
@@ -170,7 +186,7 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
                             SliverPersistentHeader(
                               pinned: true,
                               delegate: _SocHeaderDelegate(
-                                title: group.soc,
+                                title: l10n.devicePlatformLabel(group.soc),
                                 backgroundColor: palette.surface,
                                 textColor: palette.textSecondary,
                                 borderColor: palette.border,
@@ -187,7 +203,7 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
                                               group.soc &&
                                           widget.selectedModel == model;
                                   return _DeviceListTile(
-                                    label: model,
+                                    label: l10n.deviceModelLabel(model),
                                     isSelected: isSelected,
                                     onTap: () =>
                                         widget.onSelectDevice(group, model),
@@ -234,7 +250,7 @@ class _SearchField extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           constraints: const BoxConstraints.tightFor(height: kPaneHeaderHeight),
-          hintText: 'Search devices, e.g. visionfive-2, radxa-rock-5',
+          hintText: context.l10n.searchDevicesHint,
           hintStyle: TextStyle(fontSize: 13.5, color: palette.textFaint),
           prefixIcon: Icon(Icons.search, size: 16, color: palette.textFaint),
           prefixIconConstraints: const BoxConstraints(

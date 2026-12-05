@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/device.dart';
+import '../../l10n/flash_l10n.dart';
 import '../../widgets/app_dialog.dart';
 import 'device_identify_content.dart';
 
@@ -14,7 +15,7 @@ Future<SelectedDevice?> showDeviceIdentifyDialog(BuildContext context) {
     context: context,
     width: _deviceDialogWidth,
     height: _deviceDialogHeight,
-    barrierLabel: 'Close device selection dialog',
+    barrierLabel: context.l10n.closeDeviceDialogLabel,
     contentBuilder: (dialogContext) => DeviceIdentifyContent(
       onConfirm: (device) => Navigator.of(dialogContext).pop(device),
     ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/target.dart';
+import '../../l10n/flash_l10n.dart';
 import '../../widgets/app_dialog.dart';
 import 'target_select_content.dart';
 
@@ -17,7 +18,7 @@ Future<TargetDevice?> showTargetSelectDialog(
     context: context,
     width: _targetDialogWidth,
     height: _targetDialogHeight,
-    barrierLabel: 'Close target selection dialog',
+    barrierLabel: context.l10n.closeTargetDialogLabel,
     contentBuilder: (dialogContext) => TargetSelectContent(
       requiredKind: requiredKind,
       onCancel: () => Navigator.of(dialogContext).pop(),

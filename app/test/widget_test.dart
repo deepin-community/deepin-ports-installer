@@ -12,6 +12,7 @@ import 'package:deepin_ports_installer/features/device_identify/device_identify_
 import 'package:deepin_ports_installer/features/home/widgets/flash_progress_bar.dart';
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
@@ -47,18 +48,19 @@ class _ScriptedTargetsCore implements InstallerCore {
   _ScriptedTargetsCore(this._results);
 
   final List<AsyncAppResult<List<TargetDevice>> Function()> _results;
+  final _delegate = const MockInstallerCore();
   int calls = 0;
 
   @override
-  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() async =>
-      const Success([]);
+  AsyncAppResult<List<DeviceGroup>> listDeviceGroups() =>
+      _delegate.listDeviceGroups();
 
   @override
   AsyncAppResult<List<OnlineImage>> listImages({
     required DeviceArch arch,
     required String soc,
-  }) async =>
-      const Success([]);
+  }) =>
+      _delegate.listImages(arch: arch, soc: soc);
 
   @override
   AsyncAppResult<List<TargetDevice>> listTargets() {
@@ -205,8 +207,8 @@ void main() {
     // Filter to ARM64 and search for radxa-rock-5.
     await tester.tap(find.text('ARM64'));
     await tester.pumpAndSettle();
-    expect(find.text('visionfive-2'), findsNothing);
-    expect(find.text('radxa-rock-5'), findsOneWidget);
+    expect(find.text('VisionFive 2'), findsNothing);
+    expect(find.text('Radxa ROCK 5'), findsOneWidget);
 
     // Unmatched search shows empty message.
     await tester.enterText(find.byType(TextField), 'nonexistent-board');
@@ -221,7 +223,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -259,7 +261,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
 
-    expect(find.text('visionfive-2'), findsOneWidget);
+    expect(find.text('VisionFive 2'), findsOneWidget);
   });
 
   testWidgets(
@@ -308,7 +310,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('radxa-rock-5'),
+        matching: find.text('Radxa ROCK 5'),
       ),
     );
     await tester.pumpAndSettle();
@@ -479,7 +481,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('muse-pi'),
+        matching: find.text('MUSE Pi'),
       ),
     );
     await tester.pumpAndSettle();
@@ -508,7 +510,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -611,10 +613,11 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'radxa-rock-5');
     await tester.pumpAndSettle();
+    expect(find.text('瑞芯微'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('radxa-rock-5'),
+        matching: find.text('瑞莎 ROCK 5'),
       ),
     );
     await tester.pumpAndSettle();
@@ -681,7 +684,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -734,7 +737,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -755,14 +758,15 @@ void main() {
     expect(find.text('Mock USB Drive'), findsOneWidget);
 
     // 2. Switch Step 1 to radxa-rock-5 (rk-root -> rockusb): previous block target is cleared.
-    await tester.tap(find.text('visionfive-2'));
+    await tester.tap(find.text('VisionFive 2'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'radxa-rock-5');
     await tester.pumpAndSettle();
+    expect(find.text('Rockchip'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('radxa-rock-5'),
+        matching: find.text('Radxa ROCK 5'),
       ),
     );
     await tester.pumpAndSettle();
@@ -789,14 +793,14 @@ void main() {
     expect(find.text('Mock RockUSB Device'), findsOneWidget);
 
     // 3. Switch Step 1 to eic7700-sbc with Fastboot (fastboot): shows only Fastboot target.
-    await tester.tap(find.text('radxa-rock-5'));
+    await tester.tap(find.text('Radxa ROCK 5'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'eic7700-sbc');
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('eic7700-sbc'),
+        matching: find.text('EIC7700 SBC'),
       ),
     );
     await tester.pumpAndSettle();
@@ -987,9 +991,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AppDialog), findsNothing);
-    expect(find.text('visionfive-2'), findsOneWidget);
+    expect(find.text('VisionFive 2'), findsOneWidget);
 
-    await tester.tap(find.text('visionfive-2'));
+    await tester.tap(find.text('VisionFive 2'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
@@ -1117,7 +1121,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1156,7 +1160,7 @@ void main() {
     );
     expect(tester.widget<ButtonStyleButton>(flashBtnFinder).onPressed, isNull);
     expect(
-      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'visionfive-2')).onPressed,
+      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'VisionFive 2')).onPressed,
       isNull,
     );
     expect(
@@ -1334,7 +1338,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1456,7 +1460,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1482,7 +1486,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('milkv-mars'),
+        matching: find.text('Milk-V Mars'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1492,7 +1496,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('eic7700-evb'),
+        matching: find.text('EIC7700 EVB'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1503,10 +1507,11 @@ void main() {
     // hides the version picker and confirms onlineImage == null.
     await tester.enterText(find.byType(TextField), 'radxa-rock-5');
     await tester.pumpAndSettle();
+    expect(find.text('Rockchip'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('radxa-rock-5'),
+        matching: find.text('Radxa ROCK 5'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1580,7 +1585,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pump();
@@ -1623,7 +1628,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('eic7700-evb'),
+        matching: find.text('EIC7700 EVB'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1660,10 +1665,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('赛昉 JH7110'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('昉·星光 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1761,7 +1767,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pump();
@@ -1843,7 +1849,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1892,7 +1898,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CustomScrollView),
-        matching: find.text('visionfive-2'),
+        matching: find.text('VisionFive 2'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1962,5 +1968,161 @@ void main() {
       tester.widget<RotationTransition>(arrowRotationFinder).turns.value,
       0.0,
     );
+  });
+
+  test('every catalog platform and model has EN and ZH localizations',
+      () async {
+    final groups = (await const MockInstallerCore().listDeviceGroups()).getOrThrow();
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    final zh = await AppLocalizations.delegate.load(const Locale('zh'));
+
+    for (final group in groups) {
+      expect(en.devicePlatformLabel(group.soc), isNot(group.soc));
+      expect(zh.devicePlatformLabel(group.soc), isNot(group.soc));
+      for (final model in group.devices) {
+        expect(en.deviceModelLabel(model), isNot(model));
+        expect(zh.deviceModelLabel(model), isNot(model));
+      }
+    }
+
+    expect(en.devicePlatformLabel('rockchip'), 'Rockchip');
+    expect(zh.devicePlatformLabel('rockchip'), '瑞芯微');
+    expect(en.deviceModelLabel('other-rockchip-devices'), 'Other Rockchip Devices');
+    expect(zh.deviceModelLabel('other-rockchip-devices'), '其他瑞芯微设备');
+  });
+
+  testWidgets('device browser supports searching by localized platform and model',
+      (tester) async {
+    setDesktopWindowSize(tester);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
+        ],
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          locale: const Locale('zh'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 672,
+              height: 384,
+              child: DeviceIdentifyContent(onConfirm: (_) {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Search by localized Chinese model name.
+    await tester.enterText(find.byType(TextField), '星光');
+    await tester.pumpAndSettle();
+    expect(find.text('赛昉 JH7110'), findsOneWidget);
+    expect(find.text('昉·星光 2'), findsOneWidget);
+    expect(find.text('Milk-V Mars'), findsNothing);
+
+    // Search by localized Chinese platform name.
+    await tester.enterText(find.byType(TextField), '瑞芯微');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('瑞芯微'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('瑞莎 ROCK 5'), findsOneWidget);
+    expect(find.text('其他瑞芯微设备'), findsOneWidget);
+  });
+
+  testWidgets('HomePage, dialogs, and panes localize all UI strings in zh locale',
+      (tester) async {
+    setDesktopWindowSize(tester);
+    final core = _ScriptedTargetsCore([
+      () async => const Failure(TargetScanError('lsblk 不可用')),
+      () async => const Success([
+            TargetDevice(
+              id: '/dev/sdb',
+              name: 'USB Drive',
+              description: '/dev/sdb',
+              sizeBytes: 32000000000,
+              busType: 'USB',
+            ),
+          ]),
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          installerCoreProvider.overrideWithValue(core),
+        ],
+        child: DeepinPortsInstallerApp(locale: const Locale('zh')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deepin Ports 安装器'), findsOneWidget);
+    expect(find.byTooltip('最小化'), findsOneWidget);
+    expect(find.byTooltip('关闭'), findsOneWidget);
+    expect(find.text('选择设备'), findsOneWidget);
+    expect(find.text('选择目标'), findsOneWidget);
+    expect(find.text('开始刷写'), findsOneWidget);
+
+    // Tapping Select target before selecting device shows localized prompt.
+    await tester.tap(find.text('选择目标'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('请先选择设备。'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    // Open device dialog in zh locale.
+    await tester.tap(find.text('选择设备'));
+    await tester.pumpAndSettle();
+    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('请选择设备以继续'), findsOneWidget);
+    expect(find.text('确认'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '不存在的开发板');
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的设备。'), findsOneWidget);
+
+    // Clear search and select a device with multiple methods & required files.
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'radxa-rock-5');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('瑞莎 ROCK 5'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('在线'), findsOneWidget);
+    expect(find.text('本地'), findsOneWidget);
+    expect(find.text('刷写方式'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('确认'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('瑞莎 ROCK 5'), findsOneWidget);
+
+    // Open target dialog: first scan fails -> shows localized error & retry.
+    await tester.tap(find.text('选择目标'));
+    await tester.pumpAndSettle();
+    expect(find.text('扫描目标设备失败：lsblk 不可用'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(find.text('刷新'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
+    expect(find.text('确认'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
   });
 }

@@ -12,6 +12,94 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get appTitle => 'Deepin Ports 安装器';
+
+  @override
+  String get minimizeTooltip => '最小化';
+
+  @override
+  String get closeTooltip => '关闭';
+
+  @override
+  String get selectDeviceFirstMessage => '请先选择设备。';
+
+  @override
+  String get selectTargetFirstMessage => '请先选择目标设备。';
+
+  @override
+  String get selectDeviceSemantics => '选择设备类型';
+
+  @override
+  String get selectDeviceButtonLabel => '选择设备';
+
+  @override
+  String get selectTargetSemantics => '选择目标设备';
+
+  @override
+  String get selectTargetButtonLabel => '选择目标';
+
+  @override
+  String get startFlashingSemantics => '开始刷写';
+
+  @override
+  String get flashButtonLabel => '开始刷写';
+
+  @override
+  String get closeDeviceDialogLabel => '关闭设备选择弹窗';
+
+  @override
+  String get closeTargetDialogLabel => '关闭目标设备弹窗';
+
+  @override
+  String get archTabAll => '全部';
+
+  @override
+  String get archTabRiscv => 'RISC-V';
+
+  @override
+  String get archTabArm64 => 'ARM64';
+
+  @override
+  String failedToLoadDevices(String error) {
+    return '加载设备列表失败：$error';
+  }
+
+  @override
+  String get noMatchingDevices => '没有匹配的设备。';
+
+  @override
+  String get searchDevicesHint => '搜索设备，例如 昉·星光 2、瑞莎 ROCK 5';
+
+  @override
+  String get imageSourceOnline => '在线';
+
+  @override
+  String get imageSourceLocal => '本地';
+
+  @override
+  String get selectDeviceToContinue => '请选择设备以继续';
+
+  @override
+  String get flashMethodSectionTitle => '刷写方式';
+
+  @override
+  String get requiredFilesSectionTitle => '所需文件';
+
+  @override
+  String failedToScanTargets(String error) {
+    return '扫描目标设备失败：$error';
+  }
+
+  @override
+  String get refreshLabel => '刷新';
+
+  @override
+  String get cancelLabel => '取消';
+
+  @override
+  String get confirmLabel => '确认';
+
+  @override
   String get flashMethodDdWholeLabel => '整盘写入';
 
   @override
@@ -209,4 +297,145 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get flashingButtonLabel => '刷写中...';
+
+  @override
+  String get socJh7110Label => '赛昉 JH7110';
+
+  @override
+  String get socEic7700Label => '奕斯伟 EIC7700';
+
+  @override
+  String get socSg2042Label => '算能 SG2042';
+
+  @override
+  String get socSg2044Label => '算能 SG2044';
+
+  @override
+  String get socTh1520Label => '平头哥 TH1520';
+
+  @override
+  String get socK1Label => '进迭时空 K1';
+
+  @override
+  String get socK3Label => '进迭时空 K3';
+
+  @override
+  String get socGenericLabel => '通用 RISC-V';
+
+  @override
+  String get socPhytiumpiLabel => '飞腾';
+
+  @override
+  String get socQcomLabel => '高通';
+
+  @override
+  String get socRockchipLabel => '瑞芯微';
+
+  @override
+  String get socA733Label => '全志 A733';
+
+  @override
+  String get modelVisionfive2Label => '昉·星光 2';
+
+  @override
+  String get modelMilkvMarsLabel => 'Milk-V Mars';
+
+  @override
+  String get modelDcRomaLabel => 'DC-ROMA';
+
+  @override
+  String get modelEic7700EvbLabel => 'EIC7700 EVB';
+
+  @override
+  String get modelHifivePremierP550Label => 'HiFive Premier P550';
+
+  @override
+  String get modelMilkvMegrezLabel => 'Milk-V Megrez';
+
+  @override
+  String get modelStarPro64Label => 'StarPro64';
+
+  @override
+  String get modelEic7700SbcLabel => 'EIC7700 SBC';
+
+  @override
+  String get modelSg2042EvbLabel => 'SG2042 EVB';
+
+  @override
+  String get modelMilkvPioneerLabel => 'Milk-V Pioneer';
+
+  @override
+  String get modelSg2044EvbLabel => 'SG2044 EVB';
+
+  @override
+  String get modelTHeadLightALabel => '平头哥 Light-A';
+
+  @override
+  String get modelLicheepi4aLabel => '荔枝派 4A';
+
+  @override
+  String get modelMilkvMelesLabel => 'Milk-V Meles';
+
+  @override
+  String get modelMuseBoxLabel => 'MUSE Box';
+
+  @override
+  String get modelMuseBookLabel => 'MUSE Book';
+
+  @override
+  String get modelMusePiLabel => 'MUSE Pi';
+
+  @override
+  String get modelMusePiProLabel => 'MUSE Pi Pro';
+
+  @override
+  String get modelDcRoma2Label => 'DC-ROMA II';
+
+  @override
+  String get modelLicheepi3aLabel => '荔枝派 3A';
+
+  @override
+  String get modelOrangepiRv2Label => '香橙派 RV2';
+
+  @override
+  String get modelK3PicoItxLabel => 'K3 Pico-ITX';
+
+  @override
+  String get modelQemuRvLabel => 'QEMU RISC-V';
+
+  @override
+  String get modelMilkvTitanLabel => 'Milk-V Titan';
+
+  @override
+  String get modelUltrariscDp1000Label => 'UltraRISC DP1000';
+
+  @override
+  String get modelSophgoSg2044Label => '算能 SG2044';
+
+  @override
+  String get modelPhytiumPiLabel => '飞腾派';
+
+  @override
+  String get modelRadxaDragonQ6aLabel => '瑞莎 Dragon Q6A';
+
+  @override
+  String get modelRadxaDragonQ8bLabel => '瑞莎 Dragon Q8B';
+
+  @override
+  String get modelRadxaRock5Label => '瑞莎 ROCK 5';
+
+  @override
+  String get modelRadxaRock4dLabel => '瑞莎 ROCK 4D';
+
+  @override
+  String get modelDshanpiA1Label => '东山派 A1';
+
+  @override
+  String get modelOtherRockchipDevicesLabel => '其他瑞芯微设备';
+
+  @override
+  String get modelRadxaCubieA7aLabel => '瑞莎 Cubie A7A';
+
+  @override
+  String get modelRadxaCubieA7zLabel => '瑞莎 Cubie A7Z';
 }
