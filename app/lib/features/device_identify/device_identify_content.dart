@@ -65,16 +65,8 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     }
   }
 
-  FlashMethod? get _activeMethod {
-    final group = _selectedGroup;
-    if (group == null || group.flashMethods.isEmpty) return null;
-    for (final method in group.flashMethods) {
-      if (method.id == _selectedFlashVia) {
-        return method;
-      }
-    }
-    return group.flashMethods.first;
-  }
+  FlashMethod? get _activeMethod =>
+      _selectedGroup?.resolveFlashMethod(_selectedFlashVia);
 
   Map<String, String> get _currentExtraFiles {
     final method = _activeMethod;
@@ -92,13 +84,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final method = _activeMethod;
     if (method == null) return false;
     final extras = _currentExtraFiles;
-    for (final role in method.extraRoles) {
-      final path = extras[role.slug];
-      if (path == null || path.isEmpty) {
-        return true;
-      }
-    }
-    return false;
+    return method.extraRoles.any(
+      (role) => (extras[role.slug] ?? '').isEmpty,
+    );
   }
 
   OnlineImage? _resolveOnlineImage(
@@ -231,16 +219,13 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     }
 
     final method = _activeMethod;
-    final extras = <String, String>{};
-    if (method != null) {
-      final map = _currentExtraFiles;
-      for (final role in method.extraRoles) {
-        final path = map[role.slug];
-        if (path != null && path.isNotEmpty) {
-          extras[role.slug] = path;
-        }
-      }
-    }
+    final map = _currentExtraFiles;
+    final extras = <String, String>{
+      if (method != null)
+        for (final role in method.extraRoles)
+          if (map[role.slug] case final path? when path.isNotEmpty)
+            role.slug: path,
+    };
 
     final needsImage = method != null && method.needsImage;
 

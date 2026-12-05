@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 
 import 'target.dart';
@@ -91,6 +92,8 @@ class FlashMethod {
 
   String get id => via.id;
 
+  static const _rolesEquality = ListEquality<ExtraFileRole>();
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -98,13 +101,13 @@ class FlashMethod {
           runtimeType == other.runtimeType &&
           via == other.via &&
           needsImage == other.needsImage &&
-          listEquals(extraRoles, other.extraRoles);
+          _rolesEquality.equals(extraRoles, other.extraRoles);
 
   @override
   int get hashCode => Object.hash(
         via,
         needsImage,
-        Object.hashAll(extraRoles),
+        _rolesEquality.hash(extraRoles),
       );
 }
 
@@ -131,6 +134,13 @@ class DeviceGroup {
   List<String> get flashVia => [
         for (final method in flashMethods) method.id,
       ];
+
+  /// Returns the matching [FlashMethod] for [flashVia], falling back to the
+  /// first available method when omitted or unmatched.
+  FlashMethod? resolveFlashMethod(String? flashVia) {
+    return flashMethods.firstWhereOrNull((method) => method.id == flashVia) ??
+        flashMethods.firstOrNull;
+  }
 }
 
 /// A single downloadable online image entry mirroring `ImageDto`.
@@ -230,15 +240,9 @@ class SelectedDevice {
   final String? localImagePath;
   final Map<String, String> extraFiles;
 
-  FlashMethod? get selectedFlashMethod {
-    if (group.flashMethods.isEmpty) return null;
-    for (final method in group.flashMethods) {
-      if (method.id == flashVia) {
-        return method;
-      }
-    }
-    return group.flashMethods.first;
-  }
+  static const _extraFilesEquality = MapEquality<String, String>();
+
+  FlashMethod? get selectedFlashMethod => group.resolveFlashMethod(flashVia);
 
   TargetKind? get requiredTargetKind => selectedFlashMethod?.via.targetKind;
 
@@ -259,7 +263,7 @@ class SelectedDevice {
           flashVia == other.flashVia &&
           onlineImage == other.onlineImage &&
           localImagePath == other.localImagePath &&
-          mapEquals(extraFiles, other.extraFiles);
+          _extraFilesEquality.equals(extraFiles, other.extraFiles);
 
   @override
   int get hashCode => Object.hash(
@@ -269,9 +273,7 @@ class SelectedDevice {
         flashVia,
         onlineImage,
         localImagePath,
-        Object.hashAllUnordered(
-          extraFiles.entries.map((e) => Object.hash(e.key, e.value)),
-        ),
+        _extraFilesEquality.hash(extraFiles),
       );
 }
 

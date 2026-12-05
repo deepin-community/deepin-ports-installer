@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
@@ -76,11 +77,5 @@ File? _findLinuxBridgeLibrary() {
     '$cwd${sep}target${sep}release${sep}libbridge.so',
   ];
 
-  for (final path in candidates) {
-    final file = File(path);
-    if (file.existsSync()) {
-      return file;
-    }
-  }
-  return null;
+  return candidates.map(File.new).firstWhereOrNull((file) => file.existsSync());
 }

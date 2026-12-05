@@ -275,12 +275,12 @@ class _DeviceOptionsBody extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        for (int i = 0; i < methods.length; i++) ...[
+                        for (final (i, option) in methods.indexed) ...[
                           if (i > 0) const SizedBox(height: 6),
                           _FlashMethodOptionTile(
-                            method: methods[i],
-                            isSelected: methods[i].id == method.id,
-                            onTap: () => onSelectMethod(methods[i].id),
+                            method: option,
+                            isSelected: option.id == method.id,
+                            onTap: () => onSelectMethod(option.id),
                           ),
                         ],
                       ],
@@ -296,18 +296,15 @@ class _DeviceOptionsBody extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        for (int i = 0; i < method.extraRoles.length; i++) ...[
+                        for (final (i, role) in method.extraRoles.indexed) ...[
                           if (i > 0) const SizedBox(height: 8),
                           _ExtraFileRow(
                             via: method.via,
-                            role: method.extraRoles[i],
-                            selectedPath:
-                                extraFiles[method.extraRoles[i].slug],
+                            role: role,
+                            selectedPath: extraFiles[role.slug],
                             disabled: isPickingFile,
-                            onPick: () =>
-                                onPickExtraFile(method.extraRoles[i]),
-                            onClear: () =>
-                                onClearExtraFile(method.extraRoles[i]),
+                            onPick: () => onPickExtraFile(role),
+                            onClear: () => onClearExtraFile(role),
                           ),
                         ],
                       ],
