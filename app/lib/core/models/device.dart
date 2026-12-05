@@ -57,18 +57,6 @@ enum FlashViaKind {
         TargetKind.rockusb,
     };
   }
-
-  bool get supportsSectorSize {
-    return switch (this) {
-      FlashViaKind.ddBootRoot ||
-      FlashViaKind.ddEfiRoot ||
-      FlashViaKind.ddRoot ||
-      FlashViaKind.ddTh1520 ||
-      FlashViaKind.ddA733 =>
-        true,
-      _ => false,
-    };
-  }
 }
 
 /// User-supplied extra file roles matching `Role::is_extra()` in

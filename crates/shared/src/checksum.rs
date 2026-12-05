@@ -48,6 +48,12 @@ fn is_manifest(file_name: &str) -> bool {
     subject_of(file_name).is_some() || tool_listing(file_name)
 }
 
+fn is_manifest_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(is_manifest)
+}
+
 fn tool_listing(file_name: &str) -> bool {
     let lower = file_name.to_ascii_lowercase();
 
@@ -84,16 +90,19 @@ impl Entry {
         })
     }
 
-    /// Whether this entry covers `name`, the file name of an artifact.
-    ///
-    /// A lone digest (`<checksum>`, `<checksum>  -`) covers the file the
-    /// manifest is named after instead of an explicitly listed file.
-    fn covers(&self, name: &str, subject: Option<&str>) -> bool {
+    /// The file name this entry covers, falling back to `subject` for lone
+    /// digests (`<checksum>`, `<checksum>  -`).
+    fn target_name<'a>(&'a self, subject: Option<&'a str>) -> Option<&'a str> {
         if self.file.is_empty() || self.file == "-" {
-            return subject == Some(name);
+            subject
+        } else {
+            file_name(&self.file)
         }
+    }
 
-        file_name(&self.file) == Some(name)
+    /// Whether this entry covers `name`, the file name of an artifact.
+    fn covers(&self, name: &str, subject: Option<&str>) -> bool {
+        self.target_name(subject) == Some(name)
     }
 }
 
@@ -109,12 +118,7 @@ pub struct Manifest {
 
 impl Manifest {
     pub fn read(path: &Path) -> Result<Self, Error> {
-        let is_manifest = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(is_manifest);
-
-        if !is_manifest {
+        if !is_manifest_path(path) {
             return Err(Error::NotAManifest {
                 path: path.to_path_buf(),
             });
@@ -135,12 +139,7 @@ impl Manifest {
         let mut manifests = Vec::new();
 
         for path in paths {
-            let is_manifest = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(is_manifest);
-
-            if is_manifest {
+            if is_manifest_path(&path) {
                 manifests.push(Self::read(&path)?);
             }
         }
@@ -178,13 +177,9 @@ impl Manifest {
     /// `image.img` for `image.img.sha256`; other entries cover the file they
     /// list. Entries without a readable file name are skipped.
     pub fn files(&self) -> impl Iterator<Item = &str> + '_ {
-        self.entries.iter().filter_map(move |entry| {
-            if entry.file.is_empty() || entry.file == "-" {
-                self.subject()
-            } else {
-                file_name(&entry.file)
-            }
-        })
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.target_name(self.subject()))
     }
 
     fn subject(&self) -> Option<&str> {

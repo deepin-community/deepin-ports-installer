@@ -2,7 +2,9 @@
 enum TargetKind {
   block,
   fastboot,
-  rockusb,
+  rockusb;
+
+  bool get isUsb => this != TargetKind.block;
 }
 
 /// Target storage or USB flashing destination.

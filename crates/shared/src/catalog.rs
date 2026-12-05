@@ -73,48 +73,19 @@ mod tests {
 
     #[test]
     fn serde_representations_match_display_and_as_str() {
-        for arch in [Arch::Riscv, Arch::Arm64] {
+        for &arch in Arch::ALL {
             let json = serde_json::to_string(&arch).unwrap();
             assert_eq!(json, format!("\"{}\"", arch.as_str()));
             assert_eq!(arch.to_string(), arch.as_str());
         }
 
-        for role in [
-            Role::Disk,
-            Role::Iso,
-            Role::Boot,
-            Role::Efi,
-            Role::Root,
-            Role::Loader,
-            Role::Bootinfo,
-            Role::Fsbl,
-            Role::Env,
-            Role::Opensbi,
-            Role::Boot0,
-            Role::Idbloader,
-            Role::Uboot,
-        ] {
+        for &role in Role::ALL {
             let json = serde_json::to_string(&role).unwrap();
             assert_eq!(json, format!("\"{}\"", role.as_str()));
             assert_eq!(role.to_string(), role.as_str());
         }
 
-        for via in [
-            FlashVia::DdWhole,
-            FlashVia::IsoWrite,
-            FlashVia::DdBootRoot,
-            FlashVia::DdEfiRoot,
-            FlashVia::DdRoot,
-            FlashVia::DdTh1520,
-            FlashVia::DdA733,
-            FlashVia::Fastboot,
-            FlashVia::FastbootTh1520,
-            FlashVia::FastbootSpacemit,
-            FlashVia::RkLoader,
-            FlashVia::RkRoot,
-            FlashVia::RkSpi,
-            FlashVia::RkIdbloaderUboot,
-        ] {
+        for &via in FlashVia::ALL {
             let json = serde_json::to_string(&via).unwrap();
             assert_eq!(json, format!("\"{}\"", via.as_str()));
             assert_eq!(via.to_string(), via.as_str());

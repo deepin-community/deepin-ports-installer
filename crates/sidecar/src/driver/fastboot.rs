@@ -244,10 +244,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
 
         let size = checked_download_size(path, file_size)?;
         self.download_raw(path, &mut file, size).await?;
-        self.fb
-            .flash(partition)
-            .await
-            .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
+        self.flash_partition(partition).await
     }
 
     async fn flash_bytes(&mut self, partition: &str, data: &[u8]) -> Result<(), Error> {
@@ -260,10 +257,27 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
 
         self.download_raw(Path::new("<inline>"), &mut &*data, size)
             .await?;
+        self.flash_partition(partition).await
+    }
+
+    async fn flash_partition(&mut self, partition: &str) -> Result<(), Error> {
         self.fb
             .flash(partition)
             .await
             .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))
+    }
+
+    async fn start_download(fb: &mut NusbFastBoot, size: u32) -> Result<DataDownload<'_>, Error> {
+        fb.download(size)
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))
+    }
+
+    async fn finish_download(sender: DataDownload<'_>) -> Result<(), Error> {
+        sender
+            .finish()
+            .await
+            .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
     }
 
     async fn download_raw<R: AsyncRead + Unpin>(
@@ -272,11 +286,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
         input: &mut R,
         size: u32,
     ) -> Result<(), Error> {
-        let mut sender = self
-            .fb
-            .download(size)
-            .await
-            .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))?;
+        let mut sender = Self::start_download(&mut self.fb, size).await?;
 
         let mut sent = 0u64;
         while sender.left() > 0 {
@@ -293,10 +303,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
             self.progress.report_offset(sent);
         }
 
-        sender
-            .finish()
-            .await
-            .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
+        Self::finish_download(sender).await
     }
 
     async fn flash_splits(
@@ -312,10 +319,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
         for split in splits {
             self.send_sparse_split(path, file, file_size, split, &mut step_read)
                 .await?;
-            self.fb
-                .flash(partition)
-                .await
-                .map_err(|err| Error::Fastboot(format!("failed to flash `{partition}`: {err}")))?;
+            self.flash_partition(partition).await?;
         }
 
         Ok(())
@@ -336,11 +340,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
             ))
         })?;
 
-        let mut sender = self
-            .fb
-            .download(sparse_size)
-            .await
-            .map_err(|err| Error::Fastboot(format!("fastboot download failed: {err}")))?;
+        let mut sender = Self::start_download(&mut self.fb, sparse_size).await?;
 
         sender
             .extend_from_slice(&split.header.to_bytes())
@@ -369,10 +369,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
             .await?;
         }
 
-        sender
-            .finish()
-            .await
-            .map_err(|err| Error::Fastboot(format!("fastboot download finish failed: {err}")))
+        Self::finish_download(sender).await
     }
 }
 

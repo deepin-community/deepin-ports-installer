@@ -15,6 +15,12 @@ enum _ArchTab {
   riscv,
   arm64;
 
+  DeviceArch? get arch => switch (this) {
+        _ArchTab.all => null,
+        _ArchTab.riscv => DeviceArch.riscv,
+        _ArchTab.arm64 => DeviceArch.arm64,
+      };
+
   String label(AppLocalizations l10n) => switch (this) {
         _ArchTab.all => l10n.archTabAll,
         _ArchTab.riscv => l10n.archTabRiscv,
@@ -62,11 +68,9 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
     final trimmed = _query.trim().toLowerCase();
     final result = <DeviceGroup>[];
 
+    final requiredArch = _activeTab.arch;
     for (final group in allGroups) {
-      if (_activeTab == _ArchTab.riscv && group.arch != DeviceArch.riscv) {
-        continue;
-      }
-      if (_activeTab == _ArchTab.arm64 && group.arch != DeviceArch.arm64) {
+      if (requiredArch != null && group.arch != requiredArch) {
         continue;
       }
 

@@ -89,8 +89,29 @@ pub enum BusType {
 }
 
 impl BusType {
+    const KNOWN: &'static [Self] = &[
+        Self::Usb,
+        Self::Sata,
+        Self::Scsi,
+        Self::Ata,
+        Self::Ide,
+        Self::Pci,
+    ];
+
     pub fn unreported() -> Self {
         BusType::Unknown("UNKNOWN".to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            BusType::Usb => "USB",
+            BusType::Sata => "SATA",
+            BusType::Scsi => "SCSI",
+            BusType::Ata => "ATA",
+            BusType::Ide => "IDE",
+            BusType::Pci => "PCI",
+            BusType::Unknown(transport) => transport.as_str(),
+        }
     }
 }
 
@@ -102,30 +123,22 @@ impl BusType {
 /// documents; both mean "no transport", like a missing column.
 impl From<&str> for BusType {
     fn from(transport: &str) -> Self {
-        match transport.trim().to_ascii_lowercase().as_str() {
-            "usb" => BusType::Usb,
-            "sata" => BusType::Sata,
-            "scsi" => BusType::Scsi,
-            "ata" => BusType::Ata,
-            "ide" => BusType::Ide,
-            "pci" => BusType::Pci,
-            "" => BusType::unreported(),
-            other => BusType::Unknown(other.to_ascii_uppercase()),
+        let trimmed = transport.trim();
+        if trimmed.is_empty() {
+            return Self::unreported();
         }
+
+        Self::KNOWN
+            .iter()
+            .find(|kind| trimmed.eq_ignore_ascii_case(kind.as_str()))
+            .cloned()
+            .unwrap_or_else(|| Self::Unknown(trimmed.to_ascii_uppercase()))
     }
 }
 
 impl fmt::Display for BusType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            BusType::Usb => "USB",
-            BusType::Sata => "SATA",
-            BusType::Scsi => "SCSI",
-            BusType::Ata => "ATA",
-            BusType::Ide => "IDE",
-            BusType::Pci => "PCI",
-            BusType::Unknown(transport) => transport,
-        })
+        f.write_str(self.as_str())
     }
 }
 

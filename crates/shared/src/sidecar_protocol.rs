@@ -21,6 +21,8 @@ pub enum SectorSize {
 }
 
 impl SectorSize {
+    pub const ALL: &'static [Self] = &[Self::Bytes512, Self::Bytes4096];
+
     pub const fn bytes(self) -> u64 {
         match self {
             SectorSize::Bytes512 => 512,
@@ -43,11 +45,11 @@ impl TryFrom<u64> for SectorSize {
     type Error = InvalidSectorSize;
 
     fn try_from(bytes: u64) -> Result<Self, Self::Error> {
-        match bytes {
-            512 => Ok(Self::Bytes512),
-            4096 => Ok(Self::Bytes4096),
-            other => Err(InvalidSectorSize(other)),
-        }
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|size| size.bytes() == bytes)
+            .ok_or(InvalidSectorSize(bytes))
     }
 }
 

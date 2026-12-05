@@ -113,9 +113,7 @@ fn parse_extra(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
 
     let role = Role::from_str(role.trim()).map_err(|err| err.to_string())?;
     if !role.is_extra() {
-        let valid = Role::EXTRAS
-            .iter()
-            .copied()
+        let valid = Role::extras()
             .map(Role::as_str)
             .collect::<Vec<_>>()
             .join(", ");

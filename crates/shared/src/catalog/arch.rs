@@ -14,6 +14,8 @@ pub enum Arch {
 }
 
 impl Arch {
+    pub const ALL: &'static [Self] = &[Self::Riscv, Self::Arm64];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Arch::Riscv => "riscv",
@@ -32,11 +34,11 @@ impl FromStr for Arch {
     type Err = Error;
 
     fn from_str(slug: &str) -> Result<Self, Self::Err> {
-        match slug {
-            "riscv" => Ok(Arch::Riscv),
-            "arm64" => Ok(Arch::Arm64),
-            other => Err(Error::UnknownArch(other.to_owned())),
-        }
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|arch| arch.as_str() == slug)
+            .ok_or_else(|| Error::UnknownArch(slug.to_owned()))
     }
 }
 
@@ -46,7 +48,7 @@ mod tests {
 
     #[test]
     fn slug_round_trips() {
-        for arch in [Arch::Riscv, Arch::Arm64] {
+        for &arch in Arch::ALL {
             assert_eq!(Arch::from_str(arch.as_str()).unwrap(), arch);
         }
     }

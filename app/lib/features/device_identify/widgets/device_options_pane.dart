@@ -478,10 +478,9 @@ class _FlashMethodOptionTile extends StatelessWidget {
   final VoidCallback onTap;
 
   IconData _methodIcon() {
-    if (method.id.startsWith('fastboot') || method.id.startsWith('rk-')) {
-      return Icons.usb_rounded;
-    }
-    return Icons.storage_outlined;
+    return method.via.targetKind.isUsb
+        ? Icons.usb_rounded
+        : Icons.storage_outlined;
   }
 
   @override

@@ -106,8 +106,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
               data: (_, value) {
                 final filtered = _filterTargets(value, effectiveKind);
                 if (filtered.isEmpty) {
-                  final isUsbKind = effectiveKind == TargetKind.fastboot ||
-                      effectiveKind == TargetKind.rockusb;
+                  final isUsbKind = effectiveKind?.isUsb ?? false;
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
