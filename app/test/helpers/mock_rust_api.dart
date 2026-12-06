@@ -1,11 +1,6 @@
-import 'package:deepin_ports_installer/core/error/app_error.dart';
-import 'package:deepin_ports_installer/core/models/device.dart';
-import 'package:deepin_ports_installer/core/models/flash_state.dart';
-import 'package:deepin_ports_installer/core/models/target.dart';
-import 'package:deepin_ports_installer/core/repository/installer_core.dart';
-import 'package:result_dart/result_dart.dart';
-
-import 'flash_preview_stream.dart';
+import 'package:deepin_ports_installer/rust/api.dart';
+import 'package:deepin_ports_installer/rust/frb_generated.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 String _formatMockDate(String date) {
   final digits = date.replaceAll(RegExp(r'[^0-9]'), '');
@@ -62,12 +57,50 @@ TargetDeviceDto mockTarget({
   );
 }
 
-/// Preview-only [InstallerCore] implementation with embedded mock catalog and
-/// sample removable targets.
-class MockInstallerCore implements InstallerCore {
-  const MockInstallerCore({this.flashTickInterval = Duration.zero});
+/// Initializes [RustLib] in mock mode with a [MockRustLibApi] and registers a
+/// tearDown hook to dispose it after the test finishes.
+MockRustLibApi initMockRustApi({
+  Future<List<DeviceGroupDto>> Function()? onListDeviceGroups,
+  Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
+  Future<List<TargetDeviceDto>> Function(bool includeAll)? onListTargets,
+  Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
+}) {
+  if (RustLib.instance.initialized) {
+    RustLib.dispose();
+  }
+  final api = MockRustLibApi(
+    onListDeviceGroups: onListDeviceGroups,
+    onListImages: onListImages,
+    onListTargets: onListTargets,
+    onFlash: onFlash,
+  );
+  RustLib.initMock(api: api);
+  addTearDown(() {
+    if (RustLib.instance.initialized) {
+      RustLib.dispose();
+    }
+  });
+  return api;
+}
 
-  final Duration flashTickInterval;
+/// Mock implementation of [RustLibApi] backed by `RustLib.initMock` so tests
+/// exercise the real `RustInstallerCore` without loading `libbridge.so`.
+class MockRustLibApi implements RustLibApi {
+  MockRustLibApi({
+    this.onListDeviceGroups,
+    this.onListImages,
+    this.onListTargets,
+    this.onFlash,
+  });
+
+  final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
+  final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
+  onListImages;
+  final Future<List<TargetDeviceDto>> Function(bool includeAll)? onListTargets;
+  final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash;
+
+  final List<FlashRequestDto> flashRequests = [];
+  int listTargetsCalls = 0;
 
   static const _ddWhole = FlashMethodDto(
     via: FlashViaDto.ddWhole,
@@ -77,25 +110,9 @@ class MockInstallerCore implements InstallerCore {
     extras: [],
     supportsSectorSize: false,
   );
-  static const _isoWrite = FlashMethodDto(
-    via: FlashViaDto.isoWrite,
-    id: 'iso-write',
-    targetKind: TargetKindDto.block,
-    needsImage: true,
-    extras: [],
-    supportsSectorSize: false,
-  );
   static const _ddBootRoot = FlashMethodDto(
     via: FlashViaDto.ddBootRoot,
     id: 'dd-boot-root',
-    targetKind: TargetKindDto.block,
-    needsImage: true,
-    extras: [],
-    supportsSectorSize: true,
-  );
-  static const _ddEfiRoot = FlashMethodDto(
-    via: FlashViaDto.ddEfiRoot,
-    id: 'dd-efi-root',
     targetKind: TargetKindDto.block,
     needsImage: true,
     extras: [],
@@ -244,7 +261,7 @@ class MockInstallerCore implements InstallerCore {
     supportsSectorSize: false,
   );
 
-  static const List<DeviceGroupDto> _groups = [
+  static const List<DeviceGroupDto> defaultGroups = [
     DeviceGroupDto(
       arch: DeviceArchDto.riscv,
       platform: 'sifive-u74',
@@ -270,26 +287,6 @@ class MockInstallerCore implements InstallerCore {
         'https://deepin-community.github.io/sig-deepin-ports/docs/install/eic7700',
       ],
       flashMethods: [_ddBootRoot, _fastboot],
-    ),
-    DeviceGroupDto(
-      arch: DeviceArchDto.riscv,
-      platform: 'xiuantie-c920',
-      soc: 'sg2042',
-      devices: ['sg2042-evb', 'milkv-pioneer'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/sg2042',
-      ],
-      flashMethods: [_ddRoot],
-    ),
-    DeviceGroupDto(
-      arch: DeviceArchDto.riscv,
-      platform: 'xiuantie-c920',
-      soc: 'sg2044',
-      devices: ['sg2044-evb'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/sg2044',
-      ],
-      flashMethods: [_ddRoot],
     ),
     DeviceGroupDto(
       arch: DeviceArchDto.riscv,
@@ -320,44 +317,6 @@ class MockInstallerCore implements InstallerCore {
       flashMethods: [_fastbootSpacemit],
     ),
     DeviceGroupDto(
-      arch: DeviceArchDto.riscv,
-      platform: 'spacemit-x100',
-      soc: 'k3',
-      devices: ['k3-pico-itx'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/k3',
-      ],
-      flashMethods: [_fastbootSpacemit],
-    ),
-    DeviceGroupDto(
-      arch: DeviceArchDto.riscv,
-      platform: 'generic',
-      soc: 'generic',
-      devices: ['qemu-rv', 'milkv-titan', 'ultrarisc-dp1000', 'sophgo-sg2044'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/generic',
-      ],
-      flashMethods: [_isoWrite],
-    ),
-    DeviceGroupDto(
-      arch: DeviceArchDto.arm64,
-      platform: 'phytium',
-      soc: 'phytiumpi',
-      devices: ['phytium-pi'],
-      links: ['https://cdimage.deepin.com/arm64/phytiumpi/README.md'],
-      flashMethods: [_ddWhole],
-    ),
-    DeviceGroupDto(
-      arch: DeviceArchDto.arm64,
-      platform: 'qualcomm',
-      soc: 'qcom',
-      devices: ['radxa-dragon-q6a', 'radxa-dragon-q8b'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/q6a',
-      ],
-      flashMethods: [_ddEfiRoot],
-    ),
-    DeviceGroupDto(
       arch: DeviceArchDto.arm64,
       platform: 'rockchip',
       soc: 'rockchip',
@@ -384,7 +343,7 @@ class MockInstallerCore implements InstallerCore {
     ),
   ];
 
-  static final List<TargetDeviceDto> _targets = [
+  static final List<TargetDeviceDto> defaultTargets = [
     mockTarget(
       id: '/dev/sdb',
       name: 'Mock USB Drive',
@@ -417,7 +376,7 @@ class MockInstallerCore implements InstallerCore {
     ),
   ];
 
-  static final Map<(DeviceArchDto, String), List<ImageDto>> _imagesByKey = {
+  static final Map<(DeviceArchDto, String), List<ImageDto>> _defaultImages = {
     (DeviceArchDto.riscv, 'jh7110'): [
       mockImage(
         arch: DeviceArchDto.riscv,
@@ -453,50 +412,6 @@ class MockInstallerCore implements InstallerCore {
         date: '20250729-125156',
         link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250729/riscv64/deepin-25-crimson-preview-riscv64-eic7700-20250729-125156.tar.xz',
       ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'eic7700',
-        variant: '23-beige-preview',
-        sizeBytes: 4507110368,
-        date: '20250415-101735',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250415/riscv64/deepin-23-beige-preview-riscv64-eic7700-20250415-101735.tar.xz',
-      ),
-    ],
-    (DeviceArchDto.riscv, 'sg2042'): [
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'sg2042',
-        variant: '25-crimson-preview',
-        sizeBytes: 5143081868,
-        date: '20250922-124922',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250922/riscv64/deepin-25-crimson-preview-riscv64-sg2042-20250922-124922.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'sg2042',
-        variant: '23-beige-preview',
-        sizeBytes: 3385246972,
-        date: '20240815-125146',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20240815/riscv64/deepin-23-beige-preview-riscv64-sg2042-20240815-125146.tar.xz',
-      ),
-    ],
-    (DeviceArchDto.riscv, 'sg2044'): [
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'sg2044',
-        variant: '25-crimson-preview',
-        sizeBytes: 4842016088,
-        date: '20251219-112123',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251219/riscv64/deepin-25-crimson-preview-riscv64-sg2044-20251219-112123.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'sg2044',
-        variant: '25-crimson-preview',
-        sizeBytes: 4422708004,
-        date: '20251208-100625',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251208/riscv64/deepin-25-crimson-preview-riscv64-sg2044-20251208-100625.tar.xz',
-      ),
     ],
     (DeviceArchDto.riscv, 'th1520'): [
       mockImage(
@@ -506,14 +421,6 @@ class MockInstallerCore implements InstallerCore {
         sizeBytes: 4191236016,
         date: '20250928-121959',
         link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250928/riscv64/deepin-25-crimson-preview-riscv64-th1520-20250928-121959.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'th1520',
-        variant: '23-beige-preview',
-        sizeBytes: 3364857304,
-        date: '20241227-161022',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20241227/riscv64/deepin-23-beige-preview-riscv64-th1520-20241227-161022.tar.xz',
       ),
     ],
     (DeviceArchDto.riscv, 'k1'): [
@@ -525,86 +432,6 @@ class MockInstallerCore implements InstallerCore {
         date: '20260518-104845',
         link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260518/riscv64/deepin-25-crimson-preview-riscv64-k1-20260518-104845.tar.xz',
       ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'k1',
-        variant: '23-beige-preview',
-        sizeBytes: 4580000664,
-        date: '20250205-103927',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250205/riscv64/deepin-23-beige-preview-riscv64-k1-20250205-103927.tar.xz',
-      ),
-    ],
-    (DeviceArchDto.riscv, 'k3'): [
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'k3',
-        variant: 'next-crimson-preview',
-        sizeBytes: 4353203768,
-        date: '20260914-102252',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260914/riscv64/deepin-next-crimson-preview-riscv64-k3-20260914-102252.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'k3',
-        variant: '25-crimson-preview',
-        sizeBytes: 4719047288,
-        date: '20260522-101323',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260522/riscv64/deepin-25-crimson-preview-riscv64-k3-20260522-101323.tar.xz',
-      ),
-    ],
-    (DeviceArchDto.riscv, 'generic'): [
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'generic',
-        variant: '25-crimson-immutable',
-        sizeBytes: 4910651392,
-        date: '20251224-174856',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251225/riscv64/deepin-25-crimson-immutable-riscv64-20251224-174856.iso',
-      ),
-      mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'generic',
-        variant: '23-beige-preview',
-        sizeBytes: 3621093376,
-        date: '20250109-210254',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250110/riscv64/deepin-23-beige-preview-riscv64-20250109-210254.iso',
-      ),
-    ],
-    (DeviceArchDto.arm64, 'phytiumpi'): [
-      mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'phytiumpi',
-        variant: '25-crimson-preview',
-        sizeBytes: 4742040956,
-        date: '20250422-114504',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250422/arm64/deepin-25-crimson-preview-arm64-phytiumpi-20250422-114504.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'phytiumpi',
-        variant: '23-beige-preview',
-        sizeBytes: 2856736472,
-        date: '20240828-133605',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20240828/arm64/deepin-23-beige-preview-arm64-phytiumpi-20240828-133605.tar.xz',
-      ),
-    ],
-    (DeviceArchDto.arm64, 'qcom'): [
-      mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'qcom',
-        variant: '25-crimson-preview',
-        sizeBytes: 4671534192,
-        date: '20260818-144621',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260818/arm64/deepin-25-crimson-preview-arm64-qcom-20260818-144621.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'qcom',
-        variant: '25-crimson-preview',
-        sizeBytes: 4546748788,
-        date: '20260603-151158',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260603/arm64/deepin-25-crimson-preview-arm64-qcom-20260603-151158.tar.xz',
-      ),
     ],
     (DeviceArchDto.arm64, 'rockchip'): [
       mockImage(
@@ -614,14 +441,6 @@ class MockInstallerCore implements InstallerCore {
         sizeBytes: 4336263404,
         date: '20251103-114144',
         link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251103/arm64/deepin-25-crimson-preview-arm64-rockchip-20251103-114144.tar.xz',
-      ),
-      mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'rockchip',
-        variant: '25-crimson-preview',
-        sizeBytes: 4413505196,
-        date: '20251103-111909',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251103/arm64/deepin-25-crimson-preview-arm64-rockchip-20251103-111909.tar.xz',
       ),
     ],
     (DeviceArchDto.arm64, 'a733'): [
@@ -633,42 +452,65 @@ class MockInstallerCore implements InstallerCore {
         date: '20251121-162850',
         link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251121/arm64/deepin-25-crimson-preview-arm64-a733-20251121-162850.tar.xz',
       ),
-      mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'a733',
-        variant: '25-crimson-preview',
-        sizeBytes: 4401275684,
-        date: '20251118-115143',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251118/arm64/deepin-25-crimson-preview-arm64-a733-20251118-115143.tar.xz',
-      ),
     ],
   };
 
   @override
-  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() async =>
-      const Success(_groups);
+  Future<void> crateApiInitApp() async {}
 
   @override
-  AsyncAppResult<List<ImageDto>> listImages({
-    required DeviceArchDto arch,
-    required String soc,
-  }) async {
-    return Success(_imagesByKey[(arch, soc.toLowerCase())] ?? const []);
+  Future<List<DeviceGroupDto>> crateApiListDeviceGroups() async {
+    if (onListDeviceGroups != null) return onListDeviceGroups!();
+    return defaultGroups;
   }
 
   @override
-  AsyncAppResult<List<TargetDeviceDto>> listTargets() async =>
-      Success(_targets);
+  Future<List<ImageDto>> crateApiListImages({
+    required DeviceArchDto arch,
+    required String soc,
+  }) async {
+    if (onListImages != null) return onListImages!(arch, soc);
+    return _defaultImages[(arch, soc.toLowerCase())] ?? const [];
+  }
 
   @override
-  Stream<AppResult<FlashStatus>> flash({
-    required ImageSource source,
-    required TargetDeviceDto target,
-  }) {
-    return previewFlashStream(
-      source: source,
-      target: target,
-      tickInterval: flashTickInterval,
-    );
+  Future<List<TargetDeviceDto>> crateApiListTargets({required bool includeAll}) async {
+    listTargetsCalls++;
+    if (onListTargets != null) return onListTargets!(includeAll);
+    return defaultTargets;
+  }
+
+  @override
+  Stream<FlashEventDto> crateApiFlash({required FlashRequestDto request}) {
+    flashRequests.add(request);
+    if (onFlash != null) return onFlash!(request);
+    return Stream.fromIterable([
+      FlashEventDto(
+        phase: FlashPhaseDto.preparing,
+        doneBytes: BigInt.zero,
+        stepIndex: 1,
+        totalSteps: 3,
+      ),
+      FlashEventDto(
+        phase: FlashPhaseDto.writing,
+        doneBytes: BigInt.from(10),
+        totalBytes: BigInt.from(10),
+        stepIndex: 2,
+        totalSteps: 3,
+      ),
+      FlashEventDto(
+        phase: FlashPhaseDto.syncing,
+        doneBytes: BigInt.zero,
+        stepIndex: 3,
+        totalSteps: 3,
+      ),
+      FlashEventDto(
+        phase: FlashPhaseDto.completed,
+        doneBytes: BigInt.one,
+        totalBytes: BigInt.one,
+        stepIndex: 3,
+        totalSteps: 3,
+      ),
+    ]);
   }
 }

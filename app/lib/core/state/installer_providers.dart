@@ -58,8 +58,8 @@ AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {
 final filePickerProvider = Provider<FilePickerFn>((ref) => defaultPickFile);
 
 /// Active backend implementation provider. Defaults to [RustInstallerCore]
-/// (backed by `crates/shared` via `flutter_rust_bridge`); tests can override
-/// via `ProviderScope(overrides:)` with `MockInstallerCore`.
+/// (backed by `crates/shared` via `flutter_rust_bridge`); tests can initialize
+/// mock FFI dispatch via `RustLib.initMock`.
 final installerCoreProvider = Provider<InstallerCore>(
   (ref) => const RustInstallerCore(),
 );

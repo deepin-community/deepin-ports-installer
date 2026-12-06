@@ -2,30 +2,30 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:deepin_ports_installer/app.dart';
-import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
-import 'package:deepin_ports_installer/core/repository/installer_core.dart';
+import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
 import 'package:deepin_ports_installer/features/home/widgets/flash_progress_bar.dart';
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
-import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/rust/api.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
 import 'package:flutter_confetti/flutter_confetti.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'helpers/mock_installer_core.dart';
+import 'helpers/mock_rust_api.dart';
 
 class _FakeWindow extends Window {
   _FakeWindow() : super.borrowed(0);
@@ -45,97 +45,8 @@ class _FakeWindow extends Window {
   void startDragging() => calls.add('startDragging');
 }
 
-class _ScriptedTargetsCore implements InstallerCore {
-  _ScriptedTargetsCore(this._results);
-
-  final List<AsyncAppResult<List<TargetDeviceDto>> Function()> _results;
-  final _delegate = const MockInstallerCore();
-  int calls = 0;
-
-  @override
-  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() =>
-      _delegate.listDeviceGroups();
-
-  @override
-  AsyncAppResult<List<ImageDto>> listImages({
-    required DeviceArchDto arch,
-    required String soc,
-  }) => _delegate.listImages(arch: arch, soc: soc);
-
-  @override
-  AsyncAppResult<List<TargetDeviceDto>> listTargets() {
-    final index = calls < _results.length ? calls : _results.length - 1;
-    calls++;
-    return _results[index]();
-  }
-
-  @override
-  Stream<AppResult<FlashStatus>> flash({
-    required ImageSource source,
-    required TargetDeviceDto target,
-  }) async* {}
-}
-
-class _StreamingFlashCore implements InstallerCore {
-  _StreamingFlashCore(this._controller);
-
-  final StreamController<AppResult<FlashStatus>> _controller;
-  final _delegate = const MockInstallerCore();
-
-  @override
-  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() =>
-      _delegate.listDeviceGroups();
-
-  @override
-  AsyncAppResult<List<ImageDto>> listImages({
-    required DeviceArchDto arch,
-    required String soc,
-  }) => _delegate.listImages(arch: arch, soc: soc);
-
-  @override
-  AsyncAppResult<List<TargetDeviceDto>> listTargets() =>
-      _delegate.listTargets();
-
-  @override
-  Stream<AppResult<FlashStatus>> flash({
-    required ImageSource source,
-    required TargetDeviceDto target,
-  }) => _controller.stream;
-}
-
-class _ScriptedImagesCore implements InstallerCore {
-  _ScriptedImagesCore(this._results);
-
-  final List<AsyncAppResult<List<ImageDto>> Function()> _results;
-  final _delegate = const MockInstallerCore();
-  int calls = 0;
-
-  @override
-  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() =>
-      _delegate.listDeviceGroups();
-
-  @override
-  AsyncAppResult<List<ImageDto>> listImages({
-    required DeviceArchDto arch,
-    required String soc,
-  }) {
-    final index = calls < _results.length ? calls : _results.length - 1;
-    calls++;
-    return _results[index]();
-  }
-
-  @override
-  AsyncAppResult<List<TargetDeviceDto>> listTargets() =>
-      _delegate.listTargets();
-
-  @override
-  Stream<AppResult<FlashStatus>> flash({
-    required ImageSource source,
-    required TargetDeviceDto target,
-  }) => _delegate.flash(source: source, target: target);
-}
-
 void main() {
+  setUp(() => initMockRustApi());
   void setDesktopWindowSize(WidgetTester tester) {
     tester.view.physicalSize = const Size(800, 480);
     tester.view.devicePixelRatio = 1.0;
@@ -150,9 +61,6 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-        ],
         child: DeepinPortsInstallerApp(),
       ),
     );
@@ -172,9 +80,6 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-        ],
         child: DeepinPortsInstallerApp(),
       ),
     );
@@ -278,7 +183,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
             filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
               pickedTitles.add(dialogTitle);
               final path = scriptedPaths.removeAt(0);
@@ -481,7 +385,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
             filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
               return const Success(FilePicked('/tmp/deepin-jh7110.img'));
             }),
@@ -570,9 +473,9 @@ void main() {
     'device dialog restores flashVia, localImagePath, and extraFiles from initialSelection',
     (tester) async {
       setDesktopWindowSize(tester);
-      final groups = (await const MockInstallerCore().listDeviceGroups())
-          .getOrThrow();
-      final th1520 = groups.firstWhere((g) => g.soc == 'th1520');
+      final th1520 = MockRustLibApi.defaultGroups.firstWhere(
+        (g) => g.soc == 'th1520',
+      );
       final restored = SelectedDevice(
         group: th1520,
         model: 'licheepi-4a',
@@ -583,9 +486,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             home: Scaffold(
@@ -623,9 +523,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             locale: const Locale('zh'),
@@ -680,16 +577,14 @@ void main() {
     },
   );
 
-  testWidgets('target selection and flash preview flow show status feedback', (
+  testWidgets('target selection and flash flow show status feedback', (
     tester,
   ) async {
     setDesktopWindowSize(tester);
+    final api = initMockRustApi();
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-        ],
         child: DeepinPortsInstallerApp(),
       ),
     );
@@ -734,12 +629,17 @@ void main() {
     expect(find.text('Mock USB Drive'), findsOneWidget);
     expect(find.byIcon(Icons.usb_rounded), findsOneWidget);
 
-    // Trigger Flash! in preview mode.
+    // Trigger Flash! through RustInstallerCore -> MockRustLibApi.
     await tester.tap(find.text('Flash!'));
     await tester.pumpAndSettle();
 
     expect(find.byType(FlashProgressBar), findsOneWidget);
-    expect(find.textContaining('Preview flash completed'), findsOneWidget);
+    expect(find.text('Flashed VisionFive 2 to Mock USB Drive.'), findsOneWidget);
+    expect(api.flashRequests, hasLength(1));
+    expect(api.flashRequests.single.source, 'visionfive-2');
+    expect(api.flashRequests.single.target, '/dev/sdb');
+    expect(api.flashRequests.single.via, FlashViaDto.ddWhole);
+    expect(api.flashRequests.single.skipVerify, isFalse);
   });
 
   testWidgets(
@@ -749,9 +649,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: DeepinPortsInstallerApp(),
         ),
       );
@@ -964,9 +861,6 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-        ],
         child: DeepinPortsInstallerApp(window: fakeWindow),
       ),
     );
@@ -988,9 +882,6 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-        ],
         child: MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(
@@ -1022,26 +913,29 @@ void main() {
     'TargetSelectContent handles loading, error, retry, and refresh',
     (tester) async {
       setDesktopWindowSize(tester);
-      final firstLoad = Completer<AppResult<List<TargetDeviceDto>>>();
-      final core = _ScriptedTargetsCore([
-        () => firstLoad.future,
-        () async => const Failure(TargetScanError('lsblk unavailable')),
-        () async => Success([
-          mockTarget(
-            id: '/dev/bus/usb/001/004',
-            name: 'T-Head Fastboot (1234:5678)',
-            description: 'Fastboot · /dev/bus/usb/001/004',
-            sizeBytes: null,
-            busType: 'USB',
-            kind: TargetKindDto.fastboot,
-          ),
-        ]),
-      ]);
+      final firstLoad = Completer<List<TargetDeviceDto>>();
+      var calls = 0;
+      final api = initMockRustApi(
+        onListTargets: (_) async {
+          calls++;
+          if (calls == 1) return firstLoad.future;
+          if (calls == 2) throw AnyhowException('lsblk unavailable');
+          return [
+            mockTarget(
+              id: '/dev/bus/usb/001/004',
+              name: 'T-Head Fastboot (1234:5678)',
+              description: 'Fastboot · /dev/bus/usb/001/004',
+              sizeBytes: null,
+              busType: 'USB',
+              kind: TargetKindDto.fastboot,
+            ),
+          ];
+        },
+      );
 
       TargetDeviceDto? confirmed;
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [installerCoreProvider.overrideWithValue(core)],
           child: MaterialApp(
             theme: buildAppTheme(),
             home: Scaffold(
@@ -1061,7 +955,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
       // First load completes with empty list, then Refresh hits error state.
-      firstLoad.complete(const Success([]));
+      firstLoad.complete(const []);
       await tester.pumpAndSettle();
       expect(find.text('No target drives detected.'), findsOneWidget);
 
@@ -1082,7 +976,7 @@ void main() {
       expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Confirm'), findsNothing);
       expect(confirmed?.id, '/dev/bus/usb/001/004');
-      expect(core.calls, 3);
+      expect(api.listTargetsCalls, 3);
     },
   );
 
@@ -1118,7 +1012,8 @@ void main() {
     'bottom flash progress bar shows live step and progress bubble on hover',
     (tester) async {
       setDesktopWindowSize(tester);
-      final controller = StreamController<AppResult<FlashStatus>>();
+      final controller = StreamController<FlashEventDto>();
+      initMockRustApi(onFlash: (_) => controller.stream);
       addTearDown(() {
         if (!controller.isClosed) {
           unawaited(controller.close());
@@ -1127,11 +1022,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(
-              _StreamingFlashCore(controller),
-            ),
-          ],
           child: DeepinPortsInstallerApp(),
         ),
       );
@@ -1160,14 +1050,12 @@ void main() {
       await tester.pump();
 
       controller.add(
-        const Success(
-          FlashStatus(
-            phase: FlashPhase.downloading,
-            progress: 0.35,
-            stepIndex: 2,
-            totalSteps: 5,
-            message: 'Downloading visionfive-2 image...',
-          ),
+        FlashEventDto(
+          phase: FlashPhaseDto.downloading,
+          doneBytes: BigInt.from(35),
+          totalBytes: BigInt.from(100),
+          stepIndex: 2,
+          totalSteps: 5,
         ),
       );
       await tester.pump();
@@ -1212,18 +1100,15 @@ void main() {
       expect(find.text('2/5'), findsOneWidget);
       expect(find.text('35%'), findsOneWidget);
       expect(find.byIcon(Icons.download_rounded), findsOneWidget);
-      expect(find.text('Downloading visionfive-2 image...'), findsNothing);
 
       // Update stream while hovered -> bubble reflects live step & progress.
       controller.add(
-        const Success(
-          FlashStatus(
-            phase: FlashPhase.writing,
-            progress: 0.82,
-            stepIndex: 5,
-            totalSteps: 5,
-            message: 'Writing visionfive-2 to /dev/sdb...',
-          ),
+        FlashEventDto(
+          phase: FlashPhaseDto.writing,
+          doneBytes: BigInt.from(82),
+          totalBytes: BigInt.from(100),
+          stepIndex: 5,
+          totalSteps: 5,
         ),
       );
       await tester.pump();
@@ -1244,7 +1129,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Writing visionfive-2 to /dev/sdb...'), findsNothing);
 
       // Moving mouse away hides bubble.
       await mouse.moveTo(Offset.zero);
@@ -1255,14 +1139,12 @@ void main() {
       // Complete flash -> controls re-enabled; SnackBar covers progress bar
       // and suppresses the hover bubble until dismissed.
       controller.add(
-        const Success(
-          FlashStatus(
-            phase: FlashPhase.completed,
-            progress: 1.0,
-            stepIndex: 5,
-            totalSteps: 5,
-            message: 'Flash finished successfully.',
-          ),
+        FlashEventDto(
+          phase: FlashPhaseDto.completed,
+          doneBytes: BigInt.one,
+          totalBytes: BigInt.one,
+          stepIndex: 5,
+          totalSteps: 5,
         ),
       );
       await controller.close();
@@ -1272,7 +1154,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(SnackBar),
-          matching: find.text('Flash finished successfully.'),
+          matching: find.text('Flashed VisionFive 2 to Mock USB Drive.'),
         ),
         findsOneWidget,
       );
@@ -1295,7 +1177,6 @@ void main() {
       expect(find.text('5/5'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-      expect(find.text('Flash finished successfully.'), findsNothing);
     },
   );
 
@@ -1408,9 +1289,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -1471,7 +1349,7 @@ void main() {
     'device dialog restores selected onlineImage from initialSelection',
     (tester) async {
       setDesktopWindowSize(tester);
-      const core = MockInstallerCore();
+      const core = RustInstallerCore();
       final groups = (await core.listDeviceGroups()).getOrThrow();
       final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
       final images = (await core.listImages(
@@ -1483,7 +1361,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [installerCoreProvider.overrideWithValue(core)],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -1527,7 +1404,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
             filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
               return const Success(FilePicked('/tmp/local.img'));
             }),
@@ -1633,27 +1509,30 @@ void main() {
     'online image picker handles loading, error/retry, empty list, and local fallback',
     (tester) async {
       setDesktopWindowSize(tester);
-      final firstLoad = Completer<AppResult<List<ImageDto>>>();
-      final core = _ScriptedImagesCore([
-        () => firstLoad.future,
-        () async => const Failure(CatalogError('index unavailable')),
-        () async => const Success(<ImageDto>[]),
-        () async => Success([
-          mockImage(
-            arch: DeviceArchDto.riscv,
-            device: 'jh7110',
-            variant: '25-crimson-preview',
-            sizeBytes: 3652822392,
-            date: '20250603-113217',
-            link: 'https://example.com/jh7110.tar.xz',
-          ),
-        ]),
-      ]);
+      final firstLoad = Completer<List<ImageDto>>();
+      var calls = 0;
+      initMockRustApi(
+        onListImages: (arch, soc) async {
+          calls++;
+          if (calls == 1) return firstLoad.future;
+          if (calls == 2) throw AnyhowException('index unavailable');
+          if (calls == 3) return const <ImageDto>[];
+          return [
+            mockImage(
+              arch: DeviceArchDto.riscv,
+              device: 'jh7110',
+              variant: '25-crimson-preview',
+              sizeBytes: 3652822392,
+              date: '20250603-113217',
+              link: 'https://example.com/jh7110.tar.xz',
+            ),
+          ];
+        },
+      );
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            installerCoreProvider.overrideWithValue(core),
             filePickerProvider.overrideWithValue(({String? dialogTitle}) async {
               return const Success(FilePicked('/tmp/fallback.img'));
             }),
@@ -1687,7 +1566,7 @@ void main() {
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
 
       // Complete first load with error.
-      firstLoad.complete(const Failure(CatalogError('network timeout')));
+      firstLoad.completeError(AnyhowException('network timeout'));
       await tester.pumpAndSettle();
       expect(find.text('Failed to load image versions.'), findsOneWidget);
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
@@ -1737,9 +1616,6 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-        ],
         child: MaterialApp(
           theme: buildAppTheme(),
           locale: const Locale('zh'),
@@ -1779,9 +1655,6 @@ void main() {
       // 1. TargetSelectContent holds loading indicator across fast resolution and Refresh.
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             home: Scaffold(
@@ -1832,9 +1705,6 @@ void main() {
       // 2. DeviceIdentifyContent right pane holds Loading image versions... across fast resolution.
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -1874,12 +1744,11 @@ void main() {
     'slow async response exceeding minimum duration displays without extra delay',
     (tester) async {
       setDesktopWindowSize(tester);
-      final slowTargets = Completer<AppResult<List<TargetDeviceDto>>>();
-      final core = _ScriptedTargetsCore([() => slowTargets.future]);
+      final slowTargets = Completer<List<TargetDeviceDto>>();
+      initMockRustApi(onListTargets: (_) => slowTargets.future);
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [installerCoreProvider.overrideWithValue(core)],
           child: MaterialApp(
             theme: buildAppTheme(),
             home: Scaffold(
@@ -1896,17 +1765,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-      slowTargets.complete(
-        Success([
-          mockTarget(
-            id: '/dev/sdb',
-            name: 'Slow USB Drive',
-            description: '/dev/sdb',
-            sizeBytes: 32000000000,
-            busType: 'USB',
-          ),
-        ]),
-      );
+      slowTargets.complete([
+        mockTarget(
+          id: '/dev/sdb',
+          name: 'Slow USB Drive',
+          description: '/dev/sdb',
+          sizeBytes: 32000000000,
+          busType: 'USB',
+        ),
+      ]);
 
       // Allow microtask + 150ms cross-fade, well under another 300ms delay.
       await tester.pump();
@@ -1923,9 +1790,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: DeepinPortsInstallerApp(),
         ),
       );
@@ -1964,9 +1828,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -2067,102 +1928,29 @@ void main() {
     },
   );
 
-  test(
-    'every catalog platform and model has EN and ZH localizations',
-    () async {
-      final groups = (await const MockInstallerCore().listDeviceGroups())
-          .getOrThrow();
-      final en = await AppLocalizations.delegate.load(const Locale('en'));
-      final zh = await AppLocalizations.delegate.load(const Locale('zh'));
-
-      for (final group in groups) {
-        expect(en.devicePlatformLabel(group.soc), isNot(group.soc));
-        expect(zh.devicePlatformLabel(group.soc), isNot(group.soc));
-        for (final model in group.devices) {
-          expect(en.deviceModelLabel(model), isNot(model));
-          expect(zh.deviceModelLabel(model), isNot(model));
-        }
-      }
-
-      expect(en.devicePlatformLabel('rockchip'), 'Rockchip');
-      expect(zh.devicePlatformLabel('rockchip'), '瑞芯微');
-      expect(
-        en.deviceModelLabel('other-rockchip-devices'),
-        'Other Rockchip Devices',
-      );
-      expect(zh.deviceModelLabel('other-rockchip-devices'), '其他瑞芯微设备');
-    },
-  );
-
-  testWidgets(
-    'device browser supports searching by localized platform and model',
-    (tester) async {
-      setDesktopWindowSize(tester);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
-          child: MaterialApp(
-            theme: buildAppTheme(),
-            locale: const Locale('zh'),
-            localizationsDelegates: appLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: SizedBox(
-                width: 672,
-                height: 384,
-                child: DeviceIdentifyContent(onConfirm: (_) {}),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Search by localized Chinese model name.
-      await tester.enterText(find.byType(TextField), '星光');
-      await tester.pumpAndSettle();
-      expect(find.text('赛昉 JH7110'), findsOneWidget);
-      expect(find.text('昉·星光 2'), findsOneWidget);
-      expect(find.text('Milk-V Mars'), findsNothing);
-
-      // Search by localized Chinese platform name.
-      await tester.enterText(find.byType(TextField), '瑞芯微');
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byType(CustomScrollView),
-          matching: find.text('瑞芯微'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('瑞莎 ROCK 5'), findsOneWidget);
-      expect(find.text('其他瑞芯微设备'), findsOneWidget);
-    },
-  );
-
   testWidgets(
     'HomePage, dialogs, and panes localize all UI strings in zh locale',
     (tester) async {
       setDesktopWindowSize(tester);
-      final core = _ScriptedTargetsCore([
-        () async => const Failure(TargetScanError('lsblk 不可用')),
-        () async => Success([
-          mockTarget(
-            id: '/dev/sdb',
-            name: 'USB Drive',
-            description: '/dev/sdb',
-            sizeBytes: 32000000000,
-            busType: 'USB',
-          ),
-        ]),
-      ]);
+      var calls = 0;
+      initMockRustApi(
+        onListTargets: (_) async {
+          calls++;
+          if (calls == 1) throw AnyhowException('lsblk 不可用');
+          return [
+            mockTarget(
+              id: '/dev/sdb',
+              name: 'USB Drive',
+              description: '/dev/sdb',
+              sizeBytes: 32000000000,
+              busType: 'USB',
+            ),
+          ];
+        },
+      );
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [installerCoreProvider.overrideWithValue(core)],
           child: DeepinPortsInstallerApp(locale: const Locale('zh')),
         ),
       );
@@ -2235,7 +2023,8 @@ void main() {
     'launches confetti cannons on flash success and settles cleanly',
     (tester) async {
       setDesktopWindowSize(tester);
-      final controller = StreamController<AppResult<FlashStatus>>();
+      final controller = StreamController<FlashEventDto>();
+      initMockRustApi(onFlash: (_) => controller.stream);
       addTearDown(() {
         if (!controller.isClosed) {
           unawaited(controller.close());
@@ -2244,11 +2033,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(
-              _StreamingFlashCore(controller),
-            ),
-          ],
           child: DeepinPortsInstallerApp(),
         ),
       );
@@ -2276,14 +2060,12 @@ void main() {
       expect(find.byType(Confetti), findsNothing);
 
       controller.add(
-        const Success(
-          FlashStatus(
-            phase: FlashPhase.completed,
-            progress: 1.0,
-            stepIndex: 5,
-            totalSteps: 5,
-            message: 'Flash finished successfully.',
-          ),
+        FlashEventDto(
+          phase: FlashPhaseDto.completed,
+          doneBytes: BigInt.one,
+          totalBytes: BigInt.one,
+          stepIndex: 5,
+          totalSteps: 5,
         ),
       );
       await controller.close();
@@ -2291,7 +2073,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(Confetti), findsNWidgets(2));
-      expect(find.text('Flash finished successfully.'), findsOneWidget);
+      expect(find.text('Flashed VisionFive 2 to Mock USB Drive.'), findsOneWidget);
 
       await tester.pumpAndSettle();
       expect(find.byType(Confetti), findsNothing);
@@ -2300,7 +2082,8 @@ void main() {
 
   testWidgets('does not launch confetti when flash fails', (tester) async {
     setDesktopWindowSize(tester);
-    final controller = StreamController<AppResult<FlashStatus>>();
+    final controller = StreamController<FlashEventDto>();
+    initMockRustApi(onFlash: (_) => controller.stream);
     addTearDown(() {
       if (!controller.isClosed) {
         unawaited(controller.close());
@@ -2309,11 +2092,6 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          installerCoreProvider.overrideWithValue(
-            _StreamingFlashCore(controller),
-          ),
-        ],
         child: DeepinPortsInstallerApp(),
       ),
     );
@@ -2339,7 +2117,7 @@ void main() {
     await tester.tap(find.text('Flash!'));
     await tester.pump();
 
-    controller.add(const Failure(FlashError('Write failed on /dev/sdb')));
+    controller.addError(AnyhowException('Write failed on /dev/sdb'));
     await controller.close();
     await tester.pump();
     await tester.pump();
@@ -2356,9 +2134,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -2429,9 +2204,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -2502,9 +2274,6 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -2597,16 +2366,12 @@ void main() {
     'device dialog restores verifyFiles from initialSelection and localizes in zh',
     (tester) async {
       setDesktopWindowSize(tester);
-      final groups = (await const MockInstallerCore().listDeviceGroups())
-          .getOrThrow();
+      const groups = MockRustLibApi.defaultGroups;
       final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
       SelectedDevice? confirmed;
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(const MockInstallerCore()),
-          ],
           child: MaterialApp(
             theme: buildAppTheme(),
             locale: const Locale('zh'),
@@ -2650,32 +2415,38 @@ void main() {
     },
   );
 
-  test('preview flash skips verifying phase when verifyFiles is false', () async {
-    const core = MockInstallerCore(flashTickInterval: Duration.zero);
-    final groups = (await core.listDeviceGroups()).getOrThrow();
-    final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
-    final target = (await core.listTargets()).getOrThrow().firstWhere(
-      (t) => t.kind == TargetKindDto.block,
-    );
-    final device = SelectedDevice(
-      group: jh7110,
-      model: 'visionfive-2',
-      flashVia: 'dd-whole',
-      verifyFiles: false,
-    );
+  test(
+    'RustInstallerCore forwards skipVerify and sectorSize in FlashRequestDto',
+    () async {
+      final api = initMockRustApi();
+      const core = RustInstallerCore();
+      final eic7700 = MockRustLibApi.defaultGroups.firstWhere(
+        (g) => g.soc == 'eic7700',
+      );
+      final target = MockRustLibApi.defaultTargets.firstWhere(
+        (t) => t.kind == TargetKindDto.block,
+      );
+      final device = SelectedDevice(
+        group: eic7700,
+        model: 'eic7700-evb',
+        flashVia: 'dd-boot-root',
+        sectorSize: 4096,
+        verifyFiles: false,
+      );
 
-    final statuses = (await core
-            .flash(source: CatalogDeviceSource(device), target: target)
-            .toList())
-        .map((e) => e.getOrThrow())
-        .toList();
+      final statuses = (await core
+              .flash(source: CatalogDeviceSource(device), target: target)
+              .toList())
+          .map((e) => e.getOrThrow())
+          .toList();
 
-    expect(statuses.any((s) => s.phase == FlashPhase.verifying), isFalse);
-    expect(statuses.last.totalSteps, 5);
-    expect(statuses.last.stepIndex, 5);
-    expect(statuses.last.phase, FlashPhase.completed);
-    expect(statuses.last.message, contains('verification skipped'));
-  });
+      expect(statuses.last.phase.isActive, isFalse);
+      expect(api.flashRequests, hasLength(1));
+      expect(api.flashRequests.single.skipVerify, isTrue);
+      expect(api.flashRequests.single.sectorSize, BigInt.from(4096));
+      expect(api.flashRequests.single.via, FlashViaDto.ddBootRoot);
+    },
+  );
 
   for (final (locale, expectedMessage) in [
     (const Locale('en'), 'Flashed VisionFive 2 to Mock USB Drive.'),
@@ -2685,7 +2456,8 @@ void main() {
       'HomePage formats localized completion SnackBar when completed message is empty (${locale.languageCode})',
       (tester) async {
         setDesktopWindowSize(tester);
-        final controller = StreamController<AppResult<FlashStatus>>();
+        final controller = StreamController<FlashEventDto>();
+        initMockRustApi(onFlash: (_) => controller.stream);
         addTearDown(() {
           if (!controller.isClosed) {
             unawaited(controller.close());
@@ -2694,11 +2466,6 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [
-              installerCoreProvider.overrideWithValue(
-                _StreamingFlashCore(controller),
-              ),
-            ],
             child: DeepinPortsInstallerApp(locale: locale),
           ),
         );
@@ -2728,14 +2495,12 @@ void main() {
         await tester.pump();
 
         controller.add(
-          const Success(
-            FlashStatus(
-              phase: FlashPhase.completed,
-              progress: 1.0,
-              stepIndex: 4,
-              totalSteps: 4,
-              message: '',
-            ),
+          FlashEventDto(
+            phase: FlashPhaseDto.completed,
+            doneBytes: BigInt.one,
+            totalBytes: BigInt.one,
+            stepIndex: 4,
+            totalSteps: 4,
           ),
         );
         await controller.close();

@@ -5,7 +5,7 @@ import '../models/target.dart';
 
 /// Boundary between the Flutter UI and the installer backend.
 ///
-/// Backed by `RustInstallerCore` in production and `MockInstallerCore` for
+/// Backed by `RustInstallerCore` in production and `RustLib.initMock` in
 /// tests; fallible operations return [AsyncAppResult] or
 /// `Stream<AppResult<...>>` instead of throwing.
 abstract interface class InstallerCore {

@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<int> _buildTar(Map<String, List<int>> entries) {
@@ -150,6 +153,29 @@ void main() {
       expect(target.name, isNotEmpty);
       expect(target.busType, isNotEmpty);
     }
+  });
+
+  test('every catalog platform and model has EN and ZH localizations', () async {
+    final groups = (await core.listDeviceGroups()).getOrThrow();
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    final zh = await AppLocalizations.delegate.load(const Locale('zh'));
+
+    for (final group in groups) {
+      expect(en.devicePlatformLabel(group.soc), isNot(group.soc));
+      expect(zh.devicePlatformLabel(group.soc), isNot(group.soc));
+      for (final model in group.devices) {
+        expect(en.deviceModelLabel(model), isNot(model));
+        expect(zh.deviceModelLabel(model), isNot(model));
+      }
+    }
+
+    expect(en.devicePlatformLabel('rockchip'), 'Rockchip');
+    expect(zh.devicePlatformLabel('rockchip'), '瑞芯微');
+    expect(
+      en.deviceModelLabel('other-rockchip-devices'),
+      'Other Rockchip Devices',
+    );
+    expect(zh.deviceModelLabel('other-rockchip-devices'), '其他瑞芯微设备');
   });
 
   group('flash over real FFI', () {

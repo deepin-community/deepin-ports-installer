@@ -4,49 +4,22 @@ import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
-import 'package:deepin_ports_installer/core/models/target.dart';
-import 'package:deepin_ports_installer/core/repository/installer_core.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/rust/api.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 
-import 'helpers/mock_installer_core.dart';
-
-class _FailingCore implements InstallerCore {
-  _FailingCore({required this.onListDeviceGroups, required this.onFlash});
-
-  final AsyncAppResult<List<DeviceGroupDto>> Function() onListDeviceGroups;
-  final Stream<AppResult<FlashStatus>> Function() onFlash;
-  final _delegate = const MockInstallerCore();
-
-  @override
-  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() =>
-      onListDeviceGroups();
-
-  @override
-  AsyncAppResult<List<ImageDto>> listImages({
-    required DeviceArchDto arch,
-    required String soc,
-  }) => _delegate.listImages(arch: arch, soc: soc);
-
-  @override
-  AsyncAppResult<List<TargetDeviceDto>> listTargets() =>
-      _delegate.listTargets();
-
-  @override
-  Stream<AppResult<FlashStatus>> flash({
-    required ImageSource source,
-    required TargetDeviceDto target,
-  }) => onFlash();
-}
+import 'helpers/mock_rust_api.dart';
 
 void main() {
+  setUp(() => initMockRustApi());
   void setDesktopWindowSize(WidgetTester tester) {
     tester.view.physicalSize = const Size(800, 480);
     tester.view.devicePixelRatio = 1.0;
@@ -140,22 +113,12 @@ void main() {
     test(
       'returns Failure when preconditions are missing or flash fails',
       () async {
-        final groups = (await const MockInstallerCore().listDeviceGroups())
-            .getOrThrow();
-        final targets = (await const MockInstallerCore().listTargets())
-            .getOrThrow();
-        late Stream<AppResult<FlashStatus>> nextFlashStream;
+        const groups = MockRustLibApi.defaultGroups;
+        final targets = MockRustLibApi.defaultTargets;
+        late Stream<FlashEventDto> nextFlashStream;
+        initMockRustApi(onFlash: (_) => nextFlashStream);
 
-        final container = ProviderContainer(
-          overrides: [
-            installerCoreProvider.overrideWithValue(
-              _FailingCore(
-                onListDeviceGroups: () async => Success(groups),
-                onFlash: () => nextFlashStream,
-              ),
-            ),
-          ],
-        );
+        final container = ProviderContainer();
         addTearDown(container.dispose);
 
         final notifier = container.read(installerStateProvider.notifier);
@@ -184,24 +147,27 @@ void main() {
 
         // Stream yields progress then Failure -> preserves step/progress on failed status.
         notifier.selectTarget(targets.first);
-        nextFlashStream = Stream<AppResult<FlashStatus>>.fromIterable([
-          const Success(
-            FlashStatus(
-              phase: FlashPhase.writing,
-              progress: 0.45,
+        nextFlashStream = Stream<FlashEventDto>.fromFutures([
+          Future.value(
+            FlashEventDto(
+              phase: FlashPhaseDto.writing,
+              doneBytes: BigInt.from(45),
+              totalBytes: BigInt.from(100),
               stepIndex: 3,
               totalSteps: 4,
-              message: 'Writing...',
             ),
           ),
-          const Failure(FlashError('Device disconnected during write')),
+          Future<FlashEventDto>.error(
+            AnyhowException('Device disconnected during write'),
+          ),
         ]);
 
         final failedResult = await notifier.startFlash();
         expect(failedResult.isError(), isTrue);
+        expect(failedResult.exceptionOrNull(), isA<FlashError>());
         expect(
-          failedResult.exceptionOrNull(),
-          const FlashError('Device disconnected during write'),
+          failedResult.exceptionOrNull()!.message,
+          'Device disconnected during write',
         );
         final lastStatus = container
             .read(installerStateProvider)
@@ -213,20 +179,18 @@ void main() {
         expect(lastStatus.message, 'Device disconnected during write');
 
         // Empty stream returns explicit Failure instead of null.
-        nextFlashStream = const Stream<AppResult<FlashStatus>>.empty();
+        nextFlashStream = const Stream<FlashEventDto>.empty();
         final emptyResult = await notifier.startFlash();
         expect(emptyResult.exceptionOrNull(), isA<FlashError>());
 
         // Premature stream close while still active transitions to failed.
-        nextFlashStream = Stream<AppResult<FlashStatus>>.fromIterable([
-          const Success(
-            FlashStatus(
-              phase: FlashPhase.writing,
-              progress: 0.6,
-              stepIndex: 2,
-              totalSteps: 3,
-              message: 'Writing...',
-            ),
+        nextFlashStream = Stream<FlashEventDto>.fromIterable([
+          FlashEventDto(
+            phase: FlashPhaseDto.writing,
+            doneBytes: BigInt.from(6),
+            totalBytes: BigInt.from(10),
+            stepIndex: 2,
+            totalSteps: 3,
           ),
         ]);
         final prematureResult = await notifier.startFlash();
@@ -248,26 +212,18 @@ void main() {
       (tester) async {
         setDesktopWindowSize(tester);
         var attempts = 0;
-        const mockCore = MockInstallerCore();
+        initMockRustApi(
+          onListDeviceGroups: () async {
+            attempts++;
+            if (attempts == 1) {
+              throw AnyhowException('devices.toml unreadable');
+            }
+            return MockRustLibApi.defaultGroups;
+          },
+        );
 
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [
-              installerCoreProvider.overrideWithValue(
-                _FailingCore(
-                  onListDeviceGroups: () async {
-                    attempts++;
-                    if (attempts == 1) {
-                      return const Failure(
-                        CatalogError('devices.toml unreadable'),
-                      );
-                    }
-                    return mockCore.listDeviceGroups();
-                  },
-                  onFlash: () => const Stream.empty(),
-                ),
-              ),
-            ],
             child: MaterialApp(
               theme: buildAppTheme(),
               localizationsDelegates: appLocalizationsDelegates,
@@ -309,9 +265,6 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              installerCoreProvider.overrideWithValue(
-                const MockInstallerCore(),
-              ),
               filePickerProvider.overrideWithValue(({
                 String? dialogTitle,
               }) async {
@@ -362,31 +315,25 @@ void main() {
       tester,
     ) async {
       setDesktopWindowSize(tester);
+      initMockRustApi(
+        onFlash: (_) => Stream<FlashEventDto>.fromFutures([
+          Future.value(
+            FlashEventDto(
+              phase: FlashPhaseDto.preparing,
+              doneBytes: BigInt.from(1),
+              totalBytes: BigInt.from(10),
+              stepIndex: 1,
+              totalSteps: 3,
+            ),
+          ),
+          Future<FlashEventDto>.error(
+            AnyhowException('Permission denied writing /dev/sdb'),
+          ),
+        ]),
+      );
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            installerCoreProvider.overrideWithValue(
-              _FailingCore(
-                onListDeviceGroups: () =>
-                    const MockInstallerCore().listDeviceGroups(),
-                onFlash: () => Stream<AppResult<FlashStatus>>.fromIterable([
-                  const Success(
-                    FlashStatus(
-                      phase: FlashPhase.preparing,
-                      progress: 0.1,
-                      stepIndex: 1,
-                      totalSteps: 3,
-                      message: 'Preparing...',
-                    ),
-                  ),
-                  const Failure(
-                    FlashError('Permission denied writing /dev/sdb'),
-                  ),
-                ]),
-              ),
-            ),
-          ],
           child: DeepinPortsInstallerApp(),
         ),
       );
