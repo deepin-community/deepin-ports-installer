@@ -9,7 +9,9 @@ import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
+import 'package:deepin_ports_installer/rust/frb_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 
 List<int> _buildTar(Map<String, List<int>> entries) {
   final out = <int>[];
@@ -48,6 +50,54 @@ List<int> _buildTar(Map<String, List<int>> entries) {
 void main() {
   const core = RustInstallerCore();
   const allTargetsCore = RustInstallerCore(includeAllTargets: true);
+
+  tearDownAll(() {
+    if (RustLib.instance.initialized) {
+      RustLib.dispose();
+    }
+  });
+
+  test('forwards Rust error log records to Dart logging over FFI', () async {
+    final previousLevel = Logger.root.level;
+    Logger.root.level = Level.WARNING;
+    addTearDown(() => Logger.root.level = previousLevel);
+
+    final futureRecord = Logger.root.onRecord
+        .where(
+          (record) =>
+              record.loggerName == 'bridge::api' &&
+              record.level == Level.SEVERE &&
+              record.message.contains('flash failed'),
+        )
+        .first
+        .timeout(const Duration(seconds: 5));
+
+    const dummyTarget = TargetDeviceDto(
+      id: '/dev/null',
+      name: 'Null Target',
+      description: '/dev/null',
+      sizeBytes: null,
+      busType: 'USB',
+      kind: TargetKindDto.block,
+      isRemovable: true,
+      isSystem: false,
+      isReadOnly: false,
+      mountpoints: [],
+    );
+    final missingPath =
+        '${Directory.systemTemp.path}/nonexistent-log-test-${DateTime.now().microsecondsSinceEpoch}.img';
+
+    await core
+        .flash(
+          source: LocalFileSource(missingPath),
+          target: dummyTarget,
+        )
+        .toList();
+
+    final record = await futureRecord;
+    expect(record.level, Level.SEVERE);
+    expect(record.message, contains('flash failed'));
+  });
 
   test('listDeviceGroups loads real embedded devices.toml via FFI', () async {
     final groups = (await core.listDeviceGroups()).getOrThrow();

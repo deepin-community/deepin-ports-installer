@@ -1,17 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'core/logging/app_logging.dart';
 import 'rust/rust_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final initResult = await ensureRustBridgeInitialized();
-  initResult.onFailure((error) {
-    debugPrint(error.message);
-  });
+  setupAppLogging();
+  await ensureRustBridgeInitialized().onFailure(logAppError);
   _configureDesktopWindow();
   runApp(
     ProviderScope(

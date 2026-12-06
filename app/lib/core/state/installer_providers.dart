@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 
 import '../error/app_error.dart';
+import '../logging/app_logging.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
@@ -52,7 +53,7 @@ AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {
       cause: error,
       stackTrace: stackTrace,
     ),
-  );
+  ).onFailure(logAppError);
 }
 
 final filePickerProvider = Provider<FilePickerFn>((ref) => defaultPickFile);
@@ -72,7 +73,7 @@ AsyncAppResult<T> _minLoading<T extends Object>(
   AsyncAppResult<T> future,
 ) async {
   final delay = Future<void>.delayed(_kMinLoadingDuration);
-  final result = await guardAsyncResult(() => future);
+  final result = await guardAsyncResult(() => future).onFailure(logAppError);
   await delay;
   return result;
 }
@@ -200,6 +201,15 @@ class InstallerNotifier extends Notifier<InstallerState> {
     }
 
     final core = ref.read(installerCoreProvider);
+    return _runFlash(core, source: source, target: target)
+        .onFailure(logAppError);
+  }
+
+  AsyncAppResult<FlashStatus> _runFlash(
+    InstallerCore core, {
+    required ImageSource source,
+    required TargetDeviceDto target,
+  }) async {
     _flashInFlight = true;
     state = state.copyWith(lastFlashStatus: null);
     final Stream<AppResult<FlashStatus>> stream;

@@ -299,9 +299,14 @@ impl From<&Image> for ImageDto {
     }
 }
 
+flutter_rust_bridge::enable_frb_rust_to_dart_logging!(
+    max_level = log::LevelFilter::Warn,
+    setup_dart_logging_output = false
+);
+
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
-    flutter_rust_bridge::setup_default_user_utils();
+    flutter_rust_bridge::setup_backtrace();
 }
 
 pub fn list_device_groups() -> Result<Vec<DeviceGroupDto>, String> {
@@ -320,7 +325,11 @@ pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, St
 }
 
 pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
-    let list = targets::scan().map_err(|err| shared::format_error_chain(&err))?;
+    let list = targets::scan().map_err(|err| {
+        let msg = shared::format_error_chain(&err);
+        log::error!("failed to scan targets: {msg}");
+        msg
+    })?;
     Ok(list
         .iter()
         .filter(|target| include_all || target.is_flashable())
@@ -371,6 +380,7 @@ pub fn flash(request: FlashRequestDto, sink: StreamSink<FlashEventDto>) {
     if let Err(err) = crate::flash::run(request, |event| {
         let _ = sink.add(event);
     }) {
+        log::error!("flash failed: {err}");
         let _ = sink.add_error(err);
     }
 }

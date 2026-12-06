@@ -100,7 +100,11 @@ fn prepare_image<F: FnMut(FlashEventDto)>(
     let options = PrepareOptions { force: false, skip_verify };
     match flash::prepare(image, &options, |p| reporter.flash_progress(p)) {
         Ok(prepared) => Ok(prepared),
-        Err(Error::Unverified { .. }) if local => {
+        Err(Error::Unverified { path }) if local => {
+            log::warn!(
+                "local image {} has no checksum manifest; retrying without verification",
+                path.display()
+            );
             let fallback = PrepareOptions { force: false, skip_verify: true };
             flash::prepare(image, &fallback, |p| reporter.flash_progress(p))
                 .map_err(|e| shared::format_error_chain(&e))

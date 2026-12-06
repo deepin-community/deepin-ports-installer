@@ -7,8 +7,21 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `from_role`, `from_role`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `frb_log_record_to_console`, `frb_parse_logging_max_level`, `from_role`, `from_role`, `load_sink`, `swap_sink`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `FrbDartLogger`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `enabled`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `flush`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `log`
+
+Stream<FrbLogRecord> frbInternalInitLogger({required String maxLevel}) =>
+    RustLib.instance.api.crateApiFrbInternalInitLogger(maxLevel: maxLevel);
+
+void frbInternalDisposeLogger() =>
+    RustLib.instance.api.crateApiFrbInternalDisposeLogger();
+
+String frbInternalLoggingMaxLevel() =>
+    RustLib.instance.api.crateApiFrbInternalLoggingMaxLevel();
+
+bool frbInternalLoggingSetupDartLoggingOutput() =>
+    RustLib.instance.api.crateApiFrbInternalLoggingSetupDartLoggingOutput();
 
 Future<List<DeviceGroupDto>> listDeviceGroups() =>
     RustLib.instance.api.crateApiListDeviceGroups();
@@ -268,6 +281,45 @@ enum FlashViaDto {
   rkRoot,
   rkSpi,
   rkIdbloaderUboot,
+}
+
+class FrbLogRecord {
+  final String level;
+  final String message;
+  final String target;
+  final String? modulePath;
+  final String? file;
+  final int? line;
+
+  const FrbLogRecord({
+    required this.level,
+    required this.message,
+    required this.target,
+    this.modulePath,
+    this.file,
+    this.line,
+  });
+
+  @override
+  int get hashCode =>
+      level.hashCode ^
+      message.hashCode ^
+      target.hashCode ^
+      modulePath.hashCode ^
+      file.hashCode ^
+      line.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FrbLogRecord &&
+          runtimeType == other.runtimeType &&
+          level == other.level &&
+          message == other.message &&
+          target == other.target &&
+          modulePath == other.modulePath &&
+          file == other.file &&
+          line == other.line;
 }
 
 class ImageDto {

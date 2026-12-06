@@ -13,6 +13,7 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 
@@ -202,6 +203,76 @@ void main() {
         expect(prematureStatus.progress, 0.6);
         expect(prematureStatus.stepIndex, 2);
         expect(prematureStatus.totalSteps, 3);
+      },
+    );
+
+    test(
+      'logs runtime failures at Result boundary while ignoring UI preconditions',
+      () async {
+        const groups = MockRustLibApi.defaultGroups;
+        final targets = MockRustLibApi.defaultTargets;
+        late Stream<FlashEventDto> nextFlashStream;
+        initMockRustApi(onFlash: (_) => nextFlashStream);
+
+        final previousLevel = Logger.root.level;
+        Logger.root.level = Level.WARNING;
+        final records = <LogRecord>[];
+        final sub = Logger.root.onRecord.listen(records.add);
+        addTearDown(() async {
+          await sub.cancel();
+          Logger.root.level = previousLevel;
+        });
+
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final notifier = container.read(installerStateProvider.notifier);
+
+        // Precondition rejection should not emit an error log.
+        await notifier.startFlash();
+        await Future<void>.delayed(Duration.zero);
+        expect(records, isEmpty);
+
+        notifier.selectDevice(
+          SelectedDevice(
+            group: groups.first,
+            model: groups.first.devices.first,
+          ),
+        );
+        notifier.selectTarget(targets.first);
+
+        // Stream error -> logged once at Result boundary.
+        nextFlashStream = Stream<FlashEventDto>.error(
+          AnyhowException('USB cable unplugged'),
+        );
+        await notifier.startFlash();
+        await Future<void>.delayed(Duration.zero);
+
+        // Premature stream close -> also logged at Result boundary.
+        nextFlashStream = Stream<FlashEventDto>.fromIterable([
+          FlashEventDto(
+            phase: FlashPhaseDto.writing,
+            doneBytes: BigInt.from(1),
+            totalBytes: BigInt.from(2),
+            stepIndex: 1,
+            totalSteps: 2,
+          ),
+        ]);
+        await notifier.startFlash();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(records, hasLength(2));
+        expect(records[0].loggerName, 'app.error');
+        expect(records[0].level, Level.SEVERE);
+        expect(
+          records[0].message,
+          '[FlashError] USB cable unplugged',
+        );
+        expect(records[1].loggerName, 'app.error');
+        expect(records[1].level, Level.SEVERE);
+        expect(
+          records[1].message,
+          '[FlashError] Flash operation ended unexpectedly.',
+        );
       },
     );
   });

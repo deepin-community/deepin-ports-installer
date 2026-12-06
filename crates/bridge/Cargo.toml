@@ -8,6 +8,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
+log = { workspace = true }
 shared = { path = "../shared" }
 tokio = { workspace = true, features = ["rt"] }
 

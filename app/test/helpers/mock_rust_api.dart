@@ -459,6 +459,20 @@ class MockRustLibApi implements RustLibApi {
   Future<void> crateApiInitApp() async {}
 
   @override
+  void crateApiFrbInternalDisposeLogger() {}
+
+  @override
+  Stream<FrbLogRecord> crateApiFrbInternalInitLogger({
+    required String maxLevel,
+  }) => const Stream<FrbLogRecord>.empty();
+
+  @override
+  String crateApiFrbInternalLoggingMaxLevel() => 'WARN';
+
+  @override
+  bool crateApiFrbInternalLoggingSetupDartLoggingOutput() => false;
+
+  @override
   Future<List<DeviceGroupDto>> crateApiListDeviceGroups() async {
     if (onListDeviceGroups != null) return onListDeviceGroups!();
     return defaultGroups;
