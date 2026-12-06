@@ -94,7 +94,6 @@ extension TargetKindDtoL10n on TargetKindDto? {
 extension FlashPhaseL10n on FlashPhase {
   String label(AppLocalizations l10n) {
     return switch (this) {
-      FlashPhase.idle => '',
       FlashPhase.preparing => l10n.flashPhasePreparing,
       FlashPhase.downloading => l10n.flashPhaseDownloading,
       FlashPhase.extracting => l10n.flashPhaseExtracting,

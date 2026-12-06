@@ -10,17 +10,13 @@ const double _targetDialogHeight = 320;
 
 /// Opens a target selection dialog for choosing a removable drive or USB
 /// flashing target.
-Future<TargetDeviceDto?> showTargetSelectDialog(
-  BuildContext context, {
-  TargetKindDto? requiredKind,
-}) {
+Future<TargetDeviceDto?> showTargetSelectDialog(BuildContext context) {
   return showAppDialog<TargetDeviceDto>(
     context: context,
     width: _targetDialogWidth,
     height: _targetDialogHeight,
     barrierLabel: context.l10n.closeTargetDialogLabel,
     contentBuilder: (dialogContext) => TargetSelectContent(
-      requiredKind: requiredKind,
       onConfirm: (target) => Navigator.of(dialogContext).pop(target),
     ),
   );

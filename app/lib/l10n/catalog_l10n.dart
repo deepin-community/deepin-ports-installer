@@ -1,4 +1,3 @@
-import '../core/models/device.dart';
 import 'app_localizations.dart';
 
 extension DeviceCatalogL10n on AppLocalizations {
@@ -62,16 +61,6 @@ extension DeviceCatalogL10n on AppLocalizations {
       'radxa-cubie-a7a' => modelRadxaCubieA7aLabel,
       'radxa-cubie-a7z' => modelRadxaCubieA7zLabel,
       _ => model,
-    };
-  }
-}
-
-extension ImageSourceL10n on ImageSource {
-  /// Returns the localized display label for the selected image source.
-  String localizedLabel(AppLocalizations l10n) {
-    return switch (this) {
-      CatalogDeviceSource(:final device) => l10n.deviceModelLabel(device.model),
-      LocalFileSource() => displayLabel,
     };
   }
 }

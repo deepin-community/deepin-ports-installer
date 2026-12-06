@@ -120,7 +120,7 @@ abstract class RustLibApi extends BaseApi {
     required String soc,
   });
 
-  Future<List<TargetDeviceDto>> crateApiListTargets({required bool includeAll});
+  Future<List<TargetDeviceDto>> crateApiListTargets();
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -387,14 +387,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_images", argNames: ["arch", "soc"]);
 
   @override
-  Future<List<TargetDeviceDto>> crateApiListTargets({
-    required bool includeAll,
-  }) {
+  Future<List<TargetDeviceDto>> crateApiListTargets() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_bool(includeAll, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -407,14 +404,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiListTargetsConstMeta,
-        argValues: [includeAll],
+        argValues: [],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiListTargetsConstMeta =>
-      const TaskConstMeta(debugName: "list_targets", argNames: ["includeAll"]);
+      const TaskConstMeta(debugName: "list_targets", argNames: []);
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -490,15 +487,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DeviceGroupDto dco_decode_device_group_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return DeviceGroupDto(
       arch: dco_decode_device_arch_dto(arr[0]),
-      platform: dco_decode_String(arr[1]),
-      soc: dco_decode_String(arr[2]),
-      devices: dco_decode_list_String(arr[3]),
-      links: dco_decode_list_String(arr[4]),
-      flashMethods: dco_decode_list_flash_method_dto(arr[5]),
+      soc: dco_decode_String(arr[1]),
+      devices: dco_decode_list_String(arr[2]),
+      flashMethods: dco_decode_list_flash_method_dto(arr[3]),
     );
   }
 
@@ -621,16 +616,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ImageDto dco_decode_image_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return ImageDto(
-      arch: dco_decode_device_arch_dto(arr[0]),
-      device: dco_decode_String(arr[1]),
-      variant: dco_decode_String(arr[2]),
-      sizeBytes: dco_decode_u_64(arr[3]),
-      date: dco_decode_String(arr[4]),
-      formattedDate: dco_decode_String(arr[5]),
-      link: dco_decode_String(arr[6]),
+      variant: dco_decode_String(arr[0]),
+      sizeBytes: dco_decode_u_64(arr[1]),
+      date: dco_decode_String(arr[2]),
+      formattedDate: dco_decode_String(arr[3]),
     );
   }
 
@@ -718,8 +710,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TargetDeviceDto dco_decode_target_device_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return TargetDeviceDto(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -727,10 +719,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sizeBytes: dco_decode_opt_box_autoadd_u_64(arr[3]),
       busType: dco_decode_String(arr[4]),
       kind: dco_decode_target_kind_dto(arr[5]),
-      isRemovable: dco_decode_bool(arr[6]),
-      isSystem: dco_decode_bool(arr[7]),
-      isReadOnly: dco_decode_bool(arr[8]),
-      mountpoints: dco_decode_list_String(arr[9]),
     );
   }
 
@@ -847,17 +835,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DeviceGroupDto sse_decode_device_group_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_arch = sse_decode_device_arch_dto(deserializer);
-    var var_platform = sse_decode_String(deserializer);
     var var_soc = sse_decode_String(deserializer);
     var var_devices = sse_decode_list_String(deserializer);
-    var var_links = sse_decode_list_String(deserializer);
     var var_flashMethods = sse_decode_list_flash_method_dto(deserializer);
     return DeviceGroupDto(
       arch: var_arch,
-      platform: var_platform,
       soc: var_soc,
       devices: var_devices,
-      links: var_links,
       flashMethods: var_flashMethods,
     );
   }
@@ -991,21 +975,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   ImageDto sse_decode_image_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_arch = sse_decode_device_arch_dto(deserializer);
-    var var_device = sse_decode_String(deserializer);
     var var_variant = sse_decode_String(deserializer);
     var var_sizeBytes = sse_decode_u_64(deserializer);
     var var_date = sse_decode_String(deserializer);
     var var_formattedDate = sse_decode_String(deserializer);
-    var var_link = sse_decode_String(deserializer);
     return ImageDto(
-      arch: var_arch,
-      device: var_device,
       variant: var_variant,
       sizeBytes: var_sizeBytes,
       date: var_date,
       formattedDate: var_formattedDate,
-      link: var_link,
     );
   }
 
@@ -1178,10 +1156,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sizeBytes = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_busType = sse_decode_String(deserializer);
     var var_kind = sse_decode_target_kind_dto(deserializer);
-    var var_isRemovable = sse_decode_bool(deserializer);
-    var var_isSystem = sse_decode_bool(deserializer);
-    var var_isReadOnly = sse_decode_bool(deserializer);
-    var var_mountpoints = sse_decode_list_String(deserializer);
     return TargetDeviceDto(
       id: var_id,
       name: var_name,
@@ -1189,10 +1163,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sizeBytes: var_sizeBytes,
       busType: var_busType,
       kind: var_kind,
-      isRemovable: var_isRemovable,
-      isSystem: var_isSystem,
-      isReadOnly: var_isReadOnly,
-      mountpoints: var_mountpoints,
     );
   }
 
@@ -1336,10 +1306,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_device_arch_dto(self.arch, serializer);
-    sse_encode_String(self.platform, serializer);
     sse_encode_String(self.soc, serializer);
     sse_encode_list_String(self.devices, serializer);
-    sse_encode_list_String(self.links, serializer);
     sse_encode_list_flash_method_dto(self.flashMethods, serializer);
   }
 
@@ -1449,13 +1417,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_image_dto(ImageDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_device_arch_dto(self.arch, serializer);
-    sse_encode_String(self.device, serializer);
     sse_encode_String(self.variant, serializer);
     sse_encode_u_64(self.sizeBytes, serializer);
     sse_encode_String(self.date, serializer);
     sse_encode_String(self.formattedDate, serializer);
-    sse_encode_String(self.link, serializer);
   }
 
   @protected
@@ -1617,10 +1582,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_64(self.sizeBytes, serializer);
     sse_encode_String(self.busType, serializer);
     sse_encode_target_kind_dto(self.kind, serializer);
-    sse_encode_bool(self.isRemovable, serializer);
-    sse_encode_bool(self.isSystem, serializer);
-    sse_encode_bool(self.isReadOnly, serializer);
-    sse_encode_list_String(self.mountpoints, serializer);
   }
 
   @protected

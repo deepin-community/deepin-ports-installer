@@ -21,15 +21,8 @@ pub use images::{Candidate, Image, ImageFilter, ImageIndex, ImageQuery};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error(transparent)]
-    Io(#[from] crate::fsx::Error),
-
     #[error("no image matches device `{device}`")]
-    NoImage {
-        device: String,
-        variant: Option<String>,
-        date: Option<String>,
-    },
+    NoImage { device: String },
 
     #[error("device `{device}` matches multiple image groups; specify the architecture: {}", format_candidates(.candidates))]
     Ambiguous {
@@ -42,9 +35,6 @@ pub enum Error {
 
     #[error("failed to serialize TOML: {0}")]
     SerializeToml(#[from] toml::ser::Error),
-
-    #[error("unknown architecture `{0}`")]
-    UnknownArch(String),
 
     #[error("unknown artifact role `{0}`")]
     UnknownRole(String),

@@ -177,10 +177,8 @@ impl From<FlashVia> for FlashMethodDto {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceGroupDto {
     pub arch: DeviceArchDto,
-    pub platform: String,
     pub soc: String,
     pub devices: Vec<String>,
-    pub links: Vec<String>,
     pub flash_methods: Vec<FlashMethodDto>,
 }
 
@@ -188,10 +186,8 @@ impl From<&DeviceGroup> for DeviceGroupDto {
     fn from(group: &DeviceGroup) -> Self {
         Self {
             arch: DeviceArchDto::from(group.arch),
-            platform: group.platform.clone(),
             soc: group.soc.clone(),
             devices: group.devices.clone(),
-            links: group.links.clone(),
             flash_methods: group
                 .flash_via
                 .iter()
@@ -227,10 +223,6 @@ pub struct TargetDeviceDto {
     pub size_bytes: Option<u64>,
     pub bus_type: String,
     pub kind: TargetKindDto,
-    pub is_removable: bool,
-    pub is_system: bool,
-    pub is_read_only: bool,
-    pub mountpoints: Vec<String>,
 }
 
 impl From<&Target> for TargetDeviceDto {
@@ -262,39 +254,25 @@ impl From<&Target> for TargetDeviceDto {
             size_bytes: target.size,
             bus_type,
             kind,
-            is_removable: target.is_removable,
-            is_system: target.is_system,
-            is_read_only: target.is_read_only,
-            mountpoints: target
-                .mountpoints
-                .iter()
-                .map(|mountpoint| mountpoint.path.display().to_string())
-                .collect(),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageDto {
-    pub arch: DeviceArchDto,
-    pub device: String,
     pub variant: String,
     pub size_bytes: u64,
     pub date: String,
     pub formatted_date: String,
-    pub link: String,
 }
 
 impl From<&Image> for ImageDto {
     fn from(image: &Image) -> Self {
         Self {
-            arch: DeviceArchDto::from(image.arch),
-            device: image.device.clone(),
             variant: image.variant.clone(),
             size_bytes: image.size,
             date: image.date.clone(),
             formatted_date: date::format(&image.date),
-            link: image.link.clone(),
         }
     }
 }
@@ -324,7 +302,7 @@ pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, St
         .collect())
 }
 
-pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
+pub fn list_targets() -> Result<Vec<TargetDeviceDto>, String> {
     let list = targets::scan().map_err(|err| {
         let msg = shared::format_error_chain(&err);
         log::error!("failed to scan targets: {msg}");
@@ -332,7 +310,7 @@ pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
     })?;
     Ok(list
         .iter()
-        .filter(|target| include_all || target.is_flashable())
+        .filter(|target| target.is_flashable())
         .map(TargetDeviceDto::from)
         .collect())
 }
@@ -560,7 +538,6 @@ mod tests {
         assert_eq!(block_dto.size_bytes, Some(32_000_000_000));
         assert_eq!(block_dto.bus_type, "USB");
         assert_eq!(block_dto.kind, TargetKindDto::Block);
-        assert_eq!(block_dto.mountpoints, vec!["/media/usb".to_owned()]);
 
         let block_no_desc = Target {
             description: "   ".into(),
@@ -631,7 +608,6 @@ mod tests {
         let k1_images =
             list_images(DeviceArchDto::Riscv, "k1".into()).expect("k1 images should load");
         assert!(!k1_images.is_empty());
-        assert!(k1_images.iter().all(|img| img.device == "k1"));
 
         let jh7110_images =
             list_images(DeviceArchDto::Riscv, "jh7110".into()).expect("jh7110 images should load");

@@ -47,9 +47,22 @@ List<int> _buildTar(Map<String, List<int>> entries) {
   return out;
 }
 
+Future<SelectedDevice> _localJh7110Device(
+  RustInstallerCore core,
+  String localImagePath,
+) async {
+  final groups = (await core.listDeviceGroups()).getOrThrow();
+  final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
+  return SelectedDevice(
+    group: jh7110,
+    model: 'visionfive-2',
+    flashVia: 'dd-whole',
+    localImagePath: localImagePath,
+  );
+}
+
 void main() {
   const core = RustInstallerCore();
-  const allTargetsCore = RustInstallerCore(includeAllTargets: true);
 
   tearDownAll(() {
     if (RustLib.instance.initialized) {
@@ -79,17 +92,13 @@ void main() {
       sizeBytes: null,
       busType: 'USB',
       kind: TargetKindDto.block,
-      isRemovable: true,
-      isSystem: false,
-      isReadOnly: false,
-      mountpoints: [],
     );
     final missingPath =
         '${Directory.systemTemp.path}/nonexistent-log-test-${DateTime.now().microsecondsSinceEpoch}.img';
 
     await core
         .flash(
-          source: LocalFileSource(missingPath),
+          device: await _localJh7110Device(core, missingPath),
           target: dummyTarget,
         )
         .toList();
@@ -169,13 +178,10 @@ void main() {
       );
       for (var i = 0; i < jh7110Images.length; i++) {
         final image = jh7110Images[i];
-        expect(image.arch, DeviceArchDto.riscv);
-        expect(image.device, 'jh7110');
         expect(image.variant, isNotEmpty);
         expect(image.sizeBytes, greaterThan(BigInt.zero));
         expect(image.date, isNotEmpty);
         expect(image.formattedDate, contains('-'));
-        expect(image.link, isNotEmpty);
         if (i > 0) {
           expect(
             jh7110Images[i - 1].date.compareTo(image.date),
@@ -189,16 +195,13 @@ void main() {
         soc: 'k1',
       )).getOrThrow();
       expect(k1Images, isNotEmpty);
-      expect(k1Images.every((img) => img.device == 'k1'), isTrue);
     },
   );
 
   test('listTargets scans real local block and USB targets via FFI', () async {
     final flashable = (await core.listTargets()).getOrThrow();
-    final allTargets = (await allTargetsCore.listTargets()).getOrThrow();
 
-    expect(allTargets.length, greaterThanOrEqualTo(flashable.length));
-    for (final target in allTargets) {
+    for (final target in flashable) {
       expect(target.id, isNotEmpty);
       expect(target.name, isNotEmpty);
       expect(target.busType, isNotEmpty);
@@ -236,10 +239,6 @@ void main() {
       sizeBytes: null,
       busType: 'USB',
       kind: TargetKindDto.block,
-      isRemovable: true,
-      isSystem: false,
-      isReadOnly: false,
-      mountpoints: [],
     );
 
     const dummyRockusbTarget = TargetDeviceDto(
@@ -249,10 +248,6 @@ void main() {
       sizeBytes: null,
       busType: 'USB',
       kind: TargetKindDto.rockusb,
-      isRemovable: true,
-      isSystem: false,
-      isReadOnly: false,
-      mountpoints: [],
     );
 
     test('fails with FlashError when local image file does not exist', () async {
@@ -261,7 +256,7 @@ void main() {
 
       final events = await core
           .flash(
-            source: LocalFileSource(missingPath),
+            device: await _localJh7110Device(core, missingPath),
             target: dummyBlockTarget,
           )
           .toList();
@@ -293,7 +288,7 @@ void main() {
 
         final events = await core
             .flash(
-              source: LocalFileSource(tarPath),
+              device: await _localJh7110Device(core, tarPath),
               target: dummyBlockTarget,
             )
             .toList();
@@ -331,7 +326,7 @@ void main() {
 
         final events = await core
             .flash(
-              source: CatalogDeviceSource(selected),
+              device: selected,
               target: dummyRockusbTarget,
             )
             .toList();
@@ -369,7 +364,7 @@ void main() {
         var cancelCalled = false;
         var cancelReturned = false;
         await for (final event in core.flash(
-          source: LocalFileSource(tarPath),
+          device: await _localJh7110Device(core, tarPath),
           target: dummyBlockTarget,
         )) {
           events.add(event);

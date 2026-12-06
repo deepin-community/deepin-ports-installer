@@ -13,21 +13,15 @@ String _formatMockDate(String date) {
 }
 
 ImageDto mockImage({
-  required DeviceArchDto arch,
-  required String device,
   required String variant,
   required int sizeBytes,
   required String date,
-  required String link,
 }) {
   return ImageDto(
-    arch: arch,
-    device: device,
     variant: variant,
     sizeBytes: BigInt.from(sizeBytes),
     date: date,
     formattedDate: _formatMockDate(date),
-    link: link,
   );
 }
 
@@ -38,10 +32,6 @@ TargetDeviceDto mockTarget({
   required int? sizeBytes,
   required String busType,
   TargetKindDto kind = TargetKindDto.block,
-  bool isRemovable = true,
-  bool isSystem = false,
-  bool isReadOnly = false,
-  List<String> mountpoints = const [],
 }) {
   return TargetDeviceDto(
     id: id,
@@ -50,10 +40,6 @@ TargetDeviceDto mockTarget({
     sizeBytes: sizeBytes == null ? null : BigInt.from(sizeBytes),
     busType: busType,
     kind: kind,
-    isRemovable: isRemovable,
-    isSystem: isSystem,
-    isReadOnly: isReadOnly,
-    mountpoints: mountpoints,
   );
 }
 
@@ -62,7 +48,7 @@ TargetDeviceDto mockTarget({
 MockRustLibApi initMockRustApi({
   Future<List<DeviceGroupDto>> Function()? onListDeviceGroups,
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
-  Future<List<TargetDeviceDto>> Function(bool includeAll)? onListTargets,
+  Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
   bool Function()? onCancelFlash,
 }) {
@@ -99,7 +85,7 @@ class MockRustLibApi implements RustLibApi {
   final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
   onListImages;
-  final Future<List<TargetDeviceDto>> Function(bool includeAll)? onListTargets;
+  final Future<List<TargetDeviceDto>> Function()? onListTargets;
   final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash;
   final bool Function()? onCancelFlash;
 
@@ -269,17 +255,12 @@ class MockRustLibApi implements RustLibApi {
   static const List<DeviceGroupDto> defaultGroups = [
     DeviceGroupDto(
       arch: DeviceArchDto.riscv,
-      platform: 'sifive-u74',
       soc: 'jh7110',
       devices: ['visionfive-2', 'milkv-mars', 'dc-roma'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/jh7110',
-      ],
       flashMethods: [_ddWhole],
     ),
     DeviceGroupDto(
       arch: DeviceArchDto.riscv,
-      platform: 'sifive-p550',
       soc: 'eic7700',
       devices: [
         'eic7700-evb',
@@ -288,24 +269,16 @@ class MockRustLibApi implements RustLibApi {
         'star-pro-64',
         'eic7700-sbc',
       ],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/eic7700',
-      ],
       flashMethods: [_ddBootRoot, _fastboot],
     ),
     DeviceGroupDto(
       arch: DeviceArchDto.riscv,
-      platform: 'xiuantie-c910',
       soc: 'th1520',
       devices: ['t-head-light-a', 'licheepi-4a', 'milkv-meles'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/th1520',
-      ],
       flashMethods: [_fastbootTh1520, _ddTh1520],
     ),
     DeviceGroupDto(
       arch: DeviceArchDto.riscv,
-      platform: 'spacemit-x60',
       soc: 'k1',
       devices: [
         'muse-box',
@@ -316,14 +289,10 @@ class MockRustLibApi implements RustLibApi {
         'licheepi-3a',
         'orangepi-rv2',
       ],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/k1',
-      ],
       flashMethods: [_fastbootSpacemit],
     ),
     DeviceGroupDto(
       arch: DeviceArchDto.arm64,
-      platform: 'rockchip',
       soc: 'rockchip',
       devices: [
         'radxa-rock-5',
@@ -331,19 +300,12 @@ class MockRustLibApi implements RustLibApi {
         'dshanpi-a1',
         'other-rockchip-devices',
       ],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/rockchip',
-      ],
       flashMethods: [_rkRoot, _ddRoot, _rkLoader, _rkSpi, _rkIdbloaderUboot],
     ),
     DeviceGroupDto(
       arch: DeviceArchDto.arm64,
-      platform: 'allwinner',
       soc: 'a733',
       devices: ['radxa-cubie-a7a', 'radxa-cubie-a7z'],
-      links: [
-        'https://deepin-community.github.io/sig-deepin-ports/docs/install/a733',
-      ],
       flashMethods: [_ddA733],
     ),
   ];
@@ -384,78 +346,54 @@ class MockRustLibApi implements RustLibApi {
   static final Map<(DeviceArchDto, String), List<ImageDto>> _defaultImages = {
     (DeviceArchDto.riscv, 'jh7110'): [
       mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'jh7110',
         variant: '25-crimson-preview',
         sizeBytes: 3652822392,
         date: '20250603-113217',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250603/riscv64/deepin-25-crimson-preview-riscv64-jh7110-20250603-113217.tar.xz',
       ),
       mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'jh7110',
         variant: '25-crimson-preview',
         sizeBytes: 3882766480,
         date: '20250417-133752',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250417/riscv64/deepin-25-crimson-preview-riscv64-jh7110-20250417-133752.tar.xz',
       ),
       mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'jh7110',
         variant: '23-beige-preview',
         sizeBytes: 3765128824,
         date: '20250116-163034',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250116/riscv64/deepin-23-beige-preview-riscv64-jh7110-20250116-163034.tar.xz',
       ),
     ],
     (DeviceArchDto.riscv, 'eic7700'): [
       mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'eic7700',
         variant: '25-crimson-preview',
         sizeBytes: 4067565040,
         date: '20250729-125156',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250729/riscv64/deepin-25-crimson-preview-riscv64-eic7700-20250729-125156.tar.xz',
       ),
     ],
     (DeviceArchDto.riscv, 'th1520'): [
       mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'th1520',
         variant: '25-crimson-preview',
         sizeBytes: 4191236016,
         date: '20250928-121959',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20250928/riscv64/deepin-25-crimson-preview-riscv64-th1520-20250928-121959.tar.xz',
       ),
     ],
     (DeviceArchDto.riscv, 'k1'): [
       mockImage(
-        arch: DeviceArchDto.riscv,
-        device: 'k1',
         variant: '25-crimson-preview',
         sizeBytes: 4363217548,
         date: '20260518-104845',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20260518/riscv64/deepin-25-crimson-preview-riscv64-k1-20260518-104845.tar.xz',
       ),
     ],
     (DeviceArchDto.arm64, 'rockchip'): [
       mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'rockchip',
         variant: '25-crimson-preview',
         sizeBytes: 4336263404,
         date: '20251103-114144',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251103/arm64/deepin-25-crimson-preview-arm64-rockchip-20251103-114144.tar.xz',
       ),
     ],
     (DeviceArchDto.arm64, 'a733'): [
       mockImage(
-        arch: DeviceArchDto.arm64,
-        device: 'a733',
         variant: '25-crimson-preview',
         sizeBytes: 4422979672,
         date: '20251121-162850',
-        link: 'https://ci.deepin.com/repo/deepin/deepin-ports/cdimage/20251121/arm64/deepin-25-crimson-preview-arm64-a733-20251121-162850.tar.xz',
       ),
     ],
   };
@@ -493,9 +431,9 @@ class MockRustLibApi implements RustLibApi {
   }
 
   @override
-  Future<List<TargetDeviceDto>> crateApiListTargets({required bool includeAll}) async {
+  Future<List<TargetDeviceDto>> crateApiListTargets() async {
     listTargetsCalls++;
-    if (onListTargets != null) return onListTargets!(includeAll);
+    if (onListTargets != null) return onListTargets!();
     return defaultTargets;
   }
 

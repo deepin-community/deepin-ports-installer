@@ -25,8 +25,6 @@ pub mod sidecar_client;
 
 #[cfg(test)]
 mod testutils;
-#[cfg(all(test, feature = "full"))]
-mod test_fixtures;
 
 pub use progress::Amount;
 

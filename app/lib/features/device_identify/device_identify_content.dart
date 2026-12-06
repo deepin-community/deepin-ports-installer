@@ -16,15 +16,9 @@ class DeviceIdentifyContent extends ConsumerStatefulWidget {
   const DeviceIdentifyContent({
     super.key,
     required this.onConfirm,
-    this.groups,
-    this.images,
-    this.initialSelection,
   });
 
   final ValueChanged<SelectedDevice> onConfirm;
-  final List<DeviceGroupDto>? groups;
-  final List<ImageDto>? images;
-  final SelectedDevice? initialSelection;
 
   @override
   ConsumerState<DeviceIdentifyContent> createState() =>
@@ -46,9 +40,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   @override
   void initState() {
     super.initState();
-    final initial =
-        widget.initialSelection ??
-        ref.read(selectionProvider).selectedDevice;
+    final initial = ref.read(selectionProvider).selectedDevice;
     if (initial != null) {
       _selectedGroup = initial.group;
       _selectedModel = initial.model;
@@ -259,17 +251,11 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final asyncGroups = widget.groups != null
-        ? AsyncData<AppResult<List<DeviceGroupDto>>>(Success(widget.groups!))
-        : ref.watch(deviceGroupsProvider);
+    final asyncGroups = ref.watch(deviceGroupsProvider);
     final group = _selectedGroup;
     final asyncImages = group == null
         ? const AsyncData<AppResult<List<ImageDto>>>(Success(<ImageDto>[]))
-        : (widget.images != null
-              ? AsyncData<AppResult<List<ImageDto>>>(Success(widget.images!))
-              : ref.watch(
-                  deviceImagesProvider((arch: group.arch, soc: group.soc)),
-                ));
+        : ref.watch(deviceImagesProvider((arch: group.arch, soc: group.soc)));
     final hasDevice = group != null && _selectedModel != null;
     final activeMethod = _activeMethod;
 

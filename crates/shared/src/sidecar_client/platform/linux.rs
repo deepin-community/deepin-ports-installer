@@ -62,9 +62,9 @@ fn wait_until(child: &mut Child, timeout: Duration) -> bool {
     }
 }
 
-pub(crate) async fn spawn(program: &Path, elevate: bool) -> Result<(Process, Handshake), Error> {
+pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error> {
     // SAFETY: `geteuid` has no preconditions and cannot fail.
-    let elevate = elevate && unsafe { libc::geteuid() } != 0;
+    let elevate = unsafe { libc::geteuid() } != 0;
 
     if elevate && let Err(source) = std::fs::metadata(program) {
         return Err(Error::Spawn {

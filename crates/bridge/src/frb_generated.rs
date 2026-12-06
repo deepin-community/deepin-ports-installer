@@ -366,11 +366,10 @@ fn wire__crate__api__list_targets_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_include_all = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::list_targets(api_include_all)?;
+                    let output_ok = crate::api::list_targets()?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -439,17 +438,13 @@ impl SseDecode for crate::api::DeviceGroupDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_arch = <crate::api::DeviceArchDto>::sse_decode(deserializer);
-        let mut var_platform = <String>::sse_decode(deserializer);
         let mut var_soc = <String>::sse_decode(deserializer);
         let mut var_devices = <Vec<String>>::sse_decode(deserializer);
-        let mut var_links = <Vec<String>>::sse_decode(deserializer);
         let mut var_flashMethods = <Vec<crate::api::FlashMethodDto>>::sse_decode(deserializer);
         return crate::api::DeviceGroupDto {
             arch: var_arch,
-            platform: var_platform,
             soc: var_soc,
             devices: var_devices,
-            links: var_links,
             flash_methods: var_flashMethods,
         };
     }
@@ -635,21 +630,15 @@ impl SseDecode for i32 {
 impl SseDecode for crate::api::ImageDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_arch = <crate::api::DeviceArchDto>::sse_decode(deserializer);
-        let mut var_device = <String>::sse_decode(deserializer);
         let mut var_variant = <String>::sse_decode(deserializer);
         let mut var_sizeBytes = <u64>::sse_decode(deserializer);
         let mut var_date = <String>::sse_decode(deserializer);
         let mut var_formattedDate = <String>::sse_decode(deserializer);
-        let mut var_link = <String>::sse_decode(deserializer);
         return crate::api::ImageDto {
-            arch: var_arch,
-            device: var_device,
             variant: var_variant,
             size_bytes: var_sizeBytes,
             date: var_date,
             formatted_date: var_formattedDate,
-            link: var_link,
         };
     }
 }
@@ -814,10 +803,6 @@ impl SseDecode for crate::api::TargetDeviceDto {
         let mut var_sizeBytes = <Option<u64>>::sse_decode(deserializer);
         let mut var_busType = <String>::sse_decode(deserializer);
         let mut var_kind = <crate::api::TargetKindDto>::sse_decode(deserializer);
-        let mut var_isRemovable = <bool>::sse_decode(deserializer);
-        let mut var_isSystem = <bool>::sse_decode(deserializer);
-        let mut var_isReadOnly = <bool>::sse_decode(deserializer);
-        let mut var_mountpoints = <Vec<String>>::sse_decode(deserializer);
         return crate::api::TargetDeviceDto {
             id: var_id,
             name: var_name,
@@ -825,10 +810,6 @@ impl SseDecode for crate::api::TargetDeviceDto {
             size_bytes: var_sizeBytes,
             bus_type: var_busType,
             kind: var_kind,
-            is_removable: var_isRemovable,
-            is_system: var_isSystem,
-            is_read_only: var_isReadOnly,
-            mountpoints: var_mountpoints,
         };
     }
 }
@@ -934,10 +915,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::DeviceGroupDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.arch.into_into_dart().into_dart(),
-            self.platform.into_into_dart().into_dart(),
             self.soc.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
-            self.links.into_into_dart().into_dart(),
             self.flash_methods.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1147,13 +1126,10 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::FrbLogRecord> for crate::api:
 impl flutter_rust_bridge::IntoDart for crate::api::ImageDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.arch.into_into_dart().into_dart(),
-            self.device.into_into_dart().into_dart(),
             self.variant.into_into_dart().into_dart(),
             self.size_bytes.into_into_dart().into_dart(),
             self.date.into_into_dart().into_dart(),
             self.formatted_date.into_into_dart().into_dart(),
-            self.link.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1174,10 +1150,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::TargetDeviceDto {
             self.size_bytes.into_into_dart().into_dart(),
             self.bus_type.into_into_dart().into_dart(),
             self.kind.into_into_dart().into_dart(),
-            self.is_removable.into_into_dart().into_dart(),
-            self.is_system.into_into_dart().into_dart(),
-            self.is_read_only.into_into_dart().into_dart(),
-            self.mountpoints.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1267,10 +1239,8 @@ impl SseEncode for crate::api::DeviceGroupDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::DeviceArchDto>::sse_encode(self.arch, serializer);
-        <String>::sse_encode(self.platform, serializer);
         <String>::sse_encode(self.soc, serializer);
         <Vec<String>>::sse_encode(self.devices, serializer);
-        <Vec<String>>::sse_encode(self.links, serializer);
         <Vec<crate::api::FlashMethodDto>>::sse_encode(self.flash_methods, serializer);
     }
 }
@@ -1424,13 +1394,10 @@ impl SseEncode for i32 {
 impl SseEncode for crate::api::ImageDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <crate::api::DeviceArchDto>::sse_encode(self.arch, serializer);
-        <String>::sse_encode(self.device, serializer);
         <String>::sse_encode(self.variant, serializer);
         <u64>::sse_encode(self.size_bytes, serializer);
         <String>::sse_encode(self.date, serializer);
         <String>::sse_encode(self.formatted_date, serializer);
-        <String>::sse_encode(self.link, serializer);
     }
 }
 
@@ -1573,10 +1540,6 @@ impl SseEncode for crate::api::TargetDeviceDto {
         <Option<u64>>::sse_encode(self.size_bytes, serializer);
         <String>::sse_encode(self.bus_type, serializer);
         <crate::api::TargetKindDto>::sse_encode(self.kind, serializer);
-        <bool>::sse_encode(self.is_removable, serializer);
-        <bool>::sse_encode(self.is_system, serializer);
-        <bool>::sse_encode(self.is_read_only, serializer);
-        <Vec<String>>::sse_encode(self.mountpoints, serializer);
     }
 }
 

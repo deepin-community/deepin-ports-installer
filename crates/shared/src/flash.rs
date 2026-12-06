@@ -11,12 +11,12 @@ mod source;
 use std::path::PathBuf;
 
 use crate::Amount;
+use crate::catalog::Role;
 
 pub use plan::PlanRequest;
 pub use prepare::{PrepareOptions, Prepared, prepare};
 pub use source::{RemoteSource, Source};
 
-pub use crate::catalog::{Artifact, Role};
 pub use crate::sidecar_protocol::{FlashPlan, SectorSize};
 
 #[derive(Debug, thiserror::Error)]

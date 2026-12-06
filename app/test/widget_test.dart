@@ -510,7 +510,7 @@ void main() {
   );
 
   testWidgets(
-    'device dialog restores flashVia, localImagePath, and extraFiles from initialSelection',
+    'device dialog restores flashVia, localImagePath, and extraFiles from selectionProvider',
     (tester) async {
       setDesktopWindowSize(tester);
       final th1520 = MockRustLibApi.defaultGroups.firstWhere(
@@ -523,9 +523,13 @@ void main() {
         localImagePath: '/tmp/th1520.tar.xz',
         extraFiles: const {'uboot': '/tmp/custom-uboot.bin'},
       );
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(selectionProvider.notifier).selectDevice(restored);
 
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: container,
           child: MaterialApp(
             theme: buildAppTheme(),
             home: Scaffold(
@@ -533,7 +537,6 @@ void main() {
                 width: 672,
                 height: 384,
                 child: DeviceIdentifyContent(
-                  initialSelection: restored,
                   onConfirm: (_) {},
                 ),
               ),
@@ -795,10 +798,32 @@ void main() {
           busType: 'USB',
         ),
       ];
+      final th1520 = MockRustLibApi.defaultGroups.firstWhere(
+        (g) => g.soc == 'th1520',
+      );
+      final rockchip = MockRustLibApi.defaultGroups.firstWhere(
+        (g) => g.soc == 'rockchip',
+      );
+      final jh7110 = MockRustLibApi.defaultGroups.firstWhere(
+        (g) => g.soc == 'jh7110',
+      );
 
       // Fastboot mode with only block drives connected -> shows Fastboot prompt.
+      initMockRustApi(onListTargets: () async => blockOnlyTargets);
+      final fastbootContainer = ProviderContainer();
+      addTearDown(fastbootContainer.dispose);
+      fastbootContainer
+          .read(selectionProvider.notifier)
+          .selectDevice(
+            SelectedDevice(
+              group: th1520,
+              model: 'licheepi-4a',
+              flashVia: 'fastboot-th1520',
+            ),
+          );
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: fastbootContainer,
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -808,8 +833,6 @@ void main() {
                 width: 480,
                 height: 320,
                 child: TargetSelectContent(
-                  targets: blockOnlyTargets,
-                  requiredKind: TargetKindDto.fastboot,
                   onConfirm: (_) {},
                 ),
               ),
@@ -830,8 +853,21 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Confirm'), findsNothing);
 
       // RockUSB mode in Chinese locale -> shows localized RockUSB prompt.
+      initMockRustApi(onListTargets: () async => blockOnlyTargets);
+      final rockusbContainer = ProviderContainer();
+      addTearDown(rockusbContainer.dispose);
+      rockusbContainer
+          .read(selectionProvider.notifier)
+          .selectDevice(
+            SelectedDevice(
+              group: rockchip,
+              model: 'radxa-rock-5',
+              flashVia: 'rk-loader',
+            ),
+          );
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: rockusbContainer,
           child: MaterialApp(
             theme: buildAppTheme(),
             locale: const Locale('zh'),
@@ -842,8 +878,6 @@ void main() {
                 width: 480,
                 height: 320,
                 child: TargetSelectContent(
-                  targets: blockOnlyTargets,
-                  requiredKind: TargetKindDto.rockusb,
                   onConfirm: (_) {},
                 ),
               ),
@@ -860,8 +894,21 @@ void main() {
       );
 
       // Block mode with empty target list -> shows removable storage prompt.
+      initMockRustApi(onListTargets: () async => const []);
+      final blockContainer = ProviderContainer();
+      addTearDown(blockContainer.dispose);
+      blockContainer
+          .read(selectionProvider.notifier)
+          .selectDevice(
+            SelectedDevice(
+              group: jh7110,
+              model: 'visionfive-2',
+              flashVia: 'dd-whole',
+            ),
+          );
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: blockContainer,
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -871,8 +918,6 @@ void main() {
                 width: 480,
                 height: 320,
                 child: TargetSelectContent(
-                  targets: const [],
-                  requiredKind: TargetKindDto.block,
                   onConfirm: (_) {},
                 ),
               ),
@@ -956,7 +1001,7 @@ void main() {
       final firstLoad = Completer<List<TargetDeviceDto>>();
       var calls = 0;
       final api = initMockRustApi(
-        onListTargets: (_) async {
+        onListTargets: () async {
           calls++;
           if (calls == 1) return firstLoad.future;
           if (calls == 2) throw AnyhowException('lsblk unavailable');
@@ -1030,10 +1075,6 @@ void main() {
         sizeBytes: null,
         busType: 'USB',
         kind: TargetKindDto.fastboot,
-        isRemovable: true,
-        isSystem: false,
-        isReadOnly: false,
-        mountpoints: [],
       );
       expect(fastboot.subtitle, 'Fastboot · /dev/bus/usb/001/004');
 
@@ -1386,7 +1427,7 @@ void main() {
   );
 
   testWidgets(
-    'device dialog restores selected onlineImage from initialSelection',
+    'device dialog restores selected onlineImage from selectionProvider',
     (tester) async {
       setDesktopWindowSize(tester);
       const core = RustInstallerCore();
@@ -1398,9 +1439,20 @@ void main() {
       )).getOrThrow();
       final olderImage = images.last;
       SelectedDevice? confirmed;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(selectionProvider.notifier).selectDevice(
+            SelectedDevice(
+              group: jh7110,
+              model: 'visionfive-2',
+              flashVia: 'dd-whole',
+              onlineImage: olderImage,
+            ),
+          );
 
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: container,
           child: MaterialApp(
             theme: buildAppTheme(),
             localizationsDelegates: appLocalizationsDelegates,
@@ -1410,12 +1462,6 @@ void main() {
                 width: 672,
                 height: 384,
                 child: DeviceIdentifyContent(
-                  initialSelection: SelectedDevice(
-                    group: jh7110,
-                    model: 'visionfive-2',
-                    flashVia: 'dd-whole',
-                    onlineImage: olderImage,
-                  ),
                   onConfirm: (device) => confirmed = device,
                 ),
               ),
@@ -1559,12 +1605,9 @@ void main() {
           if (calls == 3) return const <ImageDto>[];
           return [
             mockImage(
-              arch: DeviceArchDto.riscv,
-              device: 'jh7110',
               variant: '25-crimson-preview',
               sizeBytes: 3652822392,
               date: '20250603-113217',
-              link: 'https://example.com/jh7110.tar.xz',
             ),
           ];
         },
@@ -1785,7 +1828,7 @@ void main() {
     (tester) async {
       setDesktopWindowSize(tester);
       final slowTargets = Completer<List<TargetDeviceDto>>();
-      initMockRustApi(onListTargets: (_) => slowTargets.future);
+      initMockRustApi(onListTargets: () => slowTargets.future);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -1974,7 +2017,7 @@ void main() {
       setDesktopWindowSize(tester);
       var calls = 0;
       initMockRustApi(
-        onListTargets: (_) async {
+        onListTargets: () async {
           calls++;
           if (calls == 1) throw AnyhowException('lsblk 不可用');
           return [
@@ -2403,15 +2446,26 @@ void main() {
   );
 
   testWidgets(
-    'device dialog restores verifyFiles from initialSelection and localizes in zh',
+    'device dialog restores verifyFiles from selectionProvider and localizes in zh',
     (tester) async {
       setDesktopWindowSize(tester);
       const groups = MockRustLibApi.defaultGroups;
       final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
       SelectedDevice? confirmed;
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(selectionProvider.notifier).selectDevice(
+            SelectedDevice(
+              group: jh7110,
+              model: 'visionfive-2',
+              flashVia: 'dd-whole',
+              verifyFiles: false,
+            ),
+          );
 
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: container,
           child: MaterialApp(
             theme: buildAppTheme(),
             locale: const Locale('zh'),
@@ -2422,12 +2476,6 @@ void main() {
                 width: 672,
                 height: 384,
                 child: DeviceIdentifyContent(
-                  initialSelection: SelectedDevice(
-                    group: jh7110,
-                    model: 'visionfive-2',
-                    flashVia: 'dd-whole',
-                    verifyFiles: false,
-                  ),
                   onConfirm: (device) => confirmed = device,
                 ),
               ),
@@ -2475,7 +2523,7 @@ void main() {
       );
 
       final statuses = (await core
-              .flash(source: CatalogDeviceSource(device), target: target)
+              .flash(device: device, target: target)
               .toList())
           .map((e) => e.getOrThrow())
           .toList();

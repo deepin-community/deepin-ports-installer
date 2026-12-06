@@ -25,7 +25,6 @@ impl Process {
 #[cfg(target_os = "macos")]
 pub(crate) async fn spawn(
     _program: &std::path::Path,
-    _elevate: bool,
 ) -> Result<(Process, crate::sidecar_protocol::Handshake), crate::sidecar_client::Error> {
     todo!("start the sidecar on macOS via osascript / SMJobBless")
 }
@@ -33,7 +32,6 @@ pub(crate) async fn spawn(
 #[cfg(target_os = "windows")]
 pub(crate) async fn spawn(
     _program: &std::path::Path,
-    _elevate: bool,
 ) -> Result<(Process, crate::sidecar_protocol::Handshake), crate::sidecar_client::Error> {
     todo!("start the sidecar on Windows via ShellExecuteEx runas")
 }

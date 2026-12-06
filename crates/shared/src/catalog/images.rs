@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -102,7 +101,7 @@ struct ImagesFile {
     images: Vec<Image>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageIndex {
     images: Vec<Image>,
 }
@@ -111,10 +110,6 @@ impl ImageIndex {
     pub fn parse(document: &str) -> Result<Self, Error> {
         let file: ImagesFile = toml::from_str(document)?;
         Ok(Self::from(file.images))
-    }
-
-    pub fn parse_file(path: impl AsRef<Path>) -> Result<Self, Error> {
-        Self::parse(&crate::fsx::read_to_string(path.as_ref())?)
     }
 
     pub fn embedded() -> &'static Self {
@@ -237,11 +232,9 @@ impl From<Vec<Image>> for ImageIndex {
     }
 }
 
-fn no_image(device: &str, filter: &ImageFilter<'_>) -> Error {
+fn no_image(device: &str, _filter: &ImageFilter<'_>) -> Error {
     Error::NoImage {
         device: device.to_owned(),
-        variant: filter.variant.map(str::to_owned),
-        date: filter.date.map(str::to_owned),
     }
 }
 

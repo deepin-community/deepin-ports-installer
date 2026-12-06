@@ -19,7 +19,6 @@ pub struct PrepareOptions {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prepared {
-    pub directory: PathBuf,
     pub artifacts: Vec<Artifact>,
     pub verified: bool,
 }
@@ -71,7 +70,6 @@ where
 }
 
 struct Inputs {
-    directory: PathBuf,
     files: Vec<PathBuf>,
     manifests: Vec<Manifest>,
 }
@@ -104,7 +102,7 @@ impl Inputs {
         let directory = archive.extraction_dir();
 
         if !directory.exists() || options.force {
-            archive.extract_cancellable(&directory, cancel, |amount| {
+            archive.extract(&directory, cancel, |amount| {
                 progress(Progress {
                     phase: Phase::Extract,
                     amount,
@@ -118,11 +116,7 @@ impl Inputs {
 
         let files = crate::fsx::files_below(&directory)?;
         let manifests = Manifest::load(files.iter().cloned())?;
-        let inputs = Self {
-            directory,
-            files,
-            manifests,
-        };
+        let inputs = Self { files, manifests };
         inputs.require_listed()?;
         Ok(inputs)
     }
@@ -131,7 +125,6 @@ impl Inputs {
         let directory = crate::fsx::parent_or_current(image);
 
         Ok(Self {
-            directory: directory.to_path_buf(),
             files: vec![image.to_path_buf()],
             manifests: Manifest::in_directory(directory)?,
         })
@@ -181,7 +174,6 @@ impl Inputs {
         let verified = self.verify_artifacts(&artifacts, options, cancel, progress)?;
 
         Ok(Prepared {
-            directory: self.directory,
             artifacts,
             verified,
         })
@@ -252,7 +244,7 @@ impl Inputs {
                 return Err(crate::checksum::Error::Cancelled.into());
             }
             let base = done;
-            checksum::verify_digest_cancellable(&artifact.path, expected, cancel, |amount| {
+            checksum::verify_digest(&artifact.path, expected, cancel, |amount| {
                 progress(Progress {
                     phase: Phase::Verify,
                     amount: Amount::new(base + amount.done, Some(total)),
@@ -268,9 +260,8 @@ impl Inputs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flash::Role;
-    use crate::test_fixtures::{manifest, sha256, tar_xz};
-    use crate::testutils::Workspace;
+    use crate::catalog::Role;
+    use crate::testutils::{Workspace, manifest, sha256, tar_xz};
 
     #[tokio::test(flavor = "current_thread")]
     async fn unpacks_and_verifies_an_archive() {
@@ -294,7 +285,6 @@ mod tests {
 
         let prepared = prepare(&archive, &options, |_| {}).await.unwrap();
 
-        assert_eq!(prepared.directory, destination);
         assert!(prepared.verified);
 
         let artifact = prepared
@@ -302,6 +292,7 @@ mod tests {
             .iter()
             .find(|artifact| artifact.role == Role::Root)
             .unwrap();
+        assert_eq!(artifact.path.parent().unwrap(), destination);
         assert_eq!(artifact.size, image.len() as u64);
         assert!(artifact.path.is_file());
     }
@@ -413,8 +404,8 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(prepared.directory, &*root);
         assert_eq!(prepared.artifacts.len(), 1);
+        assert_eq!(prepared.artifacts[0].path.parent().unwrap(), &*root);
         assert_eq!(prepared.artifacts[0].role, Role::Disk);
         assert!(prepared.verified);
     }

@@ -17,9 +17,6 @@ pub enum Error {
     #[error(transparent)]
     Io(#[from] crate::fsx::Error),
 
-    #[error("`{path}` is not a sha256 checksum manifest")]
-    NotAManifest { path: PathBuf },
-
     #[error("`{path}` failed sha256 verification: expected {expected}, got {actual}")]
     Mismatch {
         path: PathBuf,
@@ -121,18 +118,6 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    pub fn read(path: &Path) -> Result<Self, Error> {
-        if !is_manifest_path(path) {
-            return Err(Error::NotAManifest {
-                path: path.to_path_buf(),
-            });
-        }
-
-        let text = crate::fsx::read_to_string(path)?;
-
-        Ok(Self::parse(path.to_path_buf(), &text))
-    }
-
     /// Load the manifests among `paths`, ignoring files that are not manifests.
     ///
     /// Callers can pass every file a directory listing produced.
@@ -144,7 +129,8 @@ impl Manifest {
 
         for path in paths {
             if is_manifest_path(&path) {
-                manifests.push(Self::read(&path)?);
+                let text = crate::fsx::read_to_string(&path)?;
+                manifests.push(Self::parse(path, &text));
             }
         }
 
@@ -200,14 +186,7 @@ pub fn find_digest<'a>(manifests: &'a [Manifest], file: &Path) -> Option<&'a str
 }
 
 /// Verify `file` against a known lowercase hex SHA-256 `expected` digest.
-pub fn verify_digest<F>(file: &Path, expected: &str, progress: F) -> Result<(), Error>
-where
-    F: FnMut(Amount),
-{
-    verify_digest_cancellable(file, expected, &AtomicBool::new(false), progress)
-}
-
-pub(crate) fn verify_digest_cancellable<F>(
+pub(crate) fn verify_digest<F>(
     file: &Path,
     expected: &str,
     cancel: &AtomicBool,
@@ -227,21 +206,6 @@ where
     }
 
     Ok(())
-}
-
-/// Verify `file` against the manifest that covers it.
-///
-/// A file no manifest covers is left alone. `progress` receives the number of
-/// bytes hashed so far in this file, and its size as the total.
-pub fn verify<F>(file: &Path, manifests: &[Manifest], progress: F) -> Result<(), Error>
-where
-    F: FnMut(Amount),
-{
-    let Some(expected) = find_digest(manifests, file) else {
-        return Ok(());
-    };
-
-    verify_digest(file, expected, progress)
 }
 
 fn hash<F>(file: &Path, cancel: &AtomicBool, progress: F) -> Result<String, Error>
@@ -449,12 +413,15 @@ mod tests {
         assert_eq!(manifests.len(), 2);
     }
 
-    #[test]
-    fn rejects_names_that_are_not_manifests() {
-        assert!(matches!(
-            Manifest::read(Path::new("/tmp/image.img")),
-            Err(Error::NotAManifest { .. })
-        ));
+    fn verify<F>(file: &Path, manifests: &[Manifest], progress: F) -> Result<(), Error>
+    where
+        F: FnMut(Amount),
+    {
+        let Some(expected) = find_digest(manifests, file) else {
+            return Ok(());
+        };
+
+        verify_digest(file, expected, &AtomicBool::new(false), progress)
     }
 
     #[test]
@@ -523,7 +490,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut calls = 0usize;
 
-        let err = verify_digest_cancellable(&path, &"0".repeat(64), &cancel, |_| {
+        let err = verify_digest(&path, &"0".repeat(64), &cancel, |_| {
             calls += 1;
             cancel.store(true, Ordering::Release);
         })

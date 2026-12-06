@@ -96,10 +96,8 @@ class _DeviceBrowserPaneState extends State<DeviceBrowserPane> {
         result.add(
           DeviceGroupDto(
             arch: group.arch,
-            platform: group.platform,
             soc: group.soc,
             devices: matchingDevices,
-            links: group.links,
             flashMethods: group.flashMethods,
           ),
         );

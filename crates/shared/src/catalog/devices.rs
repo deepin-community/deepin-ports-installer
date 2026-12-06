@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -69,7 +68,8 @@ static EMBEDDED: LazyLock<DeviceIndex> = LazyLock::new(|| {
     DeviceIndex::parse(EMBEDDED_DEVICES).expect("bundled assets/devices.toml must be valid")
 });
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(test, derive(Default))]
 pub struct DeviceIndex {
     groups: Vec<DeviceGroup>,
 }
@@ -80,10 +80,6 @@ impl DeviceIndex {
         Ok(Self {
             groups: file.devices,
         })
-    }
-
-    pub fn parse_file(path: impl AsRef<Path>) -> Result<Self, Error> {
-        Self::parse(&crate::fsx::read_to_string(path.as_ref())?)
     }
 
     pub fn embedded() -> &'static Self {
@@ -117,6 +113,7 @@ impl DeviceIndex {
     }
 }
 
+#[cfg(test)]
 impl From<Vec<DeviceGroup>> for DeviceIndex {
     fn from(groups: Vec<DeviceGroup>) -> Self {
         Self { groups }
@@ -174,22 +171,6 @@ mod tests {
         assert_eq!(second.devices, ["phytium-pi"]);
         assert!(second.links.is_empty());
         assert!(second.flash_via.is_empty());
-    }
-
-    #[test]
-    fn parse_file_reads_a_document() {
-        let root = crate::testutils::Workspace::new("deepin-ports-devices", "parse-file");
-        let path = root.join("devices.toml");
-
-        std::fs::write(&path, SAMPLE).unwrap();
-        let index = DeviceIndex::parse_file(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
-
-        assert_eq!(index, DeviceIndex::parse(SAMPLE).unwrap());
-        assert!(matches!(
-            DeviceIndex::parse_file(&path),
-            Err(crate::catalog::Error::Io(_))
-        ));
     }
 
     #[test]

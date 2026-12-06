@@ -1,5 +1,6 @@
 import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/logging/app_logging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -41,7 +42,6 @@ void main() {
     test('logs AppError at SEVERE on app.error with type, cause, and stack', () async {
       final previousLevel = Logger.root.level;
       addTearDown(() {
-        disposeAppLogging();
         Logger.root.level = previousLevel;
       });
 
@@ -69,13 +69,17 @@ void main() {
   group('setupAppLogging', () {
     test('defaults to WARNING, suppressing INFO/FINE while keeping WARN/SEVERE', () async {
       final previousLevel = Logger.root.level;
-      addTearDown(() {
-        disposeAppLogging();
+      final previousDebugPrint = debugPrint;
+      final lines = <String>[];
+      debugPrint = (String? line, {int? wrapWidth}) {
+        if (line != null) lines.add(line);
+      };
+      final sub = setupAppLogging();
+      addTearDown(() async {
+        await sub.cancel();
+        debugPrint = previousDebugPrint;
         Logger.root.level = previousLevel;
       });
-
-      final lines = <String>[];
-      setupAppLogging(output: lines.add);
 
       expect(Logger.root.level, Level.WARNING);
 
@@ -93,32 +97,6 @@ void main() {
       );
       expect(
         lines.any((l) => l.contains('app.core: critical failure')),
-        isTrue,
-      );
-    });
-
-    test('respects custom log level', () async {
-      final previousLevel = Logger.root.level;
-      addTearDown(() {
-        disposeAppLogging();
-        Logger.root.level = previousLevel;
-      });
-
-      final lines = <String>[];
-      setupAppLogging(level: Level.ALL, output: lines.add);
-
-      Logger('nusb::linux').finer('low level usb trace');
-      Logger('app.core').info('diagnostic info');
-
-      await Future<void>.delayed(Duration.zero);
-
-      expect(lines, hasLength(2));
-      expect(
-        lines.any((l) => l.contains('nusb::linux: low level usb trace')),
-        isTrue,
-      );
-      expect(
-        lines.any((l) => l.contains('app.core: diagnostic info')),
         isTrue,
       );
     });

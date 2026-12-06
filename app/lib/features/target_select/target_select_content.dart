@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:result_dart/result_dart.dart';
 
-import '../../core/error/app_error.dart';
 import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
@@ -15,15 +13,9 @@ class TargetSelectContent extends ConsumerStatefulWidget {
   const TargetSelectContent({
     super.key,
     required this.onConfirm,
-    this.targets,
-    this.initialSelection,
-    this.requiredKind,
   });
 
   final ValueChanged<TargetDeviceDto> onConfirm;
-  final List<TargetDeviceDto>? targets;
-  final TargetDeviceDto? initialSelection;
-  final TargetKindDto? requiredKind;
 
   @override
   ConsumerState<TargetSelectContent> createState() =>
@@ -36,9 +28,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
   @override
   void initState() {
     super.initState();
-    _selected =
-        widget.initialSelection ??
-        ref.read(selectionProvider).selectedTarget;
+    _selected = ref.read(selectionProvider).selectedTarget;
   }
 
   List<TargetDeviceDto> _filterTargets(
@@ -55,20 +45,11 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final effectiveKind =
-        widget.requiredKind ??
-        ref.watch(selectionProvider).requiredTargetKind;
-    final asyncTargets = widget.targets != null
-        ? AsyncData<AppResult<List<TargetDeviceDto>>>(Success(widget.targets!))
-        : ref.watch(targetsProvider);
+    final effectiveKind = ref.watch(selectionProvider).requiredTargetKind;
+    final asyncTargets = ref.watch(targetsProvider);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        widget.targets == null ? 16 : 20,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -166,26 +147,24 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
               },
             ),
           ),
-          if (widget.targets == null) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: asyncTargets.isLoading
-                    ? null
-                    : () => ref.invalidate(targetsProvider),
-                icon: const Icon(Icons.refresh, size: 16),
-                label: Text(l10n.refreshLabel),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  shape: const RoundedRectangleBorder(),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: asyncTargets.isLoading
+                  ? null
+                  : () => ref.invalidate(targetsProvider),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: Text(l10n.refreshLabel),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
                 ),
+                shape: const RoundedRectangleBorder(),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );

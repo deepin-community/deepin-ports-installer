@@ -9,33 +9,21 @@ const Object _unset = Object();
 
 @immutable
 class SelectionState {
-  const SelectionState({this.selectedSource, this.selectedTarget});
+  const SelectionState({this.selectedDevice, this.selectedTarget});
 
-  final ImageSource? selectedSource;
+  final SelectedDevice? selectedDevice;
   final TargetDeviceDto? selectedTarget;
 
-  SelectedDevice? get selectedDevice {
-    final source = selectedSource;
-    return source is CatalogDeviceSource ? source.device : null;
-  }
-
-  TargetKindDto? get requiredTargetKind {
-    final source = selectedSource;
-    return switch (source) {
-      CatalogDeviceSource(:final device) => device.requiredTargetKind,
-      LocalFileSource() => TargetKindDto.block,
-      null => null,
-    };
-  }
+  TargetKindDto? get requiredTargetKind => selectedDevice?.requiredTargetKind;
 
   SelectionState copyWith({
-    Object? selectedSource = _unset,
+    Object? selectedDevice = _unset,
     Object? selectedTarget = _unset,
   }) {
     return SelectionState(
-      selectedSource: identical(selectedSource, _unset)
-          ? this.selectedSource
-          : selectedSource as ImageSource?,
+      selectedDevice: identical(selectedDevice, _unset)
+          ? this.selectedDevice
+          : selectedDevice as SelectedDevice?,
       selectedTarget: identical(selectedTarget, _unset)
           ? this.selectedTarget
           : selectedTarget as TargetDeviceDto?,
@@ -55,7 +43,7 @@ class SelectionNotifier extends Notifier<SelectionState> {
         requiredKind != null &&
         state.selectedTarget!.kind != requiredKind;
     state = state.copyWith(
-      selectedSource: CatalogDeviceSource(device),
+      selectedDevice: device,
       selectedTarget: clearTarget ? null : _unset,
     );
     ref.read(flashProvider.notifier).reset();

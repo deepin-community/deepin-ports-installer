@@ -8,13 +8,10 @@ import '../models/target.dart';
 import '../../rust/api.dart' as rust_api;
 import '../../rust/frb_generated.dart';
 import '../../rust/rust_bridge.dart';
-import 'installer_core.dart';
 
-/// [InstallerCore] backed by `crates/shared` via `flutter_rust_bridge`.
-class RustInstallerCore implements InstallerCore {
-  const RustInstallerCore({this.includeAllTargets = false});
-
-  final bool includeAllTargets;
+/// Backend repository backed by `crates/shared` via `flutter_rust_bridge`.
+class RustInstallerCore {
+  const RustInstallerCore();
 
   static const _slugToExtraRole = <String, rust_api.ExtraRoleDto>{
     'loader': rust_api.ExtraRoleDto.loader,
@@ -27,7 +24,6 @@ class RustInstallerCore implements InstallerCore {
     'uboot': rust_api.ExtraRoleDto.uboot,
   };
 
-  @override
   AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() {
     return _runBridgeCall(
       rust_api.listDeviceGroups,
@@ -35,7 +31,6 @@ class RustInstallerCore implements InstallerCore {
     );
   }
 
-  @override
   AsyncAppResult<List<ImageDto>> listImages({
     required DeviceArchDto arch,
     required String soc,
@@ -46,18 +41,16 @@ class RustInstallerCore implements InstallerCore {
     );
   }
 
-  @override
   AsyncAppResult<List<TargetDeviceDto>> listTargets() {
     return _runBridgeCall(
-      () => rust_api.listTargets(includeAll: includeAllTargets),
+      rust_api.listTargets,
       mapError: (msg, err, st) =>
           TargetScanError(msg, cause: err, stackTrace: st),
     );
   }
 
-  @override
   Stream<AppResult<FlashStatus>> flash({
-    required ImageSource source,
+    required SelectedDevice device,
     required TargetDeviceDto target,
   }) async* {
     final initResult = await ensureRustBridgeInitialized();
@@ -68,7 +61,7 @@ class RustInstallerCore implements InstallerCore {
     }
 
     final requestResult = guardSync(
-      () => _buildFlashRequest(source: source, target: target),
+      () => _buildFlashRequest(device: device, target: target),
       onError: (error, stackTrace) =>
           FlashError(_formatRustError(error), cause: error, stackTrace: stackTrace),
     );
@@ -91,7 +84,6 @@ class RustInstallerCore implements InstallerCore {
         );
   }
 
-  @override
   bool cancelFlash() {
     if (!RustLib.instance.initialized) {
       return false;
@@ -100,52 +92,42 @@ class RustInstallerCore implements InstallerCore {
   }
 
   rust_api.FlashRequestDto _buildFlashRequest({
-    required ImageSource source,
+    required SelectedDevice device,
     required TargetDeviceDto target,
   }) {
-    switch (source) {
-      case LocalFileSource(:final path):
-        return rust_api.FlashRequestDto(
-          source: path,
-          target: target.id,
-          extras: const [],
-          skipVerify: false,
-        );
-      case CatalogDeviceSource(:final device):
-        final method = device.selectedFlashMethod;
-        if (method == null) {
-          throw const FlashError(
-            'No flash method is available for the selected device.',
-          );
-        }
-
-        final extras = <rust_api.FlashExtraDto>[];
-        for (final entry in device.extraFiles.entries) {
-          final role = _slugToExtraRole[entry.key];
-          if (role == null) {
-            throw FlashError('Unknown extra file role: ${entry.key}');
-          }
-          extras.add(rust_api.FlashExtraDto(role: role, path: entry.value));
-        }
-
-        final localPath = device.localImagePath;
-        final isLocal =
-            method.needsImage && localPath != null && localPath.isNotEmpty;
-
-        return rust_api.FlashRequestDto(
-          source: isLocal ? localPath : device.model,
-          target: target.id,
-          arch: isLocal ? null : device.group.arch,
-          variant: isLocal ? null : device.onlineImage?.variant,
-          date: isLocal ? null : device.onlineImage?.date,
-          via: method.via,
-          extras: extras,
-          sectorSize: method.supportsSectorSize
-              ? BigInt.from(device.sectorSize)
-              : null,
-          skipVerify: !isLocal && !device.verifyFiles,
-        );
+    final method = device.selectedFlashMethod;
+    if (method == null) {
+      throw const FlashError(
+        'No flash method is available for the selected device.',
+      );
     }
+
+    final extras = <rust_api.FlashExtraDto>[];
+    for (final entry in device.extraFiles.entries) {
+      final role = _slugToExtraRole[entry.key];
+      if (role == null) {
+        throw FlashError('Unknown extra file role: ${entry.key}');
+      }
+      extras.add(rust_api.FlashExtraDto(role: role, path: entry.value));
+    }
+
+    final localPath = device.localImagePath;
+    final isLocal =
+        method.needsImage && localPath != null && localPath.isNotEmpty;
+
+    return rust_api.FlashRequestDto(
+      source: isLocal ? localPath : device.model,
+      target: target.id,
+      arch: isLocal ? null : device.group.arch,
+      variant: isLocal ? null : device.onlineImage?.variant,
+      date: isLocal ? null : device.onlineImage?.date,
+      via: method.via,
+      extras: extras,
+      sectorSize: method.supportsSectorSize
+          ? BigInt.from(device.sectorSize)
+          : null,
+      skipVerify: !isLocal && !device.verifyFiles,
+    );
   }
 
   static FlashStatus _mapFlashEvent(rust_api.FlashEventDto event) {

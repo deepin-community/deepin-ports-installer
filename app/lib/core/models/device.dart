@@ -119,34 +119,3 @@ String fileBasename(String path) {
       ? normalized.substring(idx + 1)
       : path;
 }
-
-/// Selected image source for flashing, either a catalog device or a local file.
-sealed class ImageSource {
-  const ImageSource();
-
-  String get displayLabel;
-}
-
-class CatalogDeviceSource extends ImageSource {
-  const CatalogDeviceSource(this.device);
-
-  final SelectedDevice device;
-
-  @override
-  String get displayLabel => device.model;
-}
-
-class LocalFileSource extends ImageSource {
-  const LocalFileSource(this.path, {this.displayName});
-
-  final String path;
-  final String? displayName;
-
-  @override
-  String get displayLabel {
-    if (displayName != null && displayName!.isNotEmpty) {
-      return displayName!;
-    }
-    return fileBasename(path);
-  }
-}

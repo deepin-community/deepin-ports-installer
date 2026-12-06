@@ -8,7 +8,7 @@ import '../logging/app_logging.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
-import '../repository/installer_core.dart';
+import '../repository/rust_installer_core.dart';
 import 'catalog_providers.dart';
 import 'selection_provider.dart';
 
@@ -68,9 +68,9 @@ class FlashNotifier extends Notifier<FlashStatus?> {
       );
     }
     final selection = ref.read(selectionProvider);
-    final source = selection.selectedSource;
+    final device = selection.selectedDevice;
     final target = selection.selectedTarget;
-    if (source == null) {
+    if (device == null) {
       return const Failure(FlashError('Please select a device first.'));
     }
     if (target == null) {
@@ -78,7 +78,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
     }
 
     final core = ref.read(installerCoreProvider);
-    return _runFlash(core, source: source, target: target)
+    return _runFlash(core, device: device, target: target)
         .onFailure(logAppError);
   }
 
@@ -102,8 +102,8 @@ class FlashNotifier extends Notifier<FlashStatus?> {
   }
 
   AsyncAppResult<FlashStatus> _runFlash(
-    InstallerCore core, {
-    required ImageSource source,
+    RustInstallerCore core, {
+    required SelectedDevice device,
     required TargetDeviceDto target,
   }) async {
     final active = _ActiveFlash();
@@ -113,7 +113,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
     final Stream<AppResult<FlashStatus>> stream;
     try {
       stream = guardResultStream(
-        core.flash(source: source, target: target),
+        core.flash(device: device, target: target),
         onError: (error, stackTrace) =>
             FlashError('$error', cause: error, stackTrace: stackTrace),
       );

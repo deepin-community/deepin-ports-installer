@@ -15,9 +15,7 @@ AsyncAppResult<Unit>? _initFuture;
 /// On Linux, checks the bundled `lib/` directory next to the executable as well
 /// as workspace `target/` directories so both `flutter build linux` bundles and
 /// local `flutter test` / `flutter run` invocations find `libbridge.so`.
-AsyncAppResult<Unit> ensureRustBridgeInitialized({
-  ExternalLibrary? externalLibrary,
-}) {
+AsyncAppResult<Unit> ensureRustBridgeInitialized() {
   if (RustLib.instance.initialized) {
     return Future.value(const Success(unit));
   }
@@ -27,7 +25,7 @@ AsyncAppResult<Unit> ensureRustBridgeInitialized({
     return pending;
   }
 
-  final future = _doInit(externalLibrary: externalLibrary).then((result) {
+  final future = _doInit().then((result) {
     if (result.isError()) {
       _initFuture = null;
     }
@@ -37,14 +35,9 @@ AsyncAppResult<Unit> ensureRustBridgeInitialized({
   return future;
 }
 
-AsyncAppResult<Unit> _doInit({ExternalLibrary? externalLibrary}) {
+AsyncAppResult<Unit> _doInit() {
   return guardAsync<Unit>(
     () async {
-      if (externalLibrary != null) {
-        await RustLib.init(externalLibrary: externalLibrary);
-        return unit;
-      }
-
       if (!kIsWeb && Platform.isLinux) {
         final resolved = _findLinuxBridgeLibrary();
         if (resolved != null) {

@@ -30,7 +30,7 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
   Rect? _anchorRect;
   double? _pointerX;
 
-  bool _isVisible(FlashStatus? s) => s != null && s.phase != FlashPhase.idle;
+  bool _isVisible(FlashStatus? s) => s != null;
 
   @override
   void didUpdateWidget(covariant FlashProgressBar oldWidget) {
@@ -111,8 +111,7 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
         final currentStatus = widget.status;
         if (widget.suppressBubble ||
             anchorRect == null ||
-            currentStatus == null ||
-            currentStatus.phase == FlashPhase.idle) {
+            currentStatus == null) {
           return const SizedBox.shrink();
         }
 
@@ -221,7 +220,6 @@ class _ProgressBubbleContent extends StatelessWidget {
 
   Widget _buildStatusIndicator(AppPalette palette) {
     final (icon, color) = switch (status.phase) {
-      FlashPhase.idle => (Icons.circle_outlined, palette.textFaint),
       FlashPhase.preparing => (Icons.hourglass_top_rounded, palette.textInverse),
       FlashPhase.downloading => (Icons.download_rounded, palette.textInverse),
       FlashPhase.extracting => (Icons.unarchive_rounded, palette.textInverse),

@@ -50,30 +50,6 @@ pub enum Error {
     UnsupportedPlatform,
 }
 
-#[derive(Debug, Clone)]
-pub struct LaunchOptions {
-    pub program: PathBuf,
-
-    /// Elevate through the platform mechanism (for example `pkexec` on Linux)
-    /// unless the current process is already privileged.
-    pub elevate: bool,
-}
-
-impl LaunchOptions {
-    pub fn new(program: impl Into<PathBuf>) -> Self {
-        Self {
-            program: program.into(),
-            elevate: true,
-        }
-    }
-}
-
-impl Default for LaunchOptions {
-    fn default() -> Self {
-        Self::new(default_helper_path())
-    }
-}
-
 fn default_helper_path() -> PathBuf {
     let env_override = std::env::var_os(HELPER_ENV)
         .filter(|value| !value.is_empty())
@@ -128,11 +104,11 @@ pub struct Client {
 }
 
 impl Client {
-    pub async fn launch(options: LaunchOptions) -> Result<Self, Error> {
+    pub async fn launch() -> Result<Self, Error> {
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
         {
-            let (mut process, handshake) =
-                platform::spawn(&options.program, options.elevate).await?;
+            let program = default_helper_path();
+            let (mut process, handshake) = platform::spawn(&program).await?;
             let stream = TcpStream::connect(&handshake.address)
                 .await
                 .map_err(Error::Io)?;
@@ -149,7 +125,6 @@ impl Client {
 
         #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
         {
-            let _ = options;
             Err(Error::UnsupportedPlatform)
         }
     }

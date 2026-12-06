@@ -31,8 +31,8 @@ Future<List<ImageDto>> listImages({
   required String soc,
 }) => RustLib.instance.api.crateApiListImages(arch: arch, soc: soc);
 
-Future<List<TargetDeviceDto>> listTargets({required bool includeAll}) =>
-    RustLib.instance.api.crateApiListTargets(includeAll: includeAll);
+Future<List<TargetDeviceDto>> listTargets() =>
+    RustLib.instance.api.crateApiListTargets();
 
 bool cancelFlash() => RustLib.instance.api.crateApiCancelFlash();
 
@@ -43,29 +43,20 @@ enum DeviceArchDto { riscv, arm64 }
 
 class DeviceGroupDto {
   final DeviceArchDto arch;
-  final String platform;
   final String soc;
   final List<String> devices;
-  final List<String> links;
   final List<FlashMethodDto> flashMethods;
 
   const DeviceGroupDto({
     required this.arch,
-    required this.platform,
     required this.soc,
     required this.devices,
-    required this.links,
     required this.flashMethods,
   });
 
   @override
   int get hashCode =>
-      arch.hashCode ^
-      platform.hashCode ^
-      soc.hashCode ^
-      devices.hashCode ^
-      links.hashCode ^
-      flashMethods.hashCode;
+      arch.hashCode ^ soc.hashCode ^ devices.hashCode ^ flashMethods.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -73,10 +64,8 @@ class DeviceGroupDto {
       other is DeviceGroupDto &&
           runtimeType == other.runtimeType &&
           arch == other.arch &&
-          platform == other.platform &&
           soc == other.soc &&
           devices == other.devices &&
-          links == other.links &&
           flashMethods == other.flashMethods;
 }
 
@@ -326,46 +315,34 @@ class FrbLogRecord {
 }
 
 class ImageDto {
-  final DeviceArchDto arch;
-  final String device;
   final String variant;
   final BigInt sizeBytes;
   final String date;
   final String formattedDate;
-  final String link;
 
   const ImageDto({
-    required this.arch,
-    required this.device,
     required this.variant,
     required this.sizeBytes,
     required this.date,
     required this.formattedDate,
-    required this.link,
   });
 
   @override
   int get hashCode =>
-      arch.hashCode ^
-      device.hashCode ^
       variant.hashCode ^
       sizeBytes.hashCode ^
       date.hashCode ^
-      formattedDate.hashCode ^
-      link.hashCode;
+      formattedDate.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ImageDto &&
           runtimeType == other.runtimeType &&
-          arch == other.arch &&
-          device == other.device &&
           variant == other.variant &&
           sizeBytes == other.sizeBytes &&
           date == other.date &&
-          formattedDate == other.formattedDate &&
-          link == other.link;
+          formattedDate == other.formattedDate;
 }
 
 class TargetDeviceDto {
@@ -375,10 +352,6 @@ class TargetDeviceDto {
   final BigInt? sizeBytes;
   final String busType;
   final TargetKindDto kind;
-  final bool isRemovable;
-  final bool isSystem;
-  final bool isReadOnly;
-  final List<String> mountpoints;
 
   const TargetDeviceDto({
     required this.id,
@@ -387,10 +360,6 @@ class TargetDeviceDto {
     this.sizeBytes,
     required this.busType,
     required this.kind,
-    required this.isRemovable,
-    required this.isSystem,
-    required this.isReadOnly,
-    required this.mountpoints,
   });
 
   @override
@@ -400,11 +369,7 @@ class TargetDeviceDto {
       description.hashCode ^
       sizeBytes.hashCode ^
       busType.hashCode ^
-      kind.hashCode ^
-      isRemovable.hashCode ^
-      isSystem.hashCode ^
-      isReadOnly.hashCode ^
-      mountpoints.hashCode;
+      kind.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -416,11 +381,7 @@ class TargetDeviceDto {
           description == other.description &&
           sizeBytes == other.sizeBytes &&
           busType == other.busType &&
-          kind == other.kind &&
-          isRemovable == other.isRemovable &&
-          isSystem == other.isSystem &&
-          isReadOnly == other.isReadOnly &&
-          mountpoints == other.mountpoints;
+          kind == other.kind;
 }
 
 enum TargetKindDto { block, fastboot, rockusb }

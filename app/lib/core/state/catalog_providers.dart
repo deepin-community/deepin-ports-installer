@@ -5,13 +5,12 @@ import '../error/app_error.dart';
 import '../logging/app_logging.dart';
 import '../models/device.dart';
 import '../models/target.dart';
-import '../repository/installer_core.dart';
 import '../repository/rust_installer_core.dart';
 
 /// Active backend implementation provider. Defaults to [RustInstallerCore]
 /// (backed by `crates/shared` via `flutter_rust_bridge`); tests can initialize
 /// mock FFI dispatch via `RustLib.initMock`.
-final installerCoreProvider = Provider<InstallerCore>(
+final installerCoreProvider = Provider<RustInstallerCore>(
   (ref) => const RustInstallerCore(),
 );
 

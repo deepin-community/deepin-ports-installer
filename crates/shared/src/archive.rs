@@ -77,23 +77,12 @@ impl<'a> Archive<'a> {
         })
     }
 
-    pub fn path(&self) -> &'a Path {
-        self.path
-    }
-
     pub fn extraction_dir(&self) -> PathBuf {
         self.path.with_file_name(self.stem)
     }
 
     /// Unpack into `destination` atomically via a temporary sibling, rejecting escaping members.
-    pub fn extract<F>(&self, destination: &Path, progress: F) -> Result<(), Error>
-    where
-        F: FnMut(Amount),
-    {
-        self.extract_cancellable(destination, &AtomicBool::new(false), progress)
-    }
-
-    pub(crate) fn extract_cancellable<F>(
+    pub(crate) fn extract<F>(
         &self,
         destination: &Path,
         cancel: &AtomicBool,
@@ -257,6 +246,10 @@ mod tests {
         assert_eq!(extraction_dir("/cache/images/.tar.xz"), None);
     }
 
+    fn extract_unblocked(archive: &Archive<'_>, destination: &Path) -> Result<(), Error> {
+        archive.extract(destination, &AtomicBool::new(false), |_| {})
+    }
+
     #[test]
     fn exposes_archive_suffixes() {
         assert_eq!(stem("image.tar.xz"), Some("image"));
@@ -269,7 +262,7 @@ mod tests {
     #[test]
     fn extracts_archives_and_replaces_the_destination() {
         let root = Workspace::new("deepin-ports-archive", "extract");
-        let path = crate::test_fixtures::tar_xz(
+        let path = crate::testutils::tar_xz(
             &root,
             &[
                 ("image.root.ext4", b"root filesystem"),
@@ -281,7 +274,9 @@ mod tests {
 
         let mut progress = Vec::new();
         archive
-            .extract(&destination, |report| progress.push(report))
+            .extract(&destination, &AtomicBool::new(false), |report| {
+                progress.push(report)
+            })
             .unwrap();
 
         assert_eq!(
@@ -297,7 +292,7 @@ mod tests {
 
         // A second extraction replaces the destination instead of merging.
         std::fs::write(destination.join("stale"), b"stale").unwrap();
-        archive.extract(&destination, |_| {}).unwrap();
+        extract_unblocked(&archive, &destination).unwrap();
         assert!(!destination.join("stale").exists());
         assert!(!root.join(".unpacked.part").exists());
     }
@@ -321,9 +316,7 @@ mod tests {
 
         let destination = root.join("unpacked");
         assert!(matches!(
-            Archive::new(&path)
-                .unwrap()
-                .extract(&destination, |_| {}),
+            extract_unblocked(&Archive::new(&path).unwrap(), &destination),
             Err(Error::UnsafeMember { .. })
         ));
         assert!(!root.join("escape.img").exists());
@@ -334,7 +327,7 @@ mod tests {
     fn cancels_extraction_cleanly_and_preserves_existing_destination() {
         let root = Workspace::new("deepin-ports-archive", "cancel");
         let payload = vec![0x5Au8; 64 * 1024];
-        let path = crate::test_fixtures::tar_xz(&root, &[("image.root.ext4", &payload)]);
+        let path = crate::testutils::tar_xz(&root, &[("image.root.ext4", &payload)]);
         let destination = root.join("unpacked");
         std::fs::create_dir_all(&destination).unwrap();
         std::fs::write(destination.join("existing"), b"keep").unwrap();
@@ -344,7 +337,7 @@ mod tests {
         // Pre-cancelled before extract starts.
         let pre = AtomicBool::new(true);
         assert!(matches!(
-            archive.extract_cancellable(&destination, &pre, |_| {}),
+            archive.extract(&destination, &pre, |_| {}),
             Err(Error::Cancelled)
         ));
         assert_eq!(std::fs::read(destination.join("existing")).unwrap(), b"keep");
@@ -353,7 +346,7 @@ mod tests {
         // Cancelled mid-extraction from progress callback.
         let mid = AtomicBool::new(false);
         assert!(matches!(
-            archive.extract_cancellable(&destination, &mid, |_| mid.store(true, Ordering::Release)),
+            archive.extract(&destination, &mid, |_| mid.store(true, Ordering::Release)),
             Err(Error::Cancelled)
         ));
         assert_eq!(std::fs::read(destination.join("existing")).unwrap(), b"keep");

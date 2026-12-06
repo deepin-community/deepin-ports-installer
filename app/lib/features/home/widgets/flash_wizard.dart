@@ -11,7 +11,7 @@ import 'dashed_pill_button.dart';
 class FlashWizard extends StatelessWidget {
   const FlashWizard({
     super.key,
-    required this.source,
+    required this.device,
     required this.target,
     required this.isFlashing,
     required this.isCancelling,
@@ -22,7 +22,7 @@ class FlashWizard extends StatelessWidget {
     required this.onFlash,
   });
 
-  final ImageSource? source;
+  final SelectedDevice? device;
   final TargetDeviceDto? target;
   final bool isFlashing;
   final bool isCancelling;
@@ -74,15 +74,15 @@ class FlashWizard extends StatelessWidget {
                       Expanded(
                         child: _WizardStep(
                           icon: Icons.add_circle,
-                          iconColor: source != null
+                          iconColor: device != null
                               ? palette.primary
                               : palette.textMuted,
                           semanticsLabel: l10n.selectDeviceSemantics,
                           child: _StepSelectButton(
-                            label:
-                                source?.localizedLabel(l10n) ??
-                                l10n.selectDeviceButtonLabel,
-                            isSelected: source != null,
+                            label: device != null
+                                ? l10n.deviceModelLabel(device!.model)
+                                : l10n.selectDeviceButtonLabel,
+                            isSelected: device != null,
                             onPressed: isFlashing ? null : onSelectDevice,
                           ),
                         ),
@@ -92,16 +92,15 @@ class FlashWizard extends StatelessWidget {
                           icon: targetIcon,
                           iconColor: target != null
                               ? palette.primary
-                              : (source != null
+                              : (device != null
                                     ? palette.textMuted
                                     : palette.surfaceStrong),
                           semanticsLabel: l10n.selectTargetSemantics,
                           child: ShakeBox(
                             key: targetShakeKey,
-                            child: source == null
+                            child: device == null
                                 ? DashedPillButton(
                                     label: l10n.selectTargetButtonLabel,
-                                    isDisabled: true,
                                     onPressed: onSelectTarget,
                                   )
                                 : _StepSelectButton(

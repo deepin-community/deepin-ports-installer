@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::Amount;
 use crate::catalog::{Artifact, FlashVia, Role};
 use crate::flash::{Error, Phase, Prepared, Progress, Source};
-use crate::sidecar_client::{Client, LaunchOptions};
+use crate::sidecar_client::Client;
 use crate::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
 
 #[derive(Debug, Clone, Copy)]
@@ -139,7 +139,7 @@ impl FlashPlan {
     where
         F: FnMut(Progress),
     {
-        let mut client = Client::launch(LaunchOptions::default()).await?;
+        let mut client = Client::launch().await?;
         let result = client
             .flash(self, |update| {
                 let report = match update {
@@ -192,7 +192,6 @@ mod tests {
 
     fn prepared_with(roles: &[Role]) -> Prepared {
         Prepared {
-            directory: PathBuf::from("/cache/jh7110"),
             artifacts: roles
                 .iter()
                 .map(|&role| Artifact {

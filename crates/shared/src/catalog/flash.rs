@@ -27,6 +27,7 @@ macro_rules! define_flash_vias {
         }
 
         impl FlashVia {
+            #[cfg(test)]
             pub const ALL: &'static [Self] = &[$(Self::$variant),*];
 
             pub const fn as_str(self) -> &'static str {

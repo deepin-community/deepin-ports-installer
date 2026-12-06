@@ -49,7 +49,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<void> _openTargetDialog() async {
     final selection = ref.read(selectionProvider);
-    if (selection.selectedSource == null) {
+    if (selection.selectedDevice == null) {
       _targetShakeKey.currentState?.shake();
       _showMessage(context.l10n.selectDeviceFirstMessage);
       return;
@@ -62,9 +62,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<void> _handleFlashTap() async {
     final selection = ref.read(selectionProvider);
-    final source = selection.selectedSource;
+    final device = selection.selectedDevice;
     final target = selection.selectedTarget;
-    if (source == null) {
+    if (device == null) {
       _flashShakeKey.currentState?.shake();
       _showMessage(context.l10n.selectDeviceFirstMessage);
       return;
@@ -85,7 +85,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       final message = switch (status.phase) {
         FlashPhase.completed when status.message.isEmpty =>
           l10n.flashCompletedMessage(
-            source.localizedLabel(l10n),
+            l10n.deviceModelLabel(device.model),
             target.name,
           ),
         FlashPhase.cancelled when status.message.isEmpty =>
@@ -128,7 +128,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 AppHeaderBar(window: widget.window),
                 Expanded(
                   child: FlashWizard(
-                    source: selection.selectedSource,
+                    device: selection.selectedDevice,
                     target: selection.selectedTarget,
                     isFlashing: isFlashing,
                     isCancelling: isCancelling,

@@ -10,7 +10,7 @@ mod block_device;
 use std::fmt;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -38,7 +38,7 @@ pub enum Error {
     UnsupportedPlatform,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PartitionTable {
     Mbr,
@@ -54,7 +54,7 @@ impl fmt::Display for PartitionTable {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum Enumerator {
     #[serde(rename = "lsblk:json")]
     LsblkJson,
@@ -69,7 +69,7 @@ pub enum Enumerator {
     UsbRockusb,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetKind {
     Block,
@@ -148,42 +148,35 @@ impl Serialize for BusType {
     }
 }
 
-impl<'de> Deserialize<'de> for BusType {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(BusType::from(String::deserialize(deserializer)?.as_str()))
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mountpoint {
     pub path: PathBuf,
 
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Target {
     pub enumerator: Enumerator,
     pub bus_type: BusType,
 
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bus_version: Option<String>,
 
     pub device: PathBuf,
 
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub device_path: Option<PathBuf>,
 
     pub description: String,
 
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
 
     pub block_size: u64,
     pub logical_block_size: u64,
 
-    #[serde(default)]
     pub mountpoints: Vec<Mountpoint>,
 
     pub is_read_only: bool,
@@ -191,7 +184,7 @@ pub struct Target {
     pub is_virtual: bool,
     pub is_removable: bool,
 
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub partition_table: Option<PartitionTable>,
 }
 

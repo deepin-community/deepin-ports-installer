@@ -37,23 +37,14 @@ String formatLogRecord(LogRecord record) {
 /// Configures root `package:logging` filtering and output handling.
 ///
 /// Calling this again replaces the previous listener installed by this module.
-void setupAppLogging({
-  Level level = Level.WARNING,
-  void Function(String line)? output,
-}) {
+StreamSubscription<LogRecord> setupAppLogging() {
   unawaited(_rootSubscription?.cancel());
   _rootSubscription = null;
 
-  final emit = output ?? debugPrint;
-
-  Logger.root.level = level;
-  _rootSubscription = Logger.root.onRecord.listen((record) {
-    emit(formatLogRecord(record));
+  Logger.root.level = Level.WARNING;
+  final subscription = Logger.root.onRecord.listen((record) {
+    debugPrint(formatLogRecord(record));
   });
-}
-
-/// Cancels the root log listener installed by [setupAppLogging].
-void disposeAppLogging() {
-  unawaited(_rootSubscription?.cancel());
-  _rootSubscription = null;
+  _rootSubscription = subscription;
+  return subscription;
 }

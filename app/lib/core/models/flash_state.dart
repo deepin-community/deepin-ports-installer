@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 /// Lifecycle stages of an image flash operation.
 enum FlashPhase {
-  idle,
   preparing,
   downloading,
   extracting,
@@ -24,7 +23,6 @@ enum FlashPhase {
         FlashPhase.syncing ||
         FlashPhase.cancelling =>
           true,
-        FlashPhase.idle ||
         FlashPhase.cancelled ||
         FlashPhase.completed ||
         FlashPhase.failed =>
