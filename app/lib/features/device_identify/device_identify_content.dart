@@ -48,7 +48,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     super.initState();
     final initial =
         widget.initialSelection ??
-        ref.read(installerStateProvider).selectedDevice;
+        ref.read(selectionProvider).selectedDevice;
     if (initial != null) {
       _selectedGroup = initial.group;
       _selectedModel = initial.model;

@@ -77,6 +77,14 @@ where
     .await
 }
 
+struct PartialFile(std::fs::File);
+
+impl Drop for PartialFile {
+    fn drop(&mut self) {
+        let _ = std::io::Write::flush(&mut self.0);
+    }
+}
+
 struct Downloader<'a, F> {
     url: &'a str,
     dest: &'a Path,
@@ -137,16 +145,16 @@ impl<F: FnMut(Amount)> Downloader<'_, F> {
                 .and_then(|length| length.checked_add(start_offset))
                 .or(expected);
 
-            let mut file = open_partial(temp, start_offset)?;
+            let mut file = PartialFile(open_partial(temp, start_offset)?);
             (self.progress)(Amount::new(start_offset, total));
 
             let (written, body_err) = self
-                .write_body(&mut file, response, temp, start_offset, total)
+                .write_body(&mut file.0, response, temp, start_offset, total)
                 .await?;
 
             match body_err {
                 None => {
-                    if let Err(source) = std::io::Write::flush(&mut file) {
+                    if let Err(source) = std::io::Write::flush(&mut file.0) {
                         drop(file);
                         return Err(crate::fsx::Error::write(temp, source).into());
                     }
@@ -154,7 +162,6 @@ impl<F: FnMut(Amount)> Downloader<'_, F> {
                     break written;
                 }
                 Some(error) => {
-                    let _ = std::io::Write::flush(&mut file);
                     drop(file);
 
                     if !error.is_retryable() || attempts >= self.policy.total_attempts {
@@ -582,6 +589,136 @@ mod tests {
                 ..
             }
         ));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn cancels_while_waiting_for_response_headers() {
+        let (url, _hits) = spawn_server(|_attempt, _range, stream| async move {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            drop(stream);
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "cancel-headers");
+        let dest = root.join("image.bin");
+
+        let cancelled = tokio::select! {
+            _ = Downloader {
+                url: &url,
+                dest: &dest,
+                options: opts(16),
+                policy: fast_policy(2, 10),
+                progress: |_| {},
+            }.run() => false,
+            _ = tokio::time::sleep(Duration::from_millis(20)) => true,
+        };
+
+        assert!(cancelled);
+        assert!(!dest.exists());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn cancels_mid_stream_and_flushes_partial_for_resume() {
+        let payload = b"0123456789abcdef";
+        let (url, hits) = spawn_server(move |attempt, range, mut stream| async move {
+            match (attempt, range) {
+                (0, None) => {
+                    let headers = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        payload.len()
+                    );
+                    stream.write_all(headers.as_bytes()).await.unwrap();
+                    stream.write_all(&payload[..6]).await.unwrap();
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                (1, Some(6)) => {
+                    let headers = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 6-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        payload.len() - 1,
+                        payload.len(),
+                        payload.len() - 6
+                    );
+                    stream.write_all(headers.as_bytes()).await.unwrap();
+                    stream.write_all(&payload[6..]).await.unwrap();
+                }
+                other => panic!("unexpected request: {other:?}"),
+            }
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "cancel-resume");
+        let dest = root.join("image.bin");
+        let cancel = tokio::sync::Notify::new();
+
+        let cancelled = tokio::select! {
+            _ = Downloader {
+                url: &url,
+                dest: &dest,
+                options: opts(payload.len() as u64),
+                policy: fast_policy(2, 10),
+                progress: |amount: Amount| {
+                    if amount.done >= 6 {
+                        cancel.notify_one();
+                    }
+                },
+            }.run() => false,
+            _ = cancel.notified() => true,
+        };
+
+        assert!(cancelled);
+        assert!(!dest.exists());
+        let part = root.join(".image.bin.part");
+        assert_eq!(std::fs::read(&part).unwrap(), &payload[..6]);
+
+        download(&url, &dest, opts(payload.len() as u64), |_| {})
+            .await
+            .unwrap();
+
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert!(!part.exists());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn cancels_during_retry_backoff() {
+        let served = Arc::new(tokio::sync::Notify::new());
+        let served_tx = Arc::clone(&served);
+        let (url, hits) = spawn_server(move |_attempt, _range, mut stream| {
+            let served = Arc::clone(&served_tx);
+            async move {
+                let response =
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                stream.write_all(response.as_bytes()).await.unwrap();
+                served.notify_one();
+            }
+        })
+        .await;
+
+        let root = Workspace::new("deepin-ports-fetch", "cancel-backoff");
+        let dest = root.join("image.bin");
+
+        let slow_backoff = RetryPolicy {
+            stalled_retries: 5,
+            total_attempts: 10,
+            initial_backoff: Duration::from_secs(5),
+            max_backoff: Duration::from_secs(5),
+        };
+        let cancelled = tokio::select! {
+            _ = Downloader {
+                url: &url,
+                dest: &dest,
+                options: opts(16),
+                policy: slow_backoff,
+                progress: |_| {},
+            }.run() => false,
+            _ = async {
+                served.notified().await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            } => true,
+        };
+
+        assert!(cancelled);
         assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 

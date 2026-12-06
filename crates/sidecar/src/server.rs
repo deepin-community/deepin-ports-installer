@@ -91,14 +91,8 @@ impl Session {
     }
 
     async fn serve(mut self) -> Result<(), Error> {
-        while let Some(message) = self.0.next().await {
-            let text = match message.map_err(Error::WebSocket)? {
-                Message::Text(text) => text,
-                Message::Close(_) => break,
-                _ => continue,
-            };
-
-            if matches!(self.handle_request(text.as_str()).await?, Flow::Stop) {
+        while let Some(request) = self.next_request().await? {
+            if matches!(self.handle_request(request).await?, Flow::Stop) {
                 break;
             }
         }
@@ -106,10 +100,23 @@ impl Session {
         Ok(())
     }
 
-    async fn handle_request(&mut self, text: &str) -> Result<Flow, Error> {
-        let request: Request = serde_json::from_str(text)
-            .map_err(|err| Error::Protocol(format!("invalid request: {err}")))?;
+    async fn next_request(&mut self) -> Result<Option<Request>, Error> {
+        while let Some(message) = self.0.next().await {
+            match message.map_err(Error::WebSocket)? {
+                Message::Text(text) => {
+                    let request = serde_json::from_str(text.as_str())
+                        .map_err(|err| Error::Protocol(format!("invalid request: {err}")))?;
+                    return Ok(Some(request));
+                }
+                Message::Close(_) => return Ok(None),
+                _ => continue,
+            }
+        }
 
+        Ok(None)
+    }
+
+    async fn handle_request(&mut self, request: Request) -> Result<Flow, Error> {
         match request {
             Request::Flash { plan } => {
                 let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
@@ -163,12 +170,9 @@ impl Session {
                     let state = *rx.borrow_and_update();
                     relay.flush(self, state, &mut throttle, true).await?;
                 }
-                incoming = self.0.next() => {
-                    match incoming {
-                        Some(Ok(Message::Close(_))) | None => return Ok(Flow::Stop),
-                        Some(Err(err)) => return Err(Error::WebSocket(err)),
-                        Some(Ok(_)) => {}
-                    }
+                incoming = self.next_request() => match incoming? {
+                    None | Some(Request::Shutdown) => return Ok(Flow::Stop),
+                    Some(Request::Flash { .. }) => {}
                 }
             }
         };

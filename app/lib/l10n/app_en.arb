@@ -121,6 +121,8 @@
   "flashPhaseVerifying": "Verifying",
   "flashPhaseWriting": "Writing",
   "flashPhaseSyncing": "Syncing",
+  "flashPhaseCancelling": "Cancelling",
+  "flashPhaseCancelled": "Cancelled",
   "flashPhaseCompleted": "Completed",
   "flashPhaseFailed": "Failed",
   "flashStepCounter": "{current}/{total}",
@@ -136,6 +138,13 @@
   },
   "flashProgressIndeterminate": "In progress",
   "flashingButtonLabel": "Flashing...",
+  "cancellingButtonLabel": "Cancelling...",
+  "flashCancelledMessage": "Flashing cancelled.",
+  "exitConfirmTitle": "Cancel flashing and exit?",
+  "exitConfirmMessage": "An installation task is in progress. Exiting now will safely stop the operation and clean up temporary files.",
+  "exitConfirmWritingMessage": "Writing to the target device is in progress. Exiting now will safely stop the write, which may leave the target device incomplete.",
+  "exitConfirmKeepFlashing": "Keep flashing",
+  "exitConfirmStopAndExit": "Stop and exit",
   "flashCompletedMessage": "Flashed {source} to {target}.",
   "@flashCompletedMessage": {
     "placeholders": {

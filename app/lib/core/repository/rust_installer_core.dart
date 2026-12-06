@@ -6,6 +6,7 @@ import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
 import '../../rust/api.dart' as rust_api;
+import '../../rust/frb_generated.dart';
 import '../../rust/rust_bridge.dart';
 import 'installer_core.dart';
 
@@ -90,6 +91,14 @@ class RustInstallerCore implements InstallerCore {
         );
   }
 
+  @override
+  bool cancelFlash() {
+    if (!RustLib.instance.initialized) {
+      return false;
+    }
+    return rust_api.cancelFlash();
+  }
+
   rust_api.FlashRequestDto _buildFlashRequest({
     required ImageSource source,
     required TargetDeviceDto target,
@@ -148,6 +157,7 @@ class RustInstallerCore implements InstallerCore {
       rust_api.FlashPhaseDto.writing => FlashPhase.writing,
       rust_api.FlashPhaseDto.syncing => FlashPhase.syncing,
       rust_api.FlashPhaseDto.completed => FlashPhase.completed,
+      rust_api.FlashPhaseDto.cancelled => FlashPhase.cancelled,
     };
 
     final totalBytes = event.totalBytes;

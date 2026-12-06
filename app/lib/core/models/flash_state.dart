@@ -9,6 +9,8 @@ enum FlashPhase {
   verifying,
   writing,
   syncing,
+  cancelling,
+  cancelled,
   completed,
   failed;
 
@@ -19,9 +21,14 @@ enum FlashPhase {
         FlashPhase.extracting ||
         FlashPhase.verifying ||
         FlashPhase.writing ||
-        FlashPhase.syncing =>
+        FlashPhase.syncing ||
+        FlashPhase.cancelling =>
           true,
-        FlashPhase.idle || FlashPhase.completed || FlashPhase.failed => false,
+        FlashPhase.idle ||
+        FlashPhase.cancelled ||
+        FlashPhase.completed ||
+        FlashPhase.failed =>
+          false,
       };
 }
 

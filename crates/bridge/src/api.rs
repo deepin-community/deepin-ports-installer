@@ -365,6 +365,7 @@ pub enum FlashPhaseDto {
     Writing,
     Syncing,
     Completed,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,12 +377,21 @@ pub struct FlashEventDto {
     pub total_steps: u32,
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn cancel_flash() -> bool {
+    crate::flash::cancel()
+}
+
 pub fn flash(request: FlashRequestDto, sink: StreamSink<FlashEventDto>) {
-    if let Err(err) = crate::flash::run(request, |event| {
-        let _ = sink.add(event);
-    }) {
-        log::error!("flash failed: {err}");
-        let _ = sink.add_error(err);
+    match crate::flash::run(request, |event| sink.add(event).is_ok()) {
+        Ok(()) => {}
+        Err(crate::flash::RunError::Cancelled) => {
+            log::info!("flash cancelled");
+        }
+        Err(crate::flash::RunError::Failed(err)) => {
+            log::error!("flash failed: {err}");
+            let _ = sink.add_error(err);
+        }
     }
 }
 

@@ -294,6 +294,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashPhaseSyncing => '正在同步';
 
   @override
+  String get flashPhaseCancelling => '正在取消';
+
+  @override
+  String get flashPhaseCancelled => '已取消';
+
+  @override
   String get flashPhaseCompleted => '刷写完成';
 
   @override
@@ -309,6 +315,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get flashingButtonLabel => '刷写中...';
+
+  @override
+  String get cancellingButtonLabel => '取消中...';
+
+  @override
+  String get flashCancelledMessage => '已取消刷写。';
+
+  @override
+  String get exitConfirmTitle => '取消刷写并退出？';
+
+  @override
+  String get exitConfirmMessage => '安装任务正在进行中。现在退出将安全中止操作并清理临时文件。';
+
+  @override
+  String get exitConfirmWritingMessage =>
+      '正在向目标设备写入数据。现在退出将安全中止写入，目标设备可能处于未完成状态。';
+
+  @override
+  String get exitConfirmKeepFlashing => '继续刷写';
+
+  @override
+  String get exitConfirmStopAndExit => '中止并退出';
 
   @override
   String flashCompletedMessage(String source, String target) {

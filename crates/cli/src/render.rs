@@ -270,6 +270,12 @@ impl PhaseBar {
     }
 }
 
+impl Drop for PhaseBar {
+    fn drop(&mut self) {
+        self.bar.finish_and_clear();
+    }
+}
+
 fn determinate_style() -> ProgressStyle {
     ProgressStyle::with_template(
         "{msg:>10} [{bar:40}] {bytes}/{total_bytes} ({percent}%) {bytes_per_sec} ETA {eta}",

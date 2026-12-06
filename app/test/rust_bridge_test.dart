@@ -342,5 +342,48 @@ void main() {
         expect(err!.message, contains('loader'));
       },
     );
+
+    test(
+      'cancelFlash stops an active Rust bridge operation cleanly',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync(
+          'deepin-ports-frb-cancel-',
+        );
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
+
+        // Large enough payload so extraction/verification is still active when cancelled.
+        final tarPath = '${tempDir.path}/image.tar';
+        final payload = List<int>.filled(32 * 1024 * 1024, 0x2A);
+        File(tarPath).writeAsBytesSync(
+          _buildTar({
+            'disk.img': payload,
+            'disk.sha256sum': utf8.encode('${'0' * 64}  disk.img\n'),
+          }),
+        );
+
+        final events = <AppResult<FlashStatus>>[];
+        var cancelCalled = false;
+        var cancelReturned = false;
+        await for (final event in core.flash(
+          source: LocalFileSource(tarPath),
+          target: dummyBlockTarget,
+        )) {
+          events.add(event);
+          if (!cancelCalled) {
+            cancelCalled = true;
+            cancelReturned = core.cancelFlash();
+          }
+        }
+
+        expect(cancelReturned, isTrue);
+        expect(events, isNotEmpty);
+        expect(events.every((e) => e.isSuccess()), isTrue);
+        expect(events.last.getOrThrow().phase, FlashPhase.cancelled);
+      },
+    );
   });
 }

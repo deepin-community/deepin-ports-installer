@@ -2,6 +2,7 @@
 
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Amount;
 use crate::fsx::{Mode, Sibling};
@@ -13,6 +14,9 @@ pub enum Error {
 
     #[error("archive member `{path}` escapes the extraction directory")]
     UnsafeMember { path: PathBuf },
+
+    #[error("operation cancelled")]
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +90,22 @@ impl<'a> Archive<'a> {
     where
         F: FnMut(Amount),
     {
+        self.extract_cancellable(destination, &AtomicBool::new(false), progress)
+    }
+
+    pub(crate) fn extract_cancellable<F>(
+        &self,
+        destination: &Path,
+        cancel: &AtomicBool,
+        progress: F,
+    ) -> Result<(), Error>
+    where
+        F: FnMut(Amount),
+    {
+        if cancel.load(Ordering::Acquire) {
+            return Err(Error::Cancelled);
+        }
+
         crate::fsx::create_parents(destination)?;
 
         let temporary = Sibling::new(destination, Mode::Discard);
@@ -98,21 +118,40 @@ impl<'a> Archive<'a> {
         std::fs::create_dir_all(staging)
             .map_err(|source| crate::fsx::Error::write(staging, source))?;
 
-        self.unpack(staging, progress)?;
+        if let Err(err) = self.unpack(staging, cancel, progress) {
+            if cancel.load(Ordering::Acquire) {
+                return Err(Error::Cancelled);
+            }
+            return Err(err);
+        }
+
+        if cancel.load(Ordering::Acquire) {
+            return Err(Error::Cancelled);
+        }
 
         temporary.commit_dir()?;
         Ok(())
     }
 
-    fn unpack<F>(&self, destination: &Path, progress: F) -> Result<(), Error>
+    fn unpack<F>(
+        &self,
+        destination: &Path,
+        cancel: &AtomicBool,
+        progress: F,
+    ) -> Result<(), Error>
     where
         F: FnMut(Amount),
     {
+        if cancel.load(Ordering::Acquire) {
+            return Err(Error::Cancelled);
+        }
+
         let file = crate::fsx::open(self.path)?;
 
         let total = file.metadata().ok().map(|metadata| metadata.len());
         let counted = crate::fsx::Chunked::new(file, total, progress);
-        let buffered = BufReader::with_capacity(crate::fsx::BUFFER_SIZE, counted);
+        let cancel_compressed = CancelReader::new(counted, cancel);
+        let buffered = BufReader::with_capacity(crate::fsx::BUFFER_SIZE, cancel_compressed);
 
         let source: Box<dyn Read + '_> = match self.compression {
             Compression::Tar => Box::new(buffered),
@@ -120,12 +159,16 @@ impl<'a> Archive<'a> {
             Compression::Xz => Box::new(xz2::read::XzDecoder::new(buffered)),
         };
 
-        let mut unpacker = tar::Archive::new(source);
+        let mut unpacker = tar::Archive::new(CancelReader::new(source, cancel));
         let entries = unpacker
             .entries()
             .map_err(|source| crate::fsx::Error::read(self.path, source))?;
 
         for entry in entries {
+            if cancel.load(Ordering::Acquire) {
+                return Err(Error::Cancelled);
+            }
+
             let mut entry = entry.map_err(|source| crate::fsx::Error::read(self.path, source))?;
 
             let path = entry
@@ -142,6 +185,31 @@ impl<'a> Archive<'a> {
         }
 
         Ok(())
+    }
+}
+
+struct CancelReader<'a, R> {
+    inner: R,
+    cancel: &'a AtomicBool,
+}
+
+impl<'a, R> CancelReader<'a, R> {
+    fn new(inner: R, cancel: &'a AtomicBool) -> Self {
+        Self { inner, cancel }
+    }
+}
+
+impl<R: Read> Read for CancelReader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.cancel.load(Ordering::Acquire) {
+            // Must not be `ErrorKind::Interrupted`, which `std::io::copy` retries.
+            return Err(std::io::Error::other("operation cancelled"));
+        }
+        let read = self.inner.read(buf)?;
+        if self.cancel.load(Ordering::Acquire) {
+            return Err(std::io::Error::other("operation cancelled"));
+        }
+        Ok(read)
     }
 }
 
@@ -253,10 +321,42 @@ mod tests {
 
         let destination = root.join("unpacked");
         assert!(matches!(
-            Archive::new(&path).unwrap().extract(&destination, |_| {}),
+            Archive::new(&path)
+                .unwrap()
+                .extract(&destination, |_| {}),
             Err(Error::UnsafeMember { .. })
         ));
         assert!(!root.join("escape.img").exists());
         assert!(!destination.exists());
+    }
+
+    #[test]
+    fn cancels_extraction_cleanly_and_preserves_existing_destination() {
+        let root = Workspace::new("deepin-ports-archive", "cancel");
+        let payload = vec![0x5Au8; 64 * 1024];
+        let path = crate::test_fixtures::tar_xz(&root, &[("image.root.ext4", &payload)]);
+        let destination = root.join("unpacked");
+        std::fs::create_dir_all(&destination).unwrap();
+        std::fs::write(destination.join("existing"), b"keep").unwrap();
+
+        let archive = Archive::new(&path).unwrap();
+
+        // Pre-cancelled before extract starts.
+        let pre = AtomicBool::new(true);
+        assert!(matches!(
+            archive.extract_cancellable(&destination, &pre, |_| {}),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(std::fs::read(destination.join("existing")).unwrap(), b"keep");
+        assert!(!root.join(".unpacked.part").exists());
+
+        // Cancelled mid-extraction from progress callback.
+        let mid = AtomicBool::new(false);
+        assert!(matches!(
+            archive.extract_cancellable(&destination, &mid, |_| mid.store(true, Ordering::Release)),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(std::fs::read(destination.join("existing")).unwrap(), b"keep");
+        assert!(!root.join(".unpacked.part").exists());
     }
 }

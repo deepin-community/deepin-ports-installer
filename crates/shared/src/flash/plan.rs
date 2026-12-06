@@ -135,25 +135,28 @@ impl PlanRequest<'_> {
 }
 
 impl FlashPlan {
-    pub fn execute<F>(&self, mut progress: F) -> Result<(), Error>
+    pub async fn execute<F>(&self, mut progress: F) -> Result<(), Error>
     where
         F: FnMut(Progress),
     {
-        let mut client = Client::launch(LaunchOptions::default())?;
-        let result = client.flash(self, |update| {
-            let report = match update {
-                FlashUpdate::Write(amount) => Progress {
-                    phase: Phase::Write,
-                    amount,
-                },
-                FlashUpdate::Sync => Progress {
-                    phase: Phase::Sync,
-                    amount: Amount::default(),
-                },
-            };
-            progress(report);
-        });
-        let _ = client.shutdown();
+        let mut client = Client::launch(LaunchOptions::default()).await?;
+        let result = client
+            .flash(self, |update| {
+                let report = match update {
+                    FlashUpdate::Write(amount) => Progress {
+                        phase: Phase::Write,
+                        amount,
+                    },
+                    FlashUpdate::Sync => Progress {
+                        phase: Phase::Sync,
+                        amount: Amount::default(),
+                    },
+                };
+                progress(report);
+            })
+            .await;
+
+        let _ = client.shutdown().await;
         result.map_err(Into::into)
     }
 }

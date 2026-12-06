@@ -306,6 +306,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flashPhaseSyncing => 'Syncing';
 
   @override
+  String get flashPhaseCancelling => 'Cancelling';
+
+  @override
+  String get flashPhaseCancelled => 'Cancelled';
+
+  @override
   String get flashPhaseCompleted => 'Completed';
 
   @override
@@ -321,6 +327,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get flashingButtonLabel => 'Flashing...';
+
+  @override
+  String get cancellingButtonLabel => 'Cancelling...';
+
+  @override
+  String get flashCancelledMessage => 'Flashing cancelled.';
+
+  @override
+  String get exitConfirmTitle => 'Cancel flashing and exit?';
+
+  @override
+  String get exitConfirmMessage =>
+      'An installation task is in progress. Exiting now will safely stop the operation and clean up temporary files.';
+
+  @override
+  String get exitConfirmWritingMessage =>
+      'Writing to the target device is in progress. Exiting now will safely stop the write, which may leave the target device incomplete.';
+
+  @override
+  String get exitConfirmKeepFlashing => 'Keep flashing';
+
+  @override
+  String get exitConfirmStopAndExit => 'Stop and exit';
 
   @override
   String flashCompletedMessage(String source, String target) {

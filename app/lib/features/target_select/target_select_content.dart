@@ -38,7 +38,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
     super.initState();
     _selected =
         widget.initialSelection ??
-        ref.read(installerStateProvider).selectedTarget;
+        ref.read(selectionProvider).selectedTarget;
   }
 
   List<TargetDeviceDto> _filterTargets(
@@ -57,7 +57,7 @@ class _TargetSelectContentState extends ConsumerState<TargetSelectContent> {
     final l10n = context.l10n;
     final effectiveKind =
         widget.requiredKind ??
-        ref.watch(installerStateProvider).requiredTargetKind;
+        ref.watch(selectionProvider).requiredTargetKind;
     final asyncTargets = widget.targets != null
         ? AsyncData<AppResult<List<TargetDeviceDto>>>(Success(widget.targets!))
         : ref.watch(targetsProvider);

@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Amount;
 use crate::archive::Archive;
@@ -22,14 +24,50 @@ pub struct Prepared {
     pub verified: bool,
 }
 
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// Unpack (if an archive) and verify the image at `image`.
 ///
 /// Reuses an existing extraction unless `options.force` is set.
-pub fn prepare<F>(image: &Path, options: &PrepareOptions, mut progress: F) -> Result<Prepared, Error>
+pub async fn prepare<F>(
+    image: &Path,
+    options: &PrepareOptions,
+    mut progress: F,
+) -> Result<Prepared, Error>
 where
     F: FnMut(Progress),
 {
-    Inputs::load(image, options, &mut progress)?.into_prepared(image, options, progress)
+    let cancel = Arc::new(AtomicBool::new(false));
+    let guard = CancelOnDrop(Arc::clone(&cancel));
+    let image = image.to_path_buf();
+    let options = *options;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+    let handle = tokio::task::spawn_blocking(move || {
+        let mut emit = |report| {
+            let _ = tx.send(report);
+        };
+        Inputs::load(&image, &options, &cancel, &mut emit)?
+            .into_prepared(&image, &options, &cancel, emit)
+    });
+
+    while let Some(report) = rx.recv().await {
+        progress(report);
+    }
+
+    let result = match handle.await {
+        Ok(result) => result,
+        Err(err) if err.is_cancelled() => unreachable!("blocking prepare task not aborted"),
+        Err(err) => std::panic::resume_unwind(err.into_panic()),
+    };
+    std::mem::forget(guard);
+    result
 }
 
 struct Inputs {
@@ -39,12 +77,17 @@ struct Inputs {
 }
 
 impl Inputs {
-    fn load<F>(image: &Path, options: &PrepareOptions, progress: &mut F) -> Result<Self, Error>
+    fn load<F>(
+        image: &Path,
+        options: &PrepareOptions,
+        cancel: &AtomicBool,
+        progress: &mut F,
+    ) -> Result<Self, Error>
     where
         F: FnMut(Progress),
     {
         match Archive::new(image) {
-            Some(archive) => Self::from_archive(&archive, options, progress),
+            Some(archive) => Self::from_archive(&archive, options, cancel, progress),
             None => Self::in_place(image),
         }
     }
@@ -52,6 +95,7 @@ impl Inputs {
     fn from_archive<F>(
         archive: &Archive<'_>,
         options: &PrepareOptions,
+        cancel: &AtomicBool,
         progress: &mut F,
     ) -> Result<Self, Error>
     where
@@ -60,12 +104,16 @@ impl Inputs {
         let directory = archive.extraction_dir();
 
         if !directory.exists() || options.force {
-            archive.extract(&directory, |amount| {
+            archive.extract_cancellable(&directory, cancel, |amount| {
                 progress(Progress {
                     phase: Phase::Extract,
                     amount,
                 });
             })?;
+        }
+
+        if cancel.load(Ordering::Acquire) {
+            return Err(crate::archive::Error::Cancelled.into());
         }
 
         let files = crate::fsx::files_below(&directory)?;
@@ -117,6 +165,7 @@ impl Inputs {
         self,
         image: &Path,
         options: &PrepareOptions,
+        cancel: &AtomicBool,
         progress: F,
     ) -> Result<Prepared, Error>
     where
@@ -129,7 +178,7 @@ impl Inputs {
             });
         }
 
-        let verified = self.verify_artifacts(&artifacts, options, progress)?;
+        let verified = self.verify_artifacts(&artifacts, options, cancel, progress)?;
 
         Ok(Prepared {
             directory: self.directory,
@@ -171,6 +220,7 @@ impl Inputs {
         &self,
         artifacts: &[Artifact],
         options: &PrepareOptions,
+        cancel: &AtomicBool,
         mut progress: F,
     ) -> Result<bool, Error>
     where
@@ -178,6 +228,10 @@ impl Inputs {
     {
         if options.skip_verify {
             return Ok(false);
+        }
+
+        if cancel.load(Ordering::Acquire) {
+            return Err(crate::checksum::Error::Cancelled.into());
         }
 
         let mut targets = Vec::with_capacity(artifacts.len());
@@ -194,8 +248,11 @@ impl Inputs {
 
         let mut done = 0u64;
         for (artifact, expected) in targets {
+            if cancel.load(Ordering::Acquire) {
+                return Err(crate::checksum::Error::Cancelled.into());
+            }
             let base = done;
-            checksum::verify_digest(&artifact.path, expected, |amount| {
+            checksum::verify_digest_cancellable(&artifact.path, expected, cancel, |amount| {
                 progress(Progress {
                     phase: Phase::Verify,
                     amount: Amount::new(base + amount.done, Some(total)),
@@ -215,8 +272,8 @@ mod tests {
     use crate::test_fixtures::{manifest, sha256, tar_xz};
     use crate::testutils::Workspace;
 
-    #[test]
-    fn unpacks_and_verifies_an_archive() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn unpacks_and_verifies_an_archive() {
         let root = Workspace::new("deepin-ports-flash", "verified");
         let image = b"the root filesystem";
         let manifest = manifest(&[("deepin-k1-riscv64-25-desktop-installer.root.ext4", image)]);
@@ -235,7 +292,7 @@ mod tests {
         let destination = root.join("image");
         let options = PrepareOptions::default();
 
-        let prepared = prepare(&archive, &options, |_| {}).unwrap();
+        let prepared = prepare(&archive, &options, |_| {}).await.unwrap();
 
         assert_eq!(prepared.directory, destination);
         assert!(prepared.verified);
@@ -249,8 +306,8 @@ mod tests {
         assert!(artifact.path.is_file());
     }
 
-    #[test]
-    fn reuses_an_existing_extraction() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn reuses_an_existing_extraction() {
         let root = Workspace::new("deepin-ports-flash", "reused");
         let image = b"the root filesystem";
         let manifest = manifest(&[("image.root.ext4", image)]);
@@ -259,15 +316,19 @@ mod tests {
             &[("image.root.ext4", image), ("image.sha256sum", &manifest)],
         );
 
-        let first = prepare(&archive, &PrepareOptions::default(), |_| {}).unwrap();
+        let first = prepare(&archive, &PrepareOptions::default(), |_| {})
+            .await
+            .unwrap();
         std::fs::remove_file(&archive).unwrap();
-        let second = prepare(&archive, &PrepareOptions::default(), |_| {}).unwrap();
+        let second = prepare(&archive, &PrepareOptions::default(), |_| {})
+            .await
+            .unwrap();
 
         assert_eq!(first.artifacts, second.artifacts);
     }
 
-    #[test]
-    fn rejects_a_mismatched_checksum() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn rejects_a_mismatched_checksum() {
         let root = Workspace::new("deepin-ports-flash", "mismatch");
         let image = b"corrupted";
         let manifest = manifest(&[("image.root.ext4", b"expected")]);
@@ -279,18 +340,18 @@ mod tests {
         let options = PrepareOptions::default();
 
         assert!(matches!(
-            prepare(&archive, &options, |_| {}),
+            prepare(&archive, &options, |_| {}).await,
             Err(Error::Checksum(crate::checksum::Error::Mismatch { .. }))
         ));
     }
 
-    #[test]
-    fn requires_a_checksum_by_default() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn requires_a_checksum_by_default() {
         let root = Workspace::new("deepin-ports-flash", "unverified");
         let archive = tar_xz(&root, &[("image.root.ext4", b"payload")]);
 
         assert!(matches!(
-            prepare(&archive, &PrepareOptions::default(), |_| {}),
+            prepare(&archive, &PrepareOptions::default(), |_| {}).await,
             Err(Error::Unverified { .. })
         ));
 
@@ -298,13 +359,13 @@ mod tests {
             skip_verify: true,
             ..PrepareOptions::default()
         };
-        let prepared = prepare(&archive, &skipped, |_| {}).unwrap();
+        let prepared = prepare(&archive, &skipped, |_| {}).await.unwrap();
 
         assert!(!prepared.verified);
     }
 
-    #[test]
-    fn skips_a_mismatched_checksum_when_asked() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn skips_a_mismatched_checksum_when_asked() {
         let root = Workspace::new("deepin-ports-flash", "skip-mismatch");
         let image = b"corrupted";
         let manifest = manifest(&[("image.root.ext4", b"expected")]);
@@ -317,25 +378,25 @@ mod tests {
             skip_verify: true,
             ..PrepareOptions::default()
         };
-        let prepared = prepare(&archive, &skipped, |_| {}).unwrap();
+        let prepared = prepare(&archive, &skipped, |_| {}).await.unwrap();
 
         assert!(!prepared.verified);
     }
 
-    #[test]
-    fn rejects_a_manifest_listing_a_missing_artifact() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn rejects_a_manifest_listing_a_missing_artifact() {
         let root = Workspace::new("deepin-ports-flash", "missing");
         let manifest = manifest(&[("image.root.ext4", b"the root filesystem")]);
         let archive = tar_xz(&root, &[("image.sha256sum", &manifest)]);
 
         assert!(matches!(
-            prepare(&archive, &PrepareOptions::default(), |_| {}),
+            prepare(&archive, &PrepareOptions::default(), |_| {}).await,
             Err(Error::Missing { name }) if name == "image.root.ext4"
         ));
     }
 
-    #[test]
-    fn uses_plain_images_in_place() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn uses_plain_images_in_place() {
         let root = Workspace::new("deepin-ports-flash", "plain");
         let image = root.join("deepin-k1-riscv64-25-desktop-installer.img");
         std::fs::write(&image, b"whole disk").unwrap();
@@ -348,11 +409,47 @@ mod tests {
         )
         .unwrap();
 
-        let prepared = prepare(&image, &PrepareOptions::default(), |_| {}).unwrap();
+        let prepared = prepare(&image, &PrepareOptions::default(), |_| {})
+            .await
+            .unwrap();
 
         assert_eq!(prepared.directory, &*root);
         assert_eq!(prepared.artifacts.len(), 1);
         assert_eq!(prepared.artifacts[0].role, Role::Disk);
         assert!(prepared.verified);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn cancels_on_future_drop_without_leaving_partial_dir() {
+        let root = Workspace::new("deepin-ports-flash", "cancel");
+        let image = vec![0x33u8; 16 * 1024 * 1024];
+        let manifest = manifest(&[("image.root.ext4", &image)]);
+        let archive = tar_xz(
+            &root,
+            &[("image.root.ext4", &image), ("image.sha256sum", &manifest)],
+        );
+
+        let options = PrepareOptions::default();
+        let notify = tokio::sync::Notify::new();
+        let cancelled = tokio::select! {
+            biased;
+            _ = notify.notified() => true,
+            _ = prepare(&archive, &options, |progress| {
+                if progress.phase == Phase::Extract {
+                    notify.notify_one();
+                }
+            }) => false,
+        };
+        assert!(cancelled);
+
+        // Give the detached blocking worker a moment to unwind and drop `Sibling`.
+        for _ in 0..100 {
+            if !root.join(".image.part").exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(!root.join("image").exists());
+        assert!(!root.join(".image.part").exists());
     }
 }

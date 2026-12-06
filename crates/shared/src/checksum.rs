@@ -2,6 +2,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sha2::{Digest as _, Sha256};
 
@@ -25,6 +26,9 @@ pub enum Error {
         expected: String,
         actual: String,
     },
+
+    #[error("operation cancelled")]
+    Cancelled,
 }
 
 /// Returns the subject stem (e.g. `image.tar.xz` for `image.tar.xz.sha256sum`),
@@ -200,7 +204,19 @@ pub fn verify_digest<F>(file: &Path, expected: &str, progress: F) -> Result<(), 
 where
     F: FnMut(Amount),
 {
-    let actual = hash(file, progress)?;
+    verify_digest_cancellable(file, expected, &AtomicBool::new(false), progress)
+}
+
+pub(crate) fn verify_digest_cancellable<F>(
+    file: &Path,
+    expected: &str,
+    cancel: &AtomicBool,
+    progress: F,
+) -> Result<(), Error>
+where
+    F: FnMut(Amount),
+{
+    let actual = hash(file, cancel, progress)?;
 
     if actual != expected {
         return Err(Error::Mismatch {
@@ -228,10 +244,14 @@ where
     verify_digest(file, expected, progress)
 }
 
-fn hash<F>(file: &Path, progress: F) -> Result<String, Error>
+fn hash<F>(file: &Path, cancel: &AtomicBool, progress: F) -> Result<String, Error>
 where
     F: FnMut(Amount),
 {
+    if cancel.load(Ordering::Acquire) {
+        return Err(Error::Cancelled);
+    }
+
     let handle = crate::fsx::open(file)?;
     let total = handle.metadata().ok().map(|metadata| metadata.len());
     let mut reader = crate::fsx::Chunked::new(handle, total, progress);
@@ -240,9 +260,17 @@ where
     let mut buffer = vec![0u8; crate::fsx::BUFFER_SIZE];
 
     loop {
+        if cancel.load(Ordering::Acquire) {
+            return Err(Error::Cancelled);
+        }
+
         let read = reader
             .read(&mut buffer)
             .map_err(|source| crate::fsx::Error::read(file, source))?;
+
+        if cancel.load(Ordering::Acquire) {
+            return Err(Error::Cancelled);
+        }
 
         if read == 0 {
             break;
@@ -484,5 +512,24 @@ mod tests {
 
         assert_eq!(reports.last(), Some(&Amount::new(7, Some(7))));
         assert!(reports.iter().all(|amount| amount.total == Some(7)));
+    }
+
+    #[test]
+    fn cancels_during_hashing() {
+        let root = Workspace::new("deepin-ports-checksum", "cancel");
+        let path = root.join("image.img");
+        std::fs::write(&path, vec![0xAAu8; 2 * crate::fsx::BUFFER_SIZE]).unwrap();
+
+        let cancel = AtomicBool::new(false);
+        let mut calls = 0usize;
+
+        let err = verify_digest_cancellable(&path, &"0".repeat(64), &cancel, |_| {
+            calls += 1;
+            cancel.store(true, Ordering::Release);
+        })
+        .unwrap_err();
+
+        assert!(matches!(err, Error::Cancelled));
+        assert_eq!(calls, 1);
     }
 }

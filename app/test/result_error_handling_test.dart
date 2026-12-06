@@ -110,7 +110,7 @@ void main() {
     );
   });
 
-  group('InstallerNotifier Result error handling', () {
+  group('FlashNotifier & SelectionNotifier Result error handling', () {
     test(
       'returns Failure when preconditions are missing or flash fails',
       () async {
@@ -122,10 +122,11 @@ void main() {
         final container = ProviderContainer();
         addTearDown(container.dispose);
 
-        final notifier = container.read(installerStateProvider.notifier);
+        final selection = container.read(selectionProvider.notifier);
+        final flash = container.read(flashProvider.notifier);
 
         // Missing device.
-        final noDevice = await notifier.startFlash();
+        final noDevice = await flash.startFlash();
         expect(noDevice.exceptionOrNull(), isA<FlashError>());
         expect(
           noDevice.exceptionOrNull()!.message,
@@ -133,13 +134,13 @@ void main() {
         );
 
         // Missing target.
-        notifier.selectDevice(
+        selection.selectDevice(
           SelectedDevice(
             group: groups.first,
             model: groups.first.devices.first,
           ),
         );
-        final noTarget = await notifier.startFlash();
+        final noTarget = await flash.startFlash();
         expect(noTarget.exceptionOrNull(), isA<FlashError>());
         expect(
           noTarget.exceptionOrNull()!.message,
@@ -147,7 +148,7 @@ void main() {
         );
 
         // Stream yields progress then Failure -> preserves step/progress on failed status.
-        notifier.selectTarget(targets.first);
+        selection.selectTarget(targets.first);
         nextFlashStream = Stream<FlashEventDto>.fromFutures([
           Future.value(
             FlashEventDto(
@@ -163,16 +164,14 @@ void main() {
           ),
         ]);
 
-        final failedResult = await notifier.startFlash();
+        final failedResult = await flash.startFlash();
         expect(failedResult.isError(), isTrue);
         expect(failedResult.exceptionOrNull(), isA<FlashError>());
         expect(
           failedResult.exceptionOrNull()!.message,
           'Device disconnected during write',
         );
-        final lastStatus = container
-            .read(installerStateProvider)
-            .lastFlashStatus!;
+        final lastStatus = container.read(flashProvider)!;
         expect(lastStatus.phase, FlashPhase.failed);
         expect(lastStatus.progress, 0.45);
         expect(lastStatus.stepIndex, 3);
@@ -181,7 +180,7 @@ void main() {
 
         // Empty stream returns explicit Failure instead of null.
         nextFlashStream = const Stream<FlashEventDto>.empty();
-        final emptyResult = await notifier.startFlash();
+        final emptyResult = await flash.startFlash();
         expect(emptyResult.exceptionOrNull(), isA<FlashError>());
 
         // Premature stream close while still active transitions to failed.
@@ -194,11 +193,9 @@ void main() {
             totalSteps: 3,
           ),
         ]);
-        final prematureResult = await notifier.startFlash();
+        final prematureResult = await flash.startFlash();
         expect(prematureResult.exceptionOrNull(), isA<FlashError>());
-        final prematureStatus = container
-            .read(installerStateProvider)
-            .lastFlashStatus!;
+        final prematureStatus = container.read(flashProvider)!;
         expect(prematureStatus.phase, FlashPhase.failed);
         expect(prematureStatus.progress, 0.6);
         expect(prematureStatus.stepIndex, 2);
@@ -225,26 +222,27 @@ void main() {
 
         final container = ProviderContainer();
         addTearDown(container.dispose);
-        final notifier = container.read(installerStateProvider.notifier);
+        final selection = container.read(selectionProvider.notifier);
+        final flash = container.read(flashProvider.notifier);
 
         // Precondition rejection should not emit an error log.
-        await notifier.startFlash();
+        await flash.startFlash();
         await Future<void>.delayed(Duration.zero);
         expect(records, isEmpty);
 
-        notifier.selectDevice(
+        selection.selectDevice(
           SelectedDevice(
             group: groups.first,
             model: groups.first.devices.first,
           ),
         );
-        notifier.selectTarget(targets.first);
+        selection.selectTarget(targets.first);
 
         // Stream error -> logged once at Result boundary.
         nextFlashStream = Stream<FlashEventDto>.error(
           AnyhowException('USB cable unplugged'),
         );
-        await notifier.startFlash();
+        await flash.startFlash();
         await Future<void>.delayed(Duration.zero);
 
         // Premature stream close -> also logged at Result boundary.
@@ -257,7 +255,7 @@ void main() {
             totalSteps: 2,
           ),
         ]);
-        await notifier.startFlash();
+        await flash.startFlash();
         await Future<void>.delayed(Duration.zero);
 
         expect(records, hasLength(2));
@@ -273,6 +271,82 @@ void main() {
           records[1].message,
           '[FlashError] Flash operation ended unexpectedly.',
         );
+      },
+    );
+
+    test(
+      'cancelFlash transitions through cancelling to cancelled without logging errors',
+      () async {
+        const groups = MockRustLibApi.defaultGroups;
+        final targets = MockRustLibApi.defaultTargets;
+        final controller = StreamController<FlashEventDto>();
+        final api = initMockRustApi(
+          onFlash: (_) => controller.stream,
+          onCancelFlash: () {
+            controller.add(
+              FlashEventDto(
+                phase: FlashPhaseDto.cancelled,
+                doneBytes: BigInt.from(25),
+                totalBytes: BigInt.from(100),
+                stepIndex: 2,
+                totalSteps: 3,
+              ),
+            );
+            unawaited(controller.close());
+            return true;
+          },
+        );
+        addTearDown(() {
+          if (!controller.isClosed) {
+            unawaited(controller.close());
+          }
+        });
+
+        final previousLevel = Logger.root.level;
+        Logger.root.level = Level.WARNING;
+        final records = <LogRecord>[];
+        final sub = Logger.root.onRecord.listen(records.add);
+        addTearDown(() async {
+          await sub.cancel();
+          Logger.root.level = previousLevel;
+        });
+
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final selection = container.read(selectionProvider.notifier);
+        final flash = container.read(flashProvider.notifier);
+
+        selection.selectDevice(
+          SelectedDevice(
+            group: groups.first,
+            model: groups.first.devices.first,
+          ),
+        );
+        selection.selectTarget(targets.first);
+
+        final flashFuture = flash.startFlash();
+        controller.add(
+          FlashEventDto(
+            phase: FlashPhaseDto.downloading,
+            doneBytes: BigInt.from(25),
+            totalBytes: BigInt.from(100),
+            stepIndex: 2,
+            totalSteps: 3,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        await flash.cancelFlash();
+        final result = await flashFuture;
+
+        expect(api.cancelFlashCalls, 1);
+        expect(result.isSuccess(), isTrue);
+        expect(result.getOrThrow().phase, FlashPhase.cancelled);
+        expect(
+          container.read(flashProvider)?.phase,
+          FlashPhase.cancelled,
+        );
+        expect(records, isEmpty);
       },
     );
   });
@@ -437,11 +511,11 @@ void main() {
         tester.element(find.byType(DeepinPortsInstallerApp)),
       );
       expect(
-        container.read(installerStateProvider).lastFlashStatus?.phase,
+        container.read(flashProvider)?.phase,
         FlashPhase.failed,
       );
       expect(
-        container.read(installerStateProvider).lastFlashStatus?.message,
+        container.read(flashProvider)?.message,
         'Permission denied writing /dev/sdb',
       );
       expect(find.byType(SnackBar), findsOneWidget);

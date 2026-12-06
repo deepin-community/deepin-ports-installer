@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 flutter_rust_bridge = "=2.13.0"
 log = { workspace = true }
 shared = { path = "../shared" }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

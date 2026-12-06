@@ -8,7 +8,7 @@ use shared::fetch::{self, DownloadOptions};
 use shared::flash::RemoteSource;
 
 use crate::cli::ImageFilterArgs;
-use crate::render;
+use crate::{render, signal};
 
 #[derive(Debug, Args)]
 pub struct DownloadArgs {
@@ -51,23 +51,30 @@ pub fn run(args: DownloadArgs, quiet: bool) -> Result<()> {
         force: args.force,
     };
 
-    let outcome = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .context("failed to start async runtime")?
-        .block_on(fetch::download(&image.link, &dest, options, |amount| {
+    let outcome = signal::run_until_ctrl_c(async {
+        match fetch::download(&image.link, &dest, options, |amount| {
             bar.update("downloading", amount);
-        }));
-
+        })
+        .await
+        {
+            Ok(()) => Ok(()),
+            Err(fetch::Error::AlreadyExists { path }) => {
+                bail!(
+                    "`{}` already exists (use `--force` to overwrite)",
+                    path.display()
+                )
+            }
+            Err(err) => Err(err).context("failed to download image"),
+        }
+    });
     bar.finish_and_clear();
 
-    match outcome {
-        Ok(()) => {}
-        Err(fetch::Error::AlreadyExists { path }) => {
-            bail!("`{}` already exists (use `--force` to overwrite)", path.display())
-        }
-        Err(err) => return Err(err).context("failed to download image"),
+    if let Err(ref err) = outcome
+        && err.chain().any(|cause| cause.is::<signal::Cancelled>())
+    {
+        log::info!("download cancelled; partial file kept for resume");
     }
+    outcome?;
 
     log::info!("wrote {}", dest.display());
 

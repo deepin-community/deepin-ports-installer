@@ -22,4 +22,6 @@ abstract interface class InstallerCore {
     required ImageSource source,
     required TargetDeviceDto target,
   });
+
+  bool cancelFlash();
 }

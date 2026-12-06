@@ -8,13 +8,14 @@ default = ["full"]
 full = [
     "dep:directories",
     "dep:flate2",
+    "dep:futures-util",
     "dep:libc",
     "dep:reqwest",
     "dep:rustls",
     "dep:sha2",
     "dep:tar",
     "dep:tokio",
-    "dep:tungstenite",
+    "dep:tokio-tungstenite",
     "dep:url",
     "dep:xz2",
 ]
@@ -25,6 +26,7 @@ cli = ["dep:clap"]
 clap = { workspace = true, optional = true }
 directories = { version = "6", optional = true }
 flate2 = { version = "1", optional = true }
+futures-util = { workspace = true, optional = true }
 nusb = { workspace = true }
 reqwest = { version = "0.13", default-features = false, features = ["charset", "rustls-no-provider"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
@@ -33,9 +35,9 @@ serde_json = { workspace = true }
 sha2 = { version = "0.11", optional = true }
 tar = { version = "0.4", default-features = false, optional = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"], optional = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"], optional = true }
+tokio-tungstenite = { workspace = true, optional = true }
 toml = { workspace = true }
-tungstenite = { workspace = true, optional = true }
 url = { version = "2", optional = true }
 xz2 = { version = "0.1", features = ["static"], optional = true }
 

@@ -18,7 +18,7 @@ log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 shared = { path = "../shared", features = ["cli"] }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "signal"] }
 toml = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]

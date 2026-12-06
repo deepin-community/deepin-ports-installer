@@ -64,6 +64,7 @@ MockRustLibApi initMockRustApi({
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
   Future<List<TargetDeviceDto>> Function(bool includeAll)? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
+  bool Function()? onCancelFlash,
 }) {
   if (RustLib.instance.initialized) {
     RustLib.dispose();
@@ -73,6 +74,7 @@ MockRustLibApi initMockRustApi({
     onListImages: onListImages,
     onListTargets: onListTargets,
     onFlash: onFlash,
+    onCancelFlash: onCancelFlash,
   );
   RustLib.initMock(api: api);
   addTearDown(() {
@@ -91,6 +93,7 @@ class MockRustLibApi implements RustLibApi {
     this.onListImages,
     this.onListTargets,
     this.onFlash,
+    this.onCancelFlash,
   });
 
   final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
@@ -98,9 +101,11 @@ class MockRustLibApi implements RustLibApi {
   onListImages;
   final Future<List<TargetDeviceDto>> Function(bool includeAll)? onListTargets;
   final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash;
+  final bool Function()? onCancelFlash;
 
   final List<FlashRequestDto> flashRequests = [];
   int listTargetsCalls = 0;
+  int cancelFlashCalls = 0;
 
   static const _ddWhole = FlashMethodDto(
     via: FlashViaDto.ddWhole,
@@ -492,6 +497,13 @@ class MockRustLibApi implements RustLibApi {
     listTargetsCalls++;
     if (onListTargets != null) return onListTargets!(includeAll);
     return defaultTargets;
+  }
+
+  @override
+  bool crateApiCancelFlash() {
+    cancelFlashCalls++;
+    if (onCancelFlash != null) return onCancelFlash!();
+    return false;
   }
 
   @override

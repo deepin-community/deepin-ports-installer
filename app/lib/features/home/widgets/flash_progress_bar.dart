@@ -86,6 +86,7 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
     return switch (phase) {
       FlashPhase.completed => palette.success,
       FlashPhase.failed => palette.danger,
+      FlashPhase.cancelling || FlashPhase.cancelled => palette.warning,
       _ => palette.primary,
     };
   }
@@ -227,6 +228,8 @@ class _ProgressBubbleContent extends StatelessWidget {
       FlashPhase.verifying => (Icons.verified_user_rounded, palette.textInverse),
       FlashPhase.writing => (Icons.bolt_rounded, palette.textInverse),
       FlashPhase.syncing => (Icons.sync_rounded, palette.textInverse),
+      FlashPhase.cancelling => (Icons.hourglass_top_rounded, palette.warning),
+      FlashPhase.cancelled => (Icons.cancel_rounded, palette.warning),
       FlashPhase.completed => (Icons.check_circle_rounded, palette.success),
       FlashPhase.failed => (Icons.error_rounded, palette.danger),
     };

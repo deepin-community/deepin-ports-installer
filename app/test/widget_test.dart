@@ -27,10 +27,30 @@ import 'package:window_manager/window_manager.dart';
 
 import 'helpers/mock_rust_api.dart';
 
+class _FakeEventRequest extends EventRequest {
+  _FakeEventRequest() : super.borrowed(0);
+
+  bool cancelled = false;
+
+  @override
+  bool cancel() {
+    cancelled = true;
+    return true;
+  }
+
+  @override
+  bool get isCancelled => cancelled;
+
+  @override
+  bool get isPending => !cancelled;
+}
+
 class _FakeWindow extends Window {
   _FakeWindow() : super.borrowed(0);
 
   final calls = <String>[];
+  final Map<ListenerId, FutureOr<void> Function(WindowEvent)> _listeners = {};
+  int _nextListenerId = 1;
 
   @override
   void minimize() => calls.add('minimize');
@@ -43,6 +63,26 @@ class _FakeWindow extends Window {
 
   @override
   void startDragging() => calls.add('startDragging');
+
+  @override
+  ListenerId addListener(FutureOr<void> Function(WindowEvent) callback) {
+    final id = _nextListenerId++;
+    _listeners[id] = callback;
+    return id;
+  }
+
+  @override
+  bool removeListener(ListenerId listenerId) {
+    return _listeners.remove(listenerId) != null;
+  }
+
+  Future<void> dispatchEvent(WindowEvent event) async {
+    for (final listener in List<FutureOr<void> Function(WindowEvent)>.from(
+      _listeners.values,
+    )) {
+      await listener(event);
+    }
+  }
 }
 
 void main() {
@@ -2514,4 +2554,144 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'window close while idle proceeds immediately without confirmation dialog',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final fakeWindow = _FakeWindow();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: DeepinPortsInstallerApp(window: fakeWindow),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final request = _FakeEventRequest();
+      await fakeWindow.dispatchEvent(
+        WindowCloseRequestedEvent(windowId: 1, request: request),
+      );
+      await tester.pumpAndSettle();
+
+      expect(request.cancelled, isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'window close during active flash prompts confirmation, supports keep flashing and stop & exit',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final fakeWindow = _FakeWindow();
+      final controller = StreamController<FlashEventDto>();
+      late MockRustLibApi api;
+      api = initMockRustApi(
+        onFlash: (_) => controller.stream,
+        onCancelFlash: () {
+          controller.add(
+            FlashEventDto(
+              phase: FlashPhaseDto.cancelled,
+              doneBytes: BigInt.from(40),
+              totalBytes: BigInt.from(100),
+              stepIndex: 2,
+              totalSteps: 3,
+            ),
+          );
+          unawaited(controller.close());
+          return true;
+        },
+      );
+      addTearDown(() {
+        if (!controller.isClosed) {
+          unawaited(controller.close());
+        }
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: DeepinPortsInstallerApp(window: fakeWindow),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select device'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select target'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mock USB Drive'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Flash!'));
+      await tester.pump();
+
+      controller.add(
+        FlashEventDto(
+          phase: FlashPhaseDto.writing,
+          doneBytes: BigInt.from(40),
+          totalBytes: BigInt.from(100),
+          stepIndex: 2,
+          totalSteps: 3,
+        ),
+      );
+      await tester.pump();
+
+      // 1. Trigger close -> shows confirmation dialog; Keep flashing cancels close.
+      final keepRequest = _FakeEventRequest();
+      final firstCloseFuture = fakeWindow.dispatchEvent(
+        WindowCloseRequestedEvent(windowId: 1, request: keepRequest),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Cancel flashing and exit?'), findsOneWidget);
+      expect(
+        find.text(
+          'Writing to the target device is in progress. Exiting now will safely stop the write, which may leave the target device incomplete.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Keep flashing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await firstCloseFuture;
+
+      expect(keepRequest.cancelled, isTrue);
+      expect(api.cancelFlashCalls, 0);
+
+      // 2. Trigger close again -> Stop and exit invokes cancelFlash and allows close.
+      final exitRequest = _FakeEventRequest();
+      final secondCloseFuture = fakeWindow.dispatchEvent(
+        WindowCloseRequestedEvent(windowId: 1, request: exitRequest),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.text('Stop and exit'));
+      await tester.pumpAndSettle();
+      await secondCloseFuture;
+
+      expect(api.cancelFlashCalls, 1);
+      expect(exitRequest.cancelled, isFalse);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DeepinPortsInstallerApp)),
+      );
+      expect(
+        container.read(flashProvider)?.phase,
+        FlashPhase.cancelled,
+      );
+    },
+  );
 }

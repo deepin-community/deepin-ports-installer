@@ -34,6 +34,8 @@ Future<List<ImageDto>> listImages({
 Future<List<TargetDeviceDto>> listTargets({required bool includeAll}) =>
     RustLib.instance.api.crateApiListTargets(includeAll: includeAll);
 
+bool cancelFlash() => RustLib.instance.api.crateApiCancelFlash();
+
 Stream<FlashEventDto> flash({required FlashRequestDto request}) =>
     RustLib.instance.api.crateApiFlash(request: request);
 
@@ -213,6 +215,7 @@ enum FlashPhaseDto {
   writing,
   syncing,
   completed,
+  cancelled,
 }
 
 class FlashRequestDto {

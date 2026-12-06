@@ -639,6 +639,18 @@ abstract class AppLocalizations {
   /// **'Syncing'**
   String get flashPhaseSyncing;
 
+  /// No description provided for @flashPhaseCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling'**
+  String get flashPhaseCancelling;
+
+  /// No description provided for @flashPhaseCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get flashPhaseCancelled;
+
   /// No description provided for @flashPhaseCompleted.
   ///
   /// In en, this message translates to:
@@ -668,6 +680,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Flashing...'**
   String get flashingButtonLabel;
+
+  /// No description provided for @cancellingButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling...'**
+  String get cancellingButtonLabel;
+
+  /// No description provided for @flashCancelledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashing cancelled.'**
+  String get flashCancelledMessage;
+
+  /// No description provided for @exitConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel flashing and exit?'**
+  String get exitConfirmTitle;
+
+  /// No description provided for @exitConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'An installation task is in progress. Exiting now will safely stop the operation and clean up temporary files.'**
+  String get exitConfirmMessage;
+
+  /// No description provided for @exitConfirmWritingMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Writing to the target device is in progress. Exiting now will safely stop the write, which may leave the target device incomplete.'**
+  String get exitConfirmWritingMessage;
+
+  /// No description provided for @exitConfirmKeepFlashing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep flashing'**
+  String get exitConfirmKeepFlashing;
+
+  /// No description provided for @exitConfirmStopAndExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and exit'**
+  String get exitConfirmStopAndExit;
 
   /// No description provided for @flashCompletedMessage.
   ///

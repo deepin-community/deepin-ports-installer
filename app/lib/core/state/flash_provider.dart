@@ -1,0 +1,206 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:result_dart/result_dart.dart';
+
+import '../error/app_error.dart';
+import '../logging/app_logging.dart';
+import '../models/device.dart';
+import '../models/flash_state.dart';
+import '../models/target.dart';
+import '../repository/installer_core.dart';
+import 'catalog_providers.dart';
+import 'selection_provider.dart';
+
+class _ActiveFlash {
+  bool cancelRequested = false;
+  final Completer<AppResult<FlashStatus>> completer = Completer();
+  StreamSubscription<AppResult<FlashStatus>>? subscription;
+}
+
+class FlashNotifier extends Notifier<FlashStatus?> {
+  _ActiveFlash? _active;
+
+  bool get isBusy => _active != null || (state?.phase.isActive ?? false);
+
+  @override
+  FlashStatus? build() {
+    final core = ref.read(installerCoreProvider);
+    ref.onDispose(() {
+      final active = _active;
+      if (active == null) return;
+      if (!active.cancelRequested) {
+        active.cancelRequested = true;
+        core.cancelFlash();
+      }
+      final sub = active.subscription;
+      if (sub != null) {
+        unawaited(sub.cancel());
+      }
+    });
+    return null;
+  }
+
+  void reset() {
+    if (isBusy) return;
+    state = null;
+  }
+
+  FlashStatus _statusWithPhase(
+    FlashPhase phase, {
+    FlashStatus? incoming,
+    String message = '',
+  }) {
+    final prev = state;
+    return FlashStatus(
+      phase: phase,
+      progress: incoming?.progress ?? prev?.progress,
+      stepIndex: incoming?.stepIndex ?? prev?.stepIndex,
+      totalSteps: incoming?.totalSteps ?? prev?.totalSteps,
+      message: message,
+    );
+  }
+
+  AsyncAppResult<FlashStatus> startFlash() async {
+    if (isBusy) {
+      return const Failure(
+        FlashError('A flash operation is already in progress.'),
+      );
+    }
+    final selection = ref.read(selectionProvider);
+    final source = selection.selectedSource;
+    final target = selection.selectedTarget;
+    if (source == null) {
+      return const Failure(FlashError('Please select a device first.'));
+    }
+    if (target == null) {
+      return const Failure(FlashError('Please select a target drive first.'));
+    }
+
+    final core = ref.read(installerCoreProvider);
+    return _runFlash(core, source: source, target: target)
+        .onFailure(logAppError);
+  }
+
+  Future<void> cancelFlash({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    if (!isBusy) return;
+    final active = _active;
+    if (active != null && !active.cancelRequested) {
+      active.cancelRequested = true;
+      state = _statusWithPhase(FlashPhase.cancelling);
+      ref.read(installerCoreProvider).cancelFlash();
+    }
+    if (active != null && !active.completer.isCompleted) {
+      try {
+        await active.completer.future.timeout(timeout);
+      } on TimeoutException {
+        // Proceed even if the backend takes longer than the timeout to wind down.
+      }
+    }
+  }
+
+  AsyncAppResult<FlashStatus> _runFlash(
+    InstallerCore core, {
+    required ImageSource source,
+    required TargetDeviceDto target,
+  }) async {
+    final active = _ActiveFlash();
+    _active = active;
+    state = null;
+
+    final Stream<AppResult<FlashStatus>> stream;
+    try {
+      stream = guardResultStream(
+        core.flash(source: source, target: target),
+        onError: (error, stackTrace) =>
+            FlashError('$error', cause: error, stackTrace: stackTrace),
+      );
+    } catch (error, stackTrace) {
+      _active = null;
+      return Failure(
+        error is AppError
+            ? error
+            : FlashError('$error', cause: error, stackTrace: stackTrace),
+      );
+    }
+
+    late final StreamSubscription<AppResult<FlashStatus>> subscription;
+    subscription = stream.listen(
+      (event) {
+        if (active.completer.isCompleted) return;
+        event.fold(
+          (status) {
+            state = switch (status.phase) {
+              FlashPhase.cancelled => _statusWithPhase(
+                FlashPhase.cancelled,
+                incoming: status,
+                message: status.message,
+              ),
+              _ when active.cancelRequested && status.phase.isActive =>
+                _statusWithPhase(FlashPhase.cancelling, incoming: status),
+              _ => status,
+            };
+          },
+          (error) {
+            _active = null;
+            state = _statusWithPhase(
+              FlashPhase.failed,
+              message: error.message,
+            );
+            active.completer.complete(Failure(error));
+            unawaited(subscription.cancel());
+          },
+        );
+      },
+      onDone: () => _finishOnDone(active),
+    );
+    active.subscription = subscription;
+    return active.completer.future;
+  }
+
+  void _finishOnDone(_ActiveFlash active) {
+    _active = null;
+    if (active.completer.isCompleted) return;
+
+    final last = state;
+    final wasCancelRequested = active.cancelRequested;
+
+    if (last == null) {
+      if (wasCancelRequested) {
+        const cancelled = FlashStatus(phase: FlashPhase.cancelled, message: '');
+        state = cancelled;
+        active.completer.complete(const Success(cancelled));
+      } else {
+        active.completer.complete(
+          const Failure(
+            FlashError('Flash operation ended without reporting a status.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    switch (last.phase) {
+      case FlashPhase.cancelled:
+        active.completer.complete(Success(last));
+      case FlashPhase.failed:
+        active.completer.complete(Failure(FlashError(last.message)));
+      case _ when last.phase.isActive && wasCancelRequested:
+        final cancelled = _statusWithPhase(FlashPhase.cancelled);
+        state = cancelled;
+        active.completer.complete(Success(cancelled));
+      case _ when last.phase.isActive:
+        const msg = 'Flash operation ended unexpectedly.';
+        state = _statusWithPhase(FlashPhase.failed, message: msg);
+        active.completer.complete(const Failure(FlashError(msg)));
+      default:
+        active.completer.complete(Success(last));
+    }
+  }
+}
+
+final flashProvider = NotifierProvider<FlashNotifier, FlashStatus?>(
+  FlashNotifier.new,
+);

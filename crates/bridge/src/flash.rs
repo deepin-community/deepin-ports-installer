@@ -1,205 +1,249 @@
+mod reporter;
+
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
 
 use shared::Amount;
-use shared::archive::Archive;
 use shared::catalog::{Arch, FlashVia, ImageFilter, Role};
 use shared::fetch::{self, DownloadOptions};
-use shared::flash::{self, Error, Phase, PlanRequest, PrepareOptions, Prepared, Progress, SectorSize, Source};
-use shared::targets::TargetKind;
+use shared::flash::{self, Error, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
+use tokio::sync::watch;
 
 use crate::api::{FlashEventDto, FlashPhaseDto, FlashRequestDto};
+use reporter::{Reporter, build_steps};
 
-const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
+static ACTIVE_FLASH: Mutex<Option<watch::Sender<bool>>> = Mutex::new(None);
 
-pub(crate) fn run<F: FnMut(FlashEventDto)>(request: FlashRequestDto, emit: F) -> Result<(), String> {
-    if request.target.trim().is_empty() {
-        return Err("target path must not be empty".to_owned());
-    }
+struct ActiveFlashGuard(watch::Sender<bool>);
 
-    let arch = request.arch.map(Arch::from);
-    let filter = ImageFilter {
-        arch,
-        variant: request.variant.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        date: request.date.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-    };
-    let source = Source::resolve(&request.source, &filter).map_err(|e| shared::format_error_chain(&e))?;
-    let downloaded = source.cache_path().map_err(|e| shared::format_error_chain(&e))?;
-
-    let via = request.via.map(FlashVia::from);
-    let sector_size = request
-        .sector_size
-        .map(SectorSize::try_from)
-        .transpose()
-        .map_err(|e| e.to_string())?;
-    let extras: Vec<(Role, PathBuf)> = request
-        .extras
-        .into_iter()
-        .map(|extra| (Role::from(extra.role), PathBuf::from(extra.path)))
-        .collect();
-
-    let needs_image = via.is_none_or(FlashVia::needs_image);
-    let needs_download = needs_image && matches!(source, Source::Remote(_)) && !downloaded.is_file();
-
-    let mut reporter = Reporter::new(
-        build_steps(&downloaded, needs_image, needs_download, request.skip_verify, via),
-        emit,
-    );
-    reporter.emit(FlashPhaseDto::Preparing, Amount::default());
-
-    if needs_download && let Source::Remote(remote) = &source {
-        let expected_size = (remote.image.size > 0).then_some(remote.image.size);
-        reporter.emit(FlashPhaseDto::Downloading, Amount::new(0, expected_size));
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("failed to start async runtime: {e}"))?;
-        let options = DownloadOptions { expected_size, force: false };
-        match runtime.block_on(fetch::download(&remote.image.link, &downloaded, options, |amount| {
-            reporter.emit(FlashPhaseDto::Downloading, amount);
-        })) {
-            Ok(()) | Err(fetch::Error::AlreadyExists { .. }) => {}
-            Err(e) => return Err(shared::format_error_chain(&e)),
+impl ActiveFlashGuard {
+    fn register(cancel: &watch::Sender<bool>) -> Self {
+        if let Ok(mut slot) = ACTIVE_FLASH.lock() {
+            *slot = Some(cancel.clone());
         }
+        Self(cancel.clone())
     }
-
-    let is_local = matches!(source, Source::Local { .. });
-    let prepared = if needs_image {
-        prepare_image(&downloaded, is_local, request.skip_verify, &mut reporter)?
-    } else {
-        Prepared::default()
-    };
-
-    if !prepared.verified {
-        reporter.drop_phase(FlashPhaseDto::Verifying);
-    }
-
-    let plan = PlanRequest {
-        source: &source,
-        prepared: &prepared,
-        extras: &extras,
-        via,
-        target: Path::new(&request.target),
-        sector_size,
-    }
-    .build()
-    .map_err(|e| shared::format_error_chain(&e))?;
-
-    plan.execute(|progress| reporter.flash_progress(progress))
-        .map_err(|e| shared::format_error_chain(&e))?;
-    reporter.emit(FlashPhaseDto::Completed, Amount::new(1, Some(1)));
-    Ok(())
 }
 
-fn prepare_image<F: FnMut(FlashEventDto)>(
+impl Drop for ActiveFlashGuard {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = ACTIVE_FLASH.lock()
+            && slot.as_ref().is_some_and(|active| active.same_channel(&self.0))
+        {
+            *slot = None;
+        }
+    }
+}
+
+pub(crate) fn cancel() -> bool {
+    if let Ok(slot) = ACTIVE_FLASH.lock()
+        && let Some(active) = slot.as_ref()
+    {
+        active.send_replace(true);
+        return true;
+    }
+    false
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum RunError {
+    Cancelled,
+    Failed(String),
+}
+
+struct FlashJob {
+    source: Source,
+    downloaded: PathBuf,
+    extras: Vec<(Role, PathBuf)>,
+    via: Option<FlashVia>,
+    sector_size: Option<SectorSize>,
+    target: PathBuf,
+    needs_image: bool,
+    needs_download: bool,
+    skip_verify: bool,
+}
+
+impl FlashJob {
+    fn from_request(request: FlashRequestDto) -> Result<Self, RunError> {
+        if request.target.trim().is_empty() {
+            return Err(RunError::Failed("target path must not be empty".to_owned()));
+        }
+
+        let arch = request.arch.map(Arch::from);
+        let filter = ImageFilter {
+            arch,
+            variant: request.variant.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            date: request.date.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        };
+        let source = Source::resolve(&request.source, &filter)
+            .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))?;
+        let downloaded = source
+            .cache_path()
+            .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))?;
+
+        let via = request.via.map(FlashVia::from);
+        let sector_size = request
+            .sector_size
+            .map(SectorSize::try_from)
+            .transpose()
+            .map_err(|e| RunError::Failed(e.to_string()))?;
+        let extras = request
+            .extras
+            .into_iter()
+            .map(|extra| (Role::from(extra.role), PathBuf::from(extra.path)))
+            .collect();
+
+        let needs_image = via.is_none_or(FlashVia::needs_image);
+        let needs_download =
+            needs_image && matches!(source, Source::Remote(_)) && !downloaded.is_file();
+
+        Ok(Self {
+            source,
+            downloaded,
+            extras,
+            via,
+            sector_size,
+            target: PathBuf::from(request.target),
+            needs_image,
+            needs_download,
+            skip_verify: request.skip_verify,
+        })
+    }
+
+    fn initial_steps(&self) -> Vec<FlashPhaseDto> {
+        build_steps(
+            &self.downloaded,
+            self.needs_image,
+            self.needs_download,
+            self.skip_verify,
+            self.via,
+        )
+    }
+
+    async fn execute<F: FnMut(FlashEventDto)>(
+        &self,
+        reporter: &mut Reporter<F>,
+    ) -> Result<(), RunError> {
+        reporter.emit(FlashPhaseDto::Preparing, Amount::default());
+        tokio::task::yield_now().await;
+
+        if self.needs_download
+            && let Source::Remote(remote) = &self.source
+        {
+            let expected_size = (remote.image.size > 0).then_some(remote.image.size);
+            reporter.emit(FlashPhaseDto::Downloading, Amount::new(0, expected_size));
+            let options = DownloadOptions {
+                expected_size,
+                force: false,
+            };
+            match fetch::download(&remote.image.link, &self.downloaded, options, |amount| {
+                reporter.emit(FlashPhaseDto::Downloading, amount);
+            })
+            .await
+            {
+                Ok(()) | Err(fetch::Error::AlreadyExists { .. }) => {}
+                Err(e) => return Err(RunError::Failed(shared::format_error_chain(&e))),
+            }
+        }
+
+        let is_local = matches!(self.source, Source::Local { .. });
+        let prepared = if self.needs_image {
+            prepare_image(&self.downloaded, is_local, self.skip_verify, reporter).await?
+        } else {
+            Prepared::default()
+        };
+
+        if !prepared.verified {
+            reporter.drop_phase(FlashPhaseDto::Verifying);
+        }
+
+        let plan = PlanRequest {
+            source: &self.source,
+            prepared: &prepared,
+            extras: &self.extras,
+            via: self.via,
+            target: &self.target,
+            sector_size: self.sector_size,
+        }
+        .build()
+        .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))?;
+
+        match plan
+            .execute(|progress| reporter.flash_progress(progress))
+            .await
+        {
+            Ok(()) => {
+                reporter.emit(FlashPhaseDto::Completed, Amount::new(1, Some(1)));
+                Ok(())
+            }
+            Err(err) => Err(RunError::Failed(shared::format_error_chain(&err))),
+        }
+    }
+}
+
+pub(crate) fn run<F: FnMut(FlashEventDto) -> bool>(
+    request: FlashRequestDto,
+    mut emit: F,
+) -> Result<(), RunError> {
+    let (cancel_tx, mut cancel_rx) = watch::channel(false);
+    let _guard = ActiveFlashGuard::register(&cancel_tx);
+
+    let job = FlashJob::from_request(request)?;
+    let mut reporter = Reporter::new(job.initial_steps(), |event| {
+        if !emit(event) {
+            cancel_tx.send_replace(true);
+        }
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| RunError::Failed(format!("failed to start async runtime: {e}")))?;
+
+    let outcome = runtime.block_on(async {
+        tokio::select! {
+            biased;
+            _ = cancel_rx.wait_for(|&cancelled| cancelled) => Err(RunError::Cancelled),
+            res = job.execute(&mut reporter) => res,
+        }
+    });
+    drop(runtime);
+
+    if matches!(outcome, Err(RunError::Cancelled)) {
+        reporter.emit_cancelled();
+    }
+    outcome
+}
+
+async fn prepare_image<F: FnMut(FlashEventDto)>(
     image: &Path,
     local: bool,
     skip_verify: bool,
     reporter: &mut Reporter<F>,
-) -> Result<Prepared, String> {
-    let options = PrepareOptions { force: false, skip_verify };
-    match flash::prepare(image, &options, |p| reporter.flash_progress(p)) {
+) -> Result<Prepared, RunError> {
+    let options = PrepareOptions {
+        force: false,
+        skip_verify,
+    };
+    match flash::prepare(image, &options, |p| reporter.flash_progress(p)).await {
         Ok(prepared) => Ok(prepared),
         Err(Error::Unverified { path }) if local => {
             log::warn!(
                 "local image {} has no checksum manifest; retrying without verification",
                 path.display()
             );
-            let fallback = PrepareOptions { force: false, skip_verify: true };
+            let fallback = PrepareOptions {
+                force: false,
+                skip_verify: true,
+            };
             flash::prepare(image, &fallback, |p| reporter.flash_progress(p))
-                .map_err(|e| shared::format_error_chain(&e))
+                .await
+                .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))
         }
-        Err(Error::Unverified { path }) => Err(format!(
+        Err(Error::Unverified { path }) => Err(RunError::Failed(format!(
             "`{}` is not covered by any checksum manifest; disable file checksum verification to continue",
             path.display()
-        )),
-        Err(e) => Err(shared::format_error_chain(&e)),
-    }
-}
-
-fn build_steps(
-    image: &Path,
-    needs_image: bool,
-    needs_download: bool,
-    skip_verify: bool,
-    via: Option<FlashVia>,
-) -> Vec<FlashPhaseDto> {
-    let mut steps = vec![FlashPhaseDto::Preparing];
-    if needs_download {
-        steps.push(FlashPhaseDto::Downloading);
-    }
-    if needs_image && Archive::new(image).is_some_and(|a| !a.extraction_dir().exists()) {
-        steps.push(FlashPhaseDto::Extracting);
-    }
-    if needs_image && !skip_verify {
-        steps.push(FlashPhaseDto::Verifying);
-    }
-    steps.push(FlashPhaseDto::Writing);
-    if via.is_none_or(|v| v.target_kind() == TargetKind::Block) {
-        steps.push(FlashPhaseDto::Syncing);
-    }
-    steps
-}
-
-struct Reporter<F> {
-    steps: Vec<FlashPhaseDto>,
-    sink: F,
-    last: Option<(FlashPhaseDto, u64, Option<u64>)>,
-    last_sent: Option<Instant>,
-}
-
-impl<F: FnMut(FlashEventDto)> Reporter<F> {
-    fn new(steps: Vec<FlashPhaseDto>, sink: F) -> Self {
-        Self { steps, sink, last: None, last_sent: None }
-    }
-
-    fn drop_phase(&mut self, phase: FlashPhaseDto) {
-        self.steps.retain(|&p| p != phase);
-    }
-
-    fn flash_progress(&mut self, progress: Progress) {
-        let phase = match progress.phase {
-            Phase::Extract => FlashPhaseDto::Extracting,
-            Phase::Verify => FlashPhaseDto::Verifying,
-            Phase::Write => FlashPhaseDto::Writing,
-            Phase::Sync => FlashPhaseDto::Syncing,
-        };
-        self.emit(phase, progress.amount);
-    }
-
-    fn emit(&mut self, phase: FlashPhaseDto, amount: Amount) {
-        let key = (phase, amount.done, amount.total);
-        if self.last == Some(key) {
-            return;
-        }
-        let phase_changed = self.last.is_none_or(|(prev, _, _)| prev != phase);
-        let immediate = phase_changed
-            || amount.total.is_some_and(|total| amount.done >= total)
-            || matches!(phase, FlashPhaseDto::Syncing | FlashPhaseDto::Completed);
-        let now = Instant::now();
-        if !immediate && self.last_sent.is_some_and(|prev| now.duration_since(prev) < PROGRESS_INTERVAL) {
-            return;
-        }
-
-        let (step_index, total_steps) = if phase == FlashPhaseDto::Completed {
-            let total = self.steps.len() as u32;
-            (total, total)
-        } else {
-            let idx = self.steps.iter().position(|&p| p == phase).unwrap_or_else(|| {
-                self.steps.push(phase);
-                self.steps.len() - 1
-            });
-            ((idx + 1) as u32, self.steps.len() as u32)
-        };
-        (self.sink)(FlashEventDto {
-            phase,
-            done_bytes: amount.done,
-            total_bytes: amount.total,
-            step_index,
-            total_steps,
-        });
-        self.last = Some(key);
-        self.last_sent = Some(now);
+        ))),
+        Err(e) => Err(RunError::Failed(shared::format_error_chain(&e))),
     }
 }
 
@@ -208,55 +252,72 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reporter_tracks_steps_drops_phase_and_flushes_terminal_updates() {
-        let steps = vec![
-            FlashPhaseDto::Preparing,
-            FlashPhaseDto::Verifying,
-            FlashPhaseDto::Writing,
-            FlashPhaseDto::Syncing,
-        ];
-        let mut events = Vec::new();
-        let mut reporter = Reporter::new(steps, |ev| events.push(ev));
-
-        reporter.emit(FlashPhaseDto::Preparing, Amount::default());
-        reporter.drop_phase(FlashPhaseDto::Verifying);
-        reporter.emit(FlashPhaseDto::Writing, Amount::new(1, Some(10)));
-        reporter.emit(FlashPhaseDto::Writing, Amount::new(2, Some(10))); // throttled
-        reporter.emit(FlashPhaseDto::Writing, Amount::new(10, Some(10))); // terminal flushed
-        reporter.emit(FlashPhaseDto::Syncing, Amount::default());
-        reporter.emit(FlashPhaseDto::Completed, Amount::new(1, Some(1)));
-
-        let summary: Vec<(FlashPhaseDto, u32, u32)> =
-            events.iter().map(|e| (e.phase, e.step_index, e.total_steps)).collect();
-        assert_eq!(
-            summary,
-            vec![
-                (FlashPhaseDto::Preparing, 1, 4),
-                (FlashPhaseDto::Writing, 2, 3),
-                (FlashPhaseDto::Writing, 2, 3),
-                (FlashPhaseDto::Syncing, 3, 3),
-                (FlashPhaseDto::Completed, 3, 3),
-            ]
-        );
-    }
-
-    #[test]
     fn prepare_image_falls_back_when_local_unverified_but_rejects_online_and_mismatches() {
         let dir = std::env::temp_dir().join(format!("bridge-flash-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let img = dir.join("disk.img");
         std::fs::write(&img, b"payload").unwrap();
 
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let mut reporter = Reporter::new(vec![FlashPhaseDto::Preparing], |_| {});
-        let local_ok = prepare_image(&img, true, false, &mut reporter).unwrap();
+        let local_ok = runtime
+            .block_on(prepare_image(&img, true, false, &mut reporter))
+            .unwrap();
         assert!(!local_ok.verified);
 
-        let online_err = prepare_image(&img, false, false, &mut reporter).unwrap_err();
-        assert!(online_err.contains("not covered by any checksum manifest"), "{online_err}");
+        let online_err = runtime
+            .block_on(prepare_image(&img, false, false, &mut reporter))
+            .unwrap_err();
+        assert!(
+            matches!(online_err, RunError::Failed(msg) if msg.contains("not covered by any checksum manifest"))
+        );
 
         std::fs::write(dir.join("disk.img.sha256sum"), format!("{}\n", "0".repeat(64))).unwrap();
-        let mismatch_err = prepare_image(&img, true, false, &mut reporter).unwrap_err();
-        assert!(mismatch_err.contains("sha256"), "{mismatch_err}");
+        let mismatch_err = runtime
+            .block_on(prepare_image(&img, true, false, &mut reporter))
+            .unwrap_err();
+        assert!(matches!(mismatch_err, RunError::Failed(msg) if msg.contains("sha256")));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_stops_cleanly_and_emits_cancelled() {
+        let dir = std::env::temp_dir().join(format!("bridge-flash-cancel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = dir.join("disk.img");
+        std::fs::write(&img, b"payload").unwrap();
+
+        let request = FlashRequestDto {
+            source: img.to_string_lossy().into_owned(),
+            target: dir.join("target.bin").to_string_lossy().into_owned(),
+            arch: None,
+            variant: None,
+            date: None,
+            via: None,
+            extras: Vec::new(),
+            sector_size: None,
+            skip_verify: false,
+        };
+
+        let mut events = Vec::new();
+        let outcome = run(request, |ev| {
+            if ev.phase == FlashPhaseDto::Preparing {
+                assert!(cancel());
+            }
+            events.push(ev);
+            true
+        });
+
+        assert_eq!(outcome, Err(RunError::Cancelled));
+        assert_eq!(
+            events.iter().map(|e| e.phase).collect::<Vec<_>>(),
+            vec![FlashPhaseDto::Preparing, FlashPhaseDto::Cancelled]
+        );
+        assert!(!cancel());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

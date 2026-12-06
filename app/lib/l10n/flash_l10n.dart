@@ -101,6 +101,8 @@ extension FlashPhaseL10n on FlashPhase {
       FlashPhase.verifying => l10n.flashPhaseVerifying,
       FlashPhase.writing => l10n.flashPhaseWriting,
       FlashPhase.syncing => l10n.flashPhaseSyncing,
+      FlashPhase.cancelling => l10n.flashPhaseCancelling,
+      FlashPhase.cancelled => l10n.flashPhaseCancelled,
       FlashPhase.completed => l10n.flashPhaseCompleted,
       FlashPhase.failed => l10n.flashPhaseFailed,
     };

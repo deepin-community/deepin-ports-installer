@@ -9,7 +9,7 @@ use shared::catalog::{FlashVia, ImageFilter, Role, date};
 use shared::flash::{self, FlashPlan, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
 
 use crate::cli::ImageFilterArgs;
-use crate::render;
+use crate::{render, signal};
 
 #[derive(Debug, Args)]
 pub struct FlashArgs {
@@ -65,7 +65,7 @@ impl FlashArgs {
         }
     }
 
-    fn prepare_image(&self, downloaded: &Path, quiet: bool) -> Result<Prepared> {
+    async fn prepare_image(&self, downloaded: &Path, quiet: bool) -> Result<Prepared> {
         ensure!(
             downloaded.is_file(),
             "{} has not been downloaded yet; run `deepin-ports-installer-cli download {}` first",
@@ -83,7 +83,8 @@ impl FlashArgs {
         let mut bar = render::PhaseBar::new(quiet);
         let prepared = flash::prepare(downloaded, &options, |progress| {
             bar.update_flash(&progress);
-        });
+        })
+        .await;
         bar.finish_and_clear();
 
         let prepared = match prepared {
@@ -150,51 +151,55 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
         return Ok(());
     }
 
-    let prepared = if needs_image {
-        args.prepare_image(&downloaded, quiet)?
-    } else {
-        Prepared::default()
-    };
+    signal::run_until_ctrl_c(async {
+        let prepared = if needs_image {
+            args.prepare_image(&downloaded, quiet).await?
+        } else {
+            Prepared::default()
+        };
 
-    let plan = match (PlanRequest {
-        source: &source,
-        prepared: &prepared,
-        extras: &args.extras,
-        via: args.via,
-        target: &args.target,
-        sector_size: requested_sector_size,
+        let plan = match (PlanRequest {
+            source: &source,
+            prepared: &prepared,
+            extras: &args.extras,
+            via: args.via,
+            target: &args.target,
+            sector_size: requested_sector_size,
+        })
+        .build()
+        {
+            Ok(plan) => plan,
+            Err(flash::Error::MissingFlashVia) => {
+                bail!("cannot infer write method from the prepared artifacts; specify `--via`")
+            }
+            Err(flash::Error::MissingExtra { via, role }) => {
+                bail!("`{via}` requires extra `{role}` file; pass `--extra {role}=<PATH>`")
+            }
+            Err(flash::Error::UnsupportedSectorSize { via }) => {
+                bail!("`{via}` does not use GPT partitioning, so `--sector-size` is not supported")
+            }
+            Err(err) => return Err(err).context("failed to plan the flash job"),
+        };
+
+        println!("via: {}", plan.via);
+        if plan.via.supports_sector_size() {
+            println!("sector-size: {}", plan.sector_size);
+        }
+        print_plan_extras(&plan);
+
+        let mut bar = render::PhaseBar::new(quiet);
+        let result = plan
+            .execute(|progress| {
+                bar.update_flash(&progress);
+            })
+            .await;
+        bar.finish_and_clear();
+        result.context("failed to write the image to the target device")?;
+
+        log::info!("wrote {}", plan.target.display());
+
+        Ok(())
     })
-    .build()
-    {
-        Ok(plan) => plan,
-        Err(flash::Error::MissingFlashVia) => {
-            bail!("cannot infer write method from the prepared artifacts; specify `--via`")
-        }
-        Err(flash::Error::MissingExtra { via, role }) => {
-            bail!("`{via}` requires extra `{role}` file; pass `--extra {role}=<PATH>`")
-        }
-        Err(flash::Error::UnsupportedSectorSize { via }) => {
-            bail!("`{via}` does not use GPT partitioning, so `--sector-size` is not supported")
-        }
-        Err(err) => return Err(err).context("failed to plan the flash job"),
-    };
-
-    println!("via: {}", plan.via);
-    if plan.via.supports_sector_size() {
-        println!("sector-size: {}", plan.sector_size);
-    }
-    print_plan_extras(&plan);
-
-    let mut bar = render::PhaseBar::new(quiet);
-    let result = plan.execute(|progress| {
-        bar.update_flash(&progress);
-    });
-    bar.finish_and_clear();
-    result.context("failed to write the image to the target device")?;
-
-    log::info!("wrote {}", plan.target.display());
-
-    Ok(())
 }
 
 fn print_source(source: &Source, local_path: &Path) {

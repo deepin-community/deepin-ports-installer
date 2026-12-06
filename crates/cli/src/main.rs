@@ -2,6 +2,7 @@ mod cli;
 mod commands;
 mod logging;
 mod render;
+mod signal;
 
 use std::process::ExitCode;
 
@@ -17,6 +18,10 @@ fn main() -> ExitCode {
 
     match commands::run(cli) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(err) if err.chain().any(|cause| cause.is::<signal::Cancelled>()) => {
+            log::warn!("cancelled");
+            signal::exit_code()
+        }
         Err(err) => {
             log::error!("{err:#}");
             ExitCode::FAILURE
