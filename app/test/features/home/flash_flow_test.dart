@@ -4,9 +4,11 @@ import 'dart:ui';
 import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
+import 'package:deepin_ports_installer/features/home/widgets/flash_error_dialog.dart';
 import 'package:deepin_ports_installer/features/home/widgets/flash_progress_bar.dart';
 import 'package:deepin_ports_installer/rust/api.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_confetti/flutter_confetti.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -25,11 +27,7 @@ void main() {
     setDesktopWindowSize(tester);
     final api = initMockRustApi();
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: DeepinPortsInstallerApp(),
-      ),
-    );
+    await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
     await tester.pumpAndSettle();
 
     // Tapping Select target before selecting a device prompts user without opening dialog.
@@ -76,7 +74,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(FlashProgressBar), findsOneWidget);
-    expect(find.text('Flashed VisionFive 2 to Mock USB Drive.'), findsOneWidget);
+    expect(
+      find.text('Flashed VisionFive 2 to Mock USB Drive.'),
+      findsOneWidget,
+    );
     expect(api.flashRequests, hasLength(1));
     expect(api.flashRequests.single.source, 'visionfive-2');
     expect(api.flashRequests.single.target, '/dev/sdb');
@@ -96,11 +97,7 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(
-        ProviderScope(
-          child: DeepinPortsInstallerApp(),
-        ),
-      );
+      await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);
@@ -123,7 +120,10 @@ void main() {
       await tester.pump();
 
       expect(find.byType(Confetti), findsNWidgets(2));
-      expect(find.text('Flashed VisionFive 2 to Mock USB Drive.'), findsOneWidget);
+      expect(
+        find.text('Flashed VisionFive 2 to Mock USB Drive.'),
+        findsOneWidget,
+      );
 
       await tester.pumpAndSettle();
       expect(find.byType(Confetti), findsNothing);
@@ -140,11 +140,7 @@ void main() {
       }
     });
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: DeepinPortsInstallerApp(),
-      ),
-    );
+    await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
     await tester.pumpAndSettle();
 
     await selectDefaultDeviceAndTarget(tester);
@@ -180,11 +176,10 @@ void main() {
         verifyFiles: false,
       );
 
-      final statuses = (await core
-              .flash(device: device, target: target)
-              .toList())
-          .map((e) => e.getOrThrow())
-          .toList();
+      final statuses =
+          (await core.flash(device: device, target: target).toList())
+              .map((e) => e.getOrThrow())
+              .toList();
 
       expect(statuses.last.phase.isActive, isFalse);
       expect(api.flashRequests, hasLength(1));
@@ -211,9 +206,7 @@ void main() {
         });
 
         await tester.pumpWidget(
-          ProviderScope(
-            child: DeepinPortsInstallerApp(locale: locale),
-          ),
+          ProviderScope(child: DeepinPortsInstallerApp(locale: locale)),
         );
         await tester.pumpAndSettle();
 
@@ -259,11 +252,7 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(
-        ProviderScope(
-          child: DeepinPortsInstallerApp(),
-        ),
-      );
+      await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);
@@ -343,4 +332,140 @@ void main() {
       );
     },
   );
+
+  for (final (
+        locale,
+        flashLabel,
+        expectedPhaseLabel,
+        expectedCopyLabel,
+        expectedCopiedLabel,
+      )
+      in [
+        (const Locale('en'), 'Flash!', 'Failed', 'Copy', 'Copied'),
+        (const Locale('zh'), '开始刷写', '刷写失败', '复制', '已复制'),
+      ]) {
+    testWidgets(
+      'clicking failed progress bar opens error details dialog with copy support (${locale.languageCode})',
+      (tester) async {
+        setDesktopWindowSize(tester);
+        const rawError =
+            'failed to write image to /dev/sdb\nCaused by:\n    Permission denied (os error 13)';
+
+        String? copiedText;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copiedText = (call.arguments as Map)['text'] as String?;
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          );
+        });
+
+        final controller = StreamController<FlashEventDto>();
+        initMockRustApi(onFlash: (_) => controller.stream);
+        addTearDown(() {
+          if (!controller.isClosed) {
+            unawaited(controller.close());
+          }
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(child: DeepinPortsInstallerApp(locale: locale)),
+        );
+        await tester.pumpAndSettle();
+
+        await selectDefaultDeviceAndTarget(
+          tester,
+          isZh: locale.languageCode == 'zh',
+        );
+
+        await tester.tap(find.text(flashLabel));
+        await tester.pump();
+
+        controller.add(
+          FlashEventDto(
+            phase: FlashPhaseDto.writing,
+            doneBytes: BigInt.from(40),
+            totalBytes: BigInt.from(100),
+            stepIndex: 2,
+            totalSteps: 3,
+          ),
+        );
+        await tester.pump();
+
+        controller.addError(AnyhowException(rawError));
+        await controller.close();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsOneWidget);
+
+        // Simulate the SnackBar disappearing after timeout/dismissal.
+        ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+            .hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+
+        final barFinder = find.byType(FlashProgressBar);
+        expect(barFinder, findsOneWidget);
+
+        // Hover failed progress bar: shows phase label without extra hint text.
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(tester.getCenter(barFinder));
+        await tester.pumpAndSettle();
+        expect(find.text(expectedPhaseLabel), findsOneWidget);
+
+        // Click progress bar to open simplified error details dialog.
+        await tester.tap(barFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppDialog), findsOneWidget);
+        expect(find.byType(FlashErrorDialogContent), findsOneWidget);
+        expect(find.text(rawError), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(FlashErrorDialogContent),
+            matching: find.byIcon(Icons.error_rounded),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(FlashErrorDialogContent),
+            matching: find.text('2/3'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(FlashErrorDialogContent),
+            matching: find.byType(FilledButton),
+          ),
+          findsNothing,
+        );
+
+        // Copy raw error text and verify transient copied feedback resets cleanly.
+        await tester.tap(find.text(expectedCopyLabel));
+        await tester.pump();
+        expect(copiedText, rawError);
+        expect(find.text(expectedCopiedLabel), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text(expectedCopyLabel), findsOneWidget);
+
+        // Dismiss dialog via barrier tap.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialog), findsNothing);
+      },
+    );
+  }
 }

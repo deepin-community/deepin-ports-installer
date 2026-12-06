@@ -78,8 +78,11 @@ class FlashNotifier extends Notifier<FlashStatus?> {
     }
 
     final core = ref.read(installerCoreProvider);
-    return _runFlash(core, device: device, target: target)
-        .onFailure(logAppError);
+    return _runFlash(
+      core,
+      device: device,
+      target: target,
+    ).onFailure(logAppError);
   }
 
   Future<void> cancelFlash({
@@ -119,43 +122,37 @@ class FlashNotifier extends Notifier<FlashStatus?> {
       );
     } catch (error, stackTrace) {
       _active = null;
-      return Failure(
-        error is AppError
-            ? error
-            : FlashError('$error', cause: error, stackTrace: stackTrace),
-      );
+      final flashError = error is AppError
+          ? error
+          : FlashError('$error', cause: error, stackTrace: stackTrace);
+      state = _statusWithPhase(FlashPhase.failed, message: flashError.message);
+      return Failure(flashError);
     }
 
     late final StreamSubscription<AppResult<FlashStatus>> subscription;
-    subscription = stream.listen(
-      (event) {
-        if (active.completer.isCompleted) return;
-        event.fold(
-          (status) {
-            state = switch (status.phase) {
-              FlashPhase.cancelled => _statusWithPhase(
-                FlashPhase.cancelled,
-                incoming: status,
-                message: status.message,
-              ),
-              _ when active.cancelRequested && status.phase.isActive =>
-                _statusWithPhase(FlashPhase.cancelling, incoming: status),
-              _ => status,
-            };
-          },
-          (error) {
-            _active = null;
-            state = _statusWithPhase(
-              FlashPhase.failed,
-              message: error.message,
-            );
-            active.completer.complete(Failure(error));
-            unawaited(subscription.cancel());
-          },
-        );
-      },
-      onDone: () => _finishOnDone(active),
-    );
+    subscription = stream.listen((event) {
+      if (active.completer.isCompleted) return;
+      event.fold(
+        (status) {
+          state = switch (status.phase) {
+            FlashPhase.cancelled => _statusWithPhase(
+              FlashPhase.cancelled,
+              incoming: status,
+              message: status.message,
+            ),
+            _ when active.cancelRequested && status.phase.isActive =>
+              _statusWithPhase(FlashPhase.cancelling, incoming: status),
+            _ => status,
+          };
+        },
+        (error) {
+          _active = null;
+          state = _statusWithPhase(FlashPhase.failed, message: error.message);
+          active.completer.complete(Failure(error));
+          unawaited(subscription.cancel());
+        },
+      );
+    }, onDone: () => _finishOnDone(active));
     active.subscription = subscription;
     return active.completer.future;
   }
@@ -173,11 +170,9 @@ class FlashNotifier extends Notifier<FlashStatus?> {
         state = cancelled;
         active.completer.complete(const Success(cancelled));
       } else {
-        active.completer.complete(
-          const Failure(
-            FlashError('Flash operation ended without reporting a status.'),
-          ),
-        );
+        const msg = 'Flash operation ended without reporting a status.';
+        state = const FlashStatus(phase: FlashPhase.failed, message: msg);
+        active.completer.complete(const Failure(FlashError(msg)));
       }
       return;
     }

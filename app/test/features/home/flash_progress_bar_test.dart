@@ -30,11 +30,7 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(
-        ProviderScope(
-          child: DeepinPortsInstallerApp(),
-        ),
-      );
+      await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);
@@ -272,6 +268,85 @@ void main() {
       expect(find.text('6/6'), findsOneWidget);
       expect(find.text('进行中'), findsOneWidget);
       expect(find.byIcon(Icons.sync_rounded), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'FlashProgressBar supports clickable error mode without hint text and hides bubble on tap',
+    (tester) async {
+      var tapCount = 0;
+
+      Future<void> pumpFailedBar({
+        required Locale locale,
+        VoidCallback? onTap,
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            locale: locale,
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  const Spacer(),
+                  FlashProgressBar(
+                    status: const FlashStatus(
+                      phase: FlashPhase.failed,
+                      progress: 0.45,
+                      stepIndex: 2,
+                      totalSteps: 4,
+                      message: 'Write failed on /dev/sdb',
+                    ),
+                    onTap: onTap,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // Without onTap: uses basic cursor.
+      await pumpFailedBar(locale: const Locale('en'));
+      final mouseRegionFinder = find.descendant(
+        of: find.byType(FlashProgressBar),
+        matching: find.byType(MouseRegion),
+      );
+      expect(
+        tester.widget<MouseRegion>(mouseRegionFinder.first).cursor,
+        SystemMouseCursors.basic,
+      );
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byType(FlashProgressBar)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed'), findsOneWidget);
+      expect(find.text('Click to view error details'), findsNothing);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+
+      // With onTap (en): uses click cursor, shows no hint line, hides bubble on tap, invokes onTap.
+      await pumpFailedBar(locale: const Locale('en'), onTap: () => tapCount++);
+      expect(
+        tester.widget<MouseRegion>(mouseRegionFinder.first).cursor,
+        SystemMouseCursors.click,
+      );
+
+      await mouse.moveTo(tester.getCenter(find.byType(FlashProgressBar)));
+      await tester.pumpAndSettle();
+      expect(find.text('Failed'), findsOneWidget);
+      expect(find.text('Click to view error details'), findsNothing);
+
+      await tester.tap(find.byType(FlashProgressBar));
+      await tester.pumpAndSettle();
+      expect(tapCount, 1);
+      expect(find.text('Failed'), findsNothing);
     },
   );
 }

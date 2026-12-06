@@ -11,6 +11,7 @@ import '../device_identify/device_identify_dialog.dart';
 import '../target_select/target_select_dialog.dart';
 import 'widgets/cancel_flash_dialog.dart';
 import 'widgets/confetti_launcher.dart';
+import 'widgets/flash_error_dialog.dart';
 import 'widgets/flash_progress_bar.dart';
 import 'widgets/flash_wizard.dart';
 import 'widgets/window_close_guard.dart';
@@ -33,6 +34,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _confetti = SuccessConfettiLauncher();
   bool _isExiting = false;
   bool _isCancelDialogOpen = false;
+  bool _isErrorDialogOpen = false;
   bool _isSnackBarVisible = false;
   int _snackBarToken = 0;
 
@@ -133,6 +135,17 @@ class _HomePageState extends ConsumerState<HomePage> {
     await ref.read(flashProvider.notifier).cancelFlash();
   }
 
+  Future<void> _openErrorDialog(FlashStatus status) async {
+    if (_isErrorDialogOpen || _isExiting) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _isErrorDialogOpen = true;
+    try {
+      await showFlashErrorDialog(context, status: status);
+    } finally {
+      _isErrorDialogOpen = false;
+    }
+  }
+
   void _showMessage(String message) {
     final token = ++_snackBarToken;
     setState(() => _isSnackBarVisible = true);
@@ -151,6 +164,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final flashStatus = ref.watch(flashProvider);
     final isFlashing = flashStatus?.phase.isActive ?? false;
     final isCancelling = flashStatus?.phase == FlashPhase.cancelling;
+    final canInspectError =
+        flashStatus != null &&
+        flashStatus.phase == FlashPhase.failed &&
+        flashStatus.message.trim().isNotEmpty;
 
     return FlashWindowCloseGuard(
       window: widget.window,
@@ -185,6 +202,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               child: FlashProgressBar(
                 status: flashStatus,
                 suppressBubble: _isSnackBarVisible,
+                onTap: canInspectError
+                    ? () => _openErrorDialog(flashStatus)
+                    : null,
               ),
             ),
           ],

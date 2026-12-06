@@ -15,10 +15,12 @@ class FlashProgressBar extends StatefulWidget {
     super.key,
     required this.status,
     this.suppressBubble = false,
+    this.onTap,
   });
 
   final FlashStatus? status;
   final bool suppressBubble;
+  final VoidCallback? onTap;
 
   @override
   State<FlashProgressBar> createState() => _FlashProgressBarState();
@@ -80,6 +82,18 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
     if (_controller.isShowing) {
       _controller.hide();
     }
+  }
+
+  void _handleTap() {
+    final onTap = widget.onTap;
+    if (onTap == null) return;
+    if (_isHovered) {
+      setState(() => _isHovered = false);
+    }
+    if (_controller.isShowing) {
+      _controller.hide();
+    }
+    onTap();
   }
 
   Color _fillColorFor(AppPalette palette, FlashPhase phase) {
@@ -160,45 +174,53 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
         ? '${(effectiveProgress * 100).round()}%'
         : l10n.flashProgressIndeterminate;
 
+    final isClickable = widget.onTap != null;
+
     return MouseRegion(
-      cursor: SystemMouseCursors.basic,
+      cursor: isClickable ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (event) => _updateHoverGeometry(event.position),
       onHover: (event) => _updateHoverGeometry(event.position),
       onExit: (_) => _handleExit(),
       child: Semantics(
         label: phaseLabel,
         value: progressText,
-        child: SizedBox(
-          height: 18,
-          width: double.infinity,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              height: _isHovered ? 8 : 6,
-              width: double.infinity,
-              color: palette.surfaceActive,
-              child: effectiveProgress == null
-                  ? LinearProgressIndicator(
-                      minHeight: 8,
-                      backgroundColor: Colors.transparent,
-                      valueColor: AlwaysStoppedAnimation<Color>(fillColor),
-                    )
-                  : TweenAnimationBuilder<double>(
-                      tween: Tween<double>(end: effectiveProgress),
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOut,
-                      builder: (context, value, _) {
-                        return Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: value.clamp(0.0, 1.0),
-                            heightFactor: 1,
-                            child: ColoredBox(color: fillColor),
-                          ),
-                        );
-                      },
-                    ),
+        button: isClickable,
+        onTap: isClickable ? _handleTap : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: isClickable ? _handleTap : null,
+          child: SizedBox(
+            height: 18,
+            width: double.infinity,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                height: _isHovered ? 8 : 6,
+                width: double.infinity,
+                color: palette.surfaceActive,
+                child: effectiveProgress == null
+                    ? LinearProgressIndicator(
+                        minHeight: 8,
+                        backgroundColor: Colors.transparent,
+                        valueColor: AlwaysStoppedAnimation<Color>(fillColor),
+                      )
+                    : TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: effectiveProgress),
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOut,
+                        builder: (context, value, _) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: value.clamp(0.0, 1.0),
+                              heightFactor: 1,
+                              child: ColoredBox(color: fillColor),
+                            ),
+                          );
+                        },
+                      ),
+              ),
             ),
           ),
         ),
@@ -220,10 +242,16 @@ class _ProgressBubbleContent extends StatelessWidget {
 
   Widget _buildStatusIndicator(AppPalette palette) {
     final (icon, color) = switch (status.phase) {
-      FlashPhase.preparing => (Icons.hourglass_top_rounded, palette.textInverse),
+      FlashPhase.preparing => (
+        Icons.hourglass_top_rounded,
+        palette.textInverse,
+      ),
       FlashPhase.downloading => (Icons.download_rounded, palette.textInverse),
       FlashPhase.extracting => (Icons.unarchive_rounded, palette.textInverse),
-      FlashPhase.verifying => (Icons.verified_user_rounded, palette.textInverse),
+      FlashPhase.verifying => (
+        Icons.verified_user_rounded,
+        palette.textInverse,
+      ),
       FlashPhase.writing => (Icons.bolt_rounded, palette.textInverse),
       FlashPhase.syncing => (Icons.sync_rounded, palette.textInverse),
       FlashPhase.cancelling => (Icons.hourglass_top_rounded, palette.warning),
@@ -291,7 +319,9 @@ class _ProgressBubbleContent extends StatelessWidget {
                             ),
                             style: TextStyle(
                               fontSize: 12,
-                              color: palette.textInverse.withValues(alpha: 0.72),
+                              color: palette.textInverse.withValues(
+                                alpha: 0.72,
+                              ),
                             ),
                           ),
                       ],
@@ -337,10 +367,7 @@ class _ProgressBubbleLayoutDelegate extends MultiChildLayoutDelegate {
       _BubbleSlot.bubble,
       BoxConstraints.loose(size),
     );
-    final tailSize = layoutChild(
-      _BubbleSlot.tail,
-      BoxConstraints.loose(size),
-    );
+    final tailSize = layoutChild(_BubbleSlot.tail, BoxConstraints.loose(size));
 
     const margin = 8.0;
     const gap = 6.0;
@@ -353,8 +380,10 @@ class _ProgressBubbleLayoutDelegate extends MultiChildLayoutDelegate {
     final bubbleY = math.max(margin, tailY - bubbleSize.height + 1.0);
 
     final minTailX = bubbleX + 8.0;
-    final maxTailX =
-        math.max(minTailX, bubbleX + bubbleSize.width - tailSize.width - 8.0);
+    final maxTailX = math.max(
+      minTailX,
+      bubbleX + bubbleSize.width - tailSize.width - 8.0,
+    );
     final tailX = (pointerX - tailSize.width / 2).clamp(minTailX, maxTailX);
 
     positionChild(_BubbleSlot.bubble, Offset(bubbleX, bubbleY));

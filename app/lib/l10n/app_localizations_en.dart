@@ -54,6 +54,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closeCancelDialogLabel => 'Close cancellation dialog';
 
   @override
+  String get closeErrorDialogLabel => 'Close error details dialog';
+
+  @override
+  String get copyErrorLabel => 'Copy';
+
+  @override
+  String get copiedLabel => 'Copied';
+
+  @override
   String get archTabAll => 'All';
 
   @override

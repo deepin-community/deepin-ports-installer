@@ -54,6 +54,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get closeCancelDialogLabel => '关闭取消确认弹窗';
 
   @override
+  String get closeErrorDialogLabel => '关闭错误详情弹窗';
+
+  @override
+  String get copyErrorLabel => '复制';
+
+  @override
+  String get copiedLabel => '已复制';
+
+  @override
   String get archTabAll => '全部';
 
   @override

@@ -183,6 +183,24 @@ abstract class AppLocalizations {
   /// **'Close cancellation dialog'**
   String get closeCancelDialogLabel;
 
+  /// No description provided for @closeErrorDialogLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close error details dialog'**
+  String get closeErrorDialogLabel;
+
+  /// No description provided for @copyErrorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copyErrorLabel;
+
+  /// No description provided for @copiedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get copiedLabel;
+
   /// No description provided for @archTabAll.
   ///
   /// In en, this message translates to:
