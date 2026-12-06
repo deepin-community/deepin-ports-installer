@@ -8,12 +8,12 @@ class AppDialog extends StatelessWidget {
   const AppDialog({
     super.key,
     required this.width,
-    required this.height,
+    this.height,
     required this.child,
   });
 
   final double width;
-  final double height;
+  final double? height;
   final Widget child;
 
   @override
@@ -47,7 +47,7 @@ class AppDialog extends StatelessWidget {
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   required double width,
-  required double height,
+  double? height,
   required WidgetBuilder contentBuilder,
   required String barrierLabel,
 }) {

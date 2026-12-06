@@ -20,6 +20,7 @@ class FlashWizard extends StatelessWidget {
     required this.onSelectDevice,
     required this.onSelectTarget,
     required this.onFlash,
+    required this.onCancel,
   });
 
   final SelectedDevice? device;
@@ -31,6 +32,7 @@ class FlashWizard extends StatelessWidget {
   final VoidCallback onSelectDevice;
   final VoidCallback onSelectTarget;
   final VoidCallback onFlash;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -122,32 +124,11 @@ class FlashWizard extends StatelessWidget {
                           semanticsLabel: l10n.startFlashingSemantics,
                           child: ShakeBox(
                             key: flashShakeKey,
-                            child: SizedBox(
-                              width: 172,
-                              height: 40,
-                              child: FilledButton.icon(
-                                onPressed: isFlashing ? null : onFlash,
-                                icon: isFlashing
-                                    ? const SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.bolt_rounded, size: 16),
-                                label: Text(
-                                  isCancelling
-                                      ? l10n.cancellingButtonLabel
-                                      : (isFlashing
-                                            ? l10n.flashingButtonLabel
-                                            : l10n.flashButtonLabel),
-                                ),
-                                style: FilledButton.styleFrom(
-                                  shape: const StadiumBorder(),
-                                  elevation: 2,
-                                ),
-                              ),
+                            child: _FlashActionButton(
+                              isFlashing: isFlashing,
+                              isCancelling: isCancelling,
+                              onFlash: onFlash,
+                              onCancel: onCancel,
                             ),
                           ),
                         ),
@@ -252,6 +233,89 @@ class _StepSelectButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
+}
+
+class _FlashActionButton extends StatefulWidget {
+  const _FlashActionButton({
+    required this.isFlashing,
+    required this.isCancelling,
+    required this.onFlash,
+    required this.onCancel,
+  });
+
+  final bool isFlashing;
+  final bool isCancelling;
+  final VoidCallback onFlash;
+  final VoidCallback onCancel;
+
+  @override
+  State<_FlashActionButton> createState() => _FlashActionButtonState();
+}
+
+class _FlashActionButtonState extends State<_FlashActionButton> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final showCancel = widget.isFlashing && !widget.isCancelling && _isHovered;
+
+    final ButtonStyle style;
+    if (showCancel) {
+      style = FilledButton.styleFrom(
+        backgroundColor: palette.danger,
+        foregroundColor: palette.textInverse,
+        shape: const StadiumBorder(),
+        elevation: 2,
+      );
+    } else if (widget.isFlashing && !widget.isCancelling) {
+      style = FilledButton.styleFrom(
+        backgroundColor: palette.surfaceHover,
+        foregroundColor: palette.textFaint,
+        shape: const StadiumBorder(),
+        elevation: 0,
+      );
+    } else {
+      style = FilledButton.styleFrom(
+        shape: const StadiumBorder(),
+        elevation: 2,
+      );
+    }
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: SizedBox(
+        width: 172,
+        height: 40,
+        child: FilledButton.icon(
+          onPressed: widget.isCancelling
+              ? null
+              : (widget.isFlashing ? widget.onCancel : widget.onFlash),
+          icon: showCancel
+              ? const Icon(Icons.close_rounded, size: 16)
+              : (widget.isFlashing
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.bolt_rounded, size: 16)),
+          label: Text(
+            widget.isCancelling
+                ? l10n.cancellingButtonLabel
+                : (showCancel
+                      ? l10n.cancelFlashButtonLabel
+                      : (widget.isFlashing
+                            ? l10n.flashingButtonLabel
+                            : l10n.flashButtonLabel)),
+          ),
+          style: style,
+        ),
       ),
     );
   }

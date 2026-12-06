@@ -1149,7 +1149,7 @@ void main() {
       );
       expect(
         tester.widget<ButtonStyleButton>(flashBtnFinder).onPressed,
-        isNull,
+        isNotNull,
       );
       expect(
         tester
@@ -2623,7 +2623,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(request.cancelled, isFalse);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
     },
   );
 
@@ -2694,7 +2694,7 @@ void main() {
       );
       await tester.pump();
 
-      // 1. Trigger close -> shows confirmation dialog; Keep flashing cancels close.
+      // 1. Trigger close -> shows app-styled confirmation dialog; Keep flashing cancels close.
       final keepRequest = _FakeEventRequest();
       final firstCloseFuture = fakeWindow.dispatchEvent(
         WindowCloseRequestedEvent(windowId: 1, request: keepRequest),
@@ -2702,6 +2702,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
+      expect(find.byType(AppDialog), findsOneWidget);
       expect(find.text('Cancel flashing and exit?'), findsOneWidget);
       expect(
         find.text(
@@ -2739,6 +2740,121 @@ void main() {
       expect(
         container.read(flashProvider)?.phase,
         FlashPhase.cancelled,
+      );
+    },
+  );
+
+  testWidgets(
+    'flash button allows cancelling during active flash with confirmation dialog and cancelling state',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final controller = StreamController<FlashEventDto>();
+      final api = initMockRustApi(
+        onFlash: (_) => controller.stream,
+        onCancelFlash: () => true,
+      );
+      addTearDown(() {
+        if (!controller.isClosed) {
+          unawaited(controller.close());
+        }
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: DeepinPortsInstallerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select device'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select target'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mock USB Drive'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Flash!'));
+      await tester.pump();
+
+      controller.add(
+        FlashEventDto(
+          phase: FlashPhaseDto.writing,
+          doneBytes: BigInt.from(40),
+          totalBytes: BigInt.from(100),
+          stepIndex: 2,
+          totalSteps: 3,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Flashing...'), findsOneWidget);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+
+      await mouse.moveTo(tester.getCenter(find.text('Flashing...')));
+      await tester.pump();
+      expect(find.text('Cancel'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AppDialog), findsOneWidget);
+      expect(find.text('Cancel flashing?'), findsOneWidget);
+
+      await tester.tap(find.text('Keep flashing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AppDialog), findsNothing);
+      expect(api.cancelFlashCalls, 0);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Stop flashing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(api.cancelFlashCalls, 1);
+      expect(find.text('Cancelling...'), findsOneWidget);
+      final cancellingBtnFinder = find.ancestor(
+        of: find.text('Cancelling...'),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      );
+      expect(
+        tester.widget<ButtonStyleButton>(cancellingBtnFinder).onPressed,
+        isNull,
+      );
+
+      controller.add(
+        FlashEventDto(
+          phase: FlashPhaseDto.cancelled,
+          doneBytes: BigInt.from(40),
+          totalBytes: BigInt.from(100),
+          stepIndex: 2,
+          totalSteps: 3,
+        ),
+      );
+      await controller.close();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Flash!'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Flashing cancelled.'),
+        ),
+        findsOneWidget,
       );
     },
   );

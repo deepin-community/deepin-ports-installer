@@ -51,6 +51,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get closeTargetDialogLabel => '关闭目标设备弹窗';
 
   @override
+  String get closeCancelDialogLabel => '关闭取消确认弹窗';
+
+  @override
   String get archTabAll => '全部';
 
   @override
@@ -317,10 +320,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashingButtonLabel => '刷写中...';
 
   @override
+  String get cancelFlashButtonLabel => '取消刷写';
+
+  @override
   String get cancellingButtonLabel => '取消中...';
 
   @override
   String get flashCancelledMessage => '已取消刷写。';
+
+  @override
+  String get cancelConfirmTitle => '取消刷写？';
+
+  @override
+  String get cancelConfirmMessage => '安装任务正在进行中。现在取消将安全中止操作并清理临时文件。';
+
+  @override
+  String get cancelConfirmWritingMessage =>
+      '正在向目标设备写入数据。现在取消将安全中止写入，目标设备可能处于未完成状态。';
+
+  @override
+  String get cancelConfirmStopFlashing => '中止刷写';
 
   @override
   String get exitConfirmTitle => '取消刷写并退出？';

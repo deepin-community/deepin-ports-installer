@@ -177,6 +177,12 @@ abstract class AppLocalizations {
   /// **'Close target selection dialog'**
   String get closeTargetDialogLabel;
 
+  /// No description provided for @closeCancelDialogLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close cancellation dialog'**
+  String get closeCancelDialogLabel;
+
   /// No description provided for @archTabAll.
   ///
   /// In en, this message translates to:
@@ -681,6 +687,12 @@ abstract class AppLocalizations {
   /// **'Flashing...'**
   String get flashingButtonLabel;
 
+  /// No description provided for @cancelFlashButtonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancelFlashButtonLabel;
+
   /// No description provided for @cancellingButtonLabel.
   ///
   /// In en, this message translates to:
@@ -692,6 +704,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Flashing cancelled.'**
   String get flashCancelledMessage;
+
+  /// No description provided for @cancelConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel flashing?'**
+  String get cancelConfirmTitle;
+
+  /// No description provided for @cancelConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'An installation task is in progress. Cancelling now will safely stop the operation and clean up temporary files.'**
+  String get cancelConfirmMessage;
+
+  /// No description provided for @cancelConfirmWritingMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Writing to the target device is in progress. Cancelling now will safely stop the write, which may leave the target device incomplete.'**
+  String get cancelConfirmWritingMessage;
+
+  /// No description provided for @cancelConfirmStopFlashing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop flashing'**
+  String get cancelConfirmStopFlashing;
 
   /// No description provided for @exitConfirmTitle.
   ///

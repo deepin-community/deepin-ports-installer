@@ -51,6 +51,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closeTargetDialogLabel => 'Close target selection dialog';
 
   @override
+  String get closeCancelDialogLabel => 'Close cancellation dialog';
+
+  @override
   String get archTabAll => 'All';
 
   @override
@@ -329,10 +332,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flashingButtonLabel => 'Flashing...';
 
   @override
+  String get cancelFlashButtonLabel => 'Cancel';
+
+  @override
   String get cancellingButtonLabel => 'Cancelling...';
 
   @override
   String get flashCancelledMessage => 'Flashing cancelled.';
+
+  @override
+  String get cancelConfirmTitle => 'Cancel flashing?';
+
+  @override
+  String get cancelConfirmMessage =>
+      'An installation task is in progress. Cancelling now will safely stop the operation and clean up temporary files.';
+
+  @override
+  String get cancelConfirmWritingMessage =>
+      'Writing to the target device is in progress. Cancelling now will safely stop the write, which may leave the target device incomplete.';
+
+  @override
+  String get cancelConfirmStopFlashing => 'Stop flashing';
 
   @override
   String get exitConfirmTitle => 'Cancel flashing and exit?';

@@ -9,6 +9,7 @@ import '../../l10n/flash_l10n.dart';
 import '../../widgets/app_header_bar.dart';
 import '../device_identify/device_identify_dialog.dart';
 import '../target_select/target_select_dialog.dart';
+import 'widgets/cancel_flash_dialog.dart';
 import 'widgets/confetti_launcher.dart';
 import 'widgets/flash_progress_bar.dart';
 import 'widgets/flash_wizard.dart';
@@ -31,6 +32,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _flashShakeKey = GlobalKey<ShakeBoxState>();
   final _confetti = SuccessConfettiLauncher();
   bool _isExiting = false;
+  bool _isCancelDialogOpen = false;
   bool _isSnackBarVisible = false;
   int _snackBarToken = 0;
 
@@ -98,6 +100,39 @@ class _HomePageState extends ConsumerState<HomePage> {
     }, (error) => _showMessage(error.message));
   }
 
+  Future<bool> _confirmCancelFlash({
+    required FlashPhase phase,
+    required bool exitApp,
+  }) async {
+    if (_isCancelDialogOpen || _isExiting) return false;
+    _isCancelDialogOpen = true;
+    try {
+      final confirmed = await showCancelFlashDialog(
+        context,
+        phase: phase,
+        exitApp: exitApp,
+      );
+      return confirmed == true;
+    } finally {
+      _isCancelDialogOpen = false;
+    }
+  }
+
+  Future<void> _handleCancelTap() async {
+    final status = ref.read(flashProvider);
+    if (status == null ||
+        !status.phase.isActive ||
+        status.phase == FlashPhase.cancelling) {
+      return;
+    }
+    final shouldCancel = await _confirmCancelFlash(
+      phase: status.phase,
+      exitApp: false,
+    );
+    if (!shouldCancel || !mounted || _isExiting) return;
+    await ref.read(flashProvider.notifier).cancelFlash();
+  }
+
   void _showMessage(String message) {
     final token = ++_snackBarToken;
     setState(() => _isSnackBarVisible = true);
@@ -120,6 +155,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     return FlashWindowCloseGuard(
       window: widget.window,
       onExitStarted: () => _isExiting = true,
+      confirmExit: (phase) => _confirmCancelFlash(phase: phase, exitApp: true),
       child: Scaffold(
         body: Stack(
           children: [
@@ -137,6 +173,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     onSelectDevice: _openDeviceDialog,
                     onSelectTarget: _openTargetDialog,
                     onFlash: _handleFlashTap,
+                    onCancel: _handleCancelTap,
                   ),
                 ),
               ],

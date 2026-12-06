@@ -4,7 +4,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../../core/models/flash_state.dart';
 import '../../../core/state/installer_providers.dart';
-import '../../../l10n/flash_l10n.dart';
+import 'cancel_flash_dialog.dart';
 
 /// Intercepts desktop window close requests during active flashes and prompts
 /// confirmation before cancelling the in-flight operation.
@@ -15,11 +15,13 @@ class FlashWindowCloseGuard extends ConsumerStatefulWidget {
     super.key,
     this.window,
     this.onExitStarted,
+    this.confirmExit,
     required this.child,
   });
 
   final Window? window;
   final VoidCallback? onExitStarted;
+  final Future<bool> Function(FlashPhase phase)? confirmExit;
   final Widget child;
 
   @override
@@ -82,36 +84,20 @@ class _FlashWindowCloseGuardState extends ConsumerState<FlashWindowCloseGuard> {
     }
 
     _isCloseDialogOpen = true;
-    final phase = status.phase;
-    final isWriting =
-        phase == FlashPhase.writing || phase == FlashPhase.syncing;
     bool? shouldExit;
     try {
-      shouldExit = await showDialog<bool>(
-        context: context,
-        barrierDismissible: true,
-        builder: (dialogContext) {
-          final l10n = dialogContext.l10n;
-          return AlertDialog(
-            title: Text(l10n.exitConfirmTitle),
-            content: Text(
-              isWriting
-                  ? l10n.exitConfirmWritingMessage
-                  : l10n.exitConfirmMessage,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.exitConfirmKeepFlashing),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.exitConfirmStopAndExit),
-              ),
-            ],
-          );
-        },
-      );
+      final confirm = widget.confirmExit;
+      if (confirm != null) {
+        shouldExit = await confirm(status.phase);
+      } else {
+        shouldExit =
+            await showCancelFlashDialog(
+              context,
+              phase: status.phase,
+              exitApp: true,
+            ) ==
+            true;
+      }
     } finally {
       _isCloseDialogOpen = false;
     }
