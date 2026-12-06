@@ -22,10 +22,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  RustStreamSink<FlashEventDto> dco_decode_StreamSink_flash_event_dto_Sse(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  DeviceArchDto dco_decode_box_autoadd_device_arch_dto(dynamic raw);
+
+  @protected
+  FlashRequestDto dco_decode_box_autoadd_flash_request_dto(dynamic raw);
+
+  @protected
+  FlashViaDto dco_decode_box_autoadd_flash_via_dto(dynamic raw);
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
@@ -43,7 +60,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExtraRoleDto dco_decode_extra_role_dto(dynamic raw);
 
   @protected
+  FlashEventDto dco_decode_flash_event_dto(dynamic raw);
+
+  @protected
+  FlashExtraDto dco_decode_flash_extra_dto(dynamic raw);
+
+  @protected
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw);
+
+  @protected
+  FlashPhaseDto dco_decode_flash_phase_dto(dynamic raw);
+
+  @protected
+  FlashRequestDto dco_decode_flash_request_dto(dynamic raw);
 
   @protected
   FlashViaDto dco_decode_flash_via_dto(dynamic raw);
@@ -64,6 +93,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ExtraRequirementDto> dco_decode_list_extra_requirement_dto(dynamic raw);
 
   @protected
+  List<FlashExtraDto> dco_decode_list_flash_extra_dto(dynamic raw);
+
+  @protected
   List<FlashMethodDto> dco_decode_list_flash_method_dto(dynamic raw);
 
   @protected
@@ -76,6 +108,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TargetDeviceDto> dco_decode_list_target_device_dto(dynamic raw);
 
   @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  DeviceArchDto? dco_decode_opt_box_autoadd_device_arch_dto(dynamic raw);
+
+  @protected
+  FlashViaDto? dco_decode_opt_box_autoadd_flash_via_dto(dynamic raw);
+
+  @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
@@ -83,6 +124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TargetKindDto dco_decode_target_kind_dto(dynamic raw);
+
+  @protected
+  int dco_decode_u_32(dynamic raw);
 
   @protected
   BigInt dco_decode_u_64(dynamic raw);
@@ -94,10 +138,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<FlashEventDto> sse_decode_StreamSink_flash_event_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  DeviceArchDto sse_decode_box_autoadd_device_arch_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FlashRequestDto sse_decode_box_autoadd_flash_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FlashViaDto sse_decode_box_autoadd_flash_via_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
@@ -117,7 +184,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExtraRoleDto sse_decode_extra_role_dto(SseDeserializer deserializer);
 
   @protected
+  FlashEventDto sse_decode_flash_event_dto(SseDeserializer deserializer);
+
+  @protected
+  FlashExtraDto sse_decode_flash_extra_dto(SseDeserializer deserializer);
+
+  @protected
   FlashMethodDto sse_decode_flash_method_dto(SseDeserializer deserializer);
+
+  @protected
+  FlashPhaseDto sse_decode_flash_phase_dto(SseDeserializer deserializer);
+
+  @protected
+  FlashRequestDto sse_decode_flash_request_dto(SseDeserializer deserializer);
 
   @protected
   FlashViaDto sse_decode_flash_via_dto(SseDeserializer deserializer);
@@ -142,6 +221,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<FlashExtraDto> sse_decode_list_flash_extra_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<FlashMethodDto> sse_decode_list_flash_method_dto(
     SseDeserializer deserializer,
   );
@@ -158,6 +242,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  DeviceArchDto? sse_decode_opt_box_autoadd_device_arch_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FlashViaDto? sse_decode_opt_box_autoadd_flash_via_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
@@ -165,6 +262,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TargetKindDto sse_decode_target_kind_dto(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_u_64(SseDeserializer deserializer);
@@ -176,10 +276,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_flash_event_dto_Sse(
+    RustStreamSink<FlashEventDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_device_arch_dto(
+    DeviceArchDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_flash_request_dto(
+    FlashRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_flash_via_dto(
+    FlashViaDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
@@ -203,8 +333,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_extra_role_dto(ExtraRoleDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_flash_event_dto(FlashEventDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_flash_extra_dto(FlashExtraDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_flash_method_dto(
     FlashMethodDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_flash_phase_dto(FlashPhaseDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_flash_request_dto(
+    FlashRequestDto self,
     SseSerializer serializer,
   );
 
@@ -233,6 +378,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_flash_extra_dto(
+    List<FlashExtraDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_flash_method_dto(
     List<FlashMethodDto> self,
     SseSerializer serializer,
@@ -254,6 +405,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_device_arch_dto(
+    DeviceArchDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_flash_via_dto(
+    FlashViaDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
@@ -264,6 +430,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_target_kind_dto(TargetKindDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_64(BigInt self, SseSerializer serializer);

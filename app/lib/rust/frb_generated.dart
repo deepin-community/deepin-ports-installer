@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -66718314;
+  int get rustContentHash => -283242116;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,6 +81,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Stream<FlashEventDto> crateApiFlash({required FlashRequestDto request});
+
   Future<void> crateApiInitApp();
 
   Future<List<DeviceGroupDto>> crateApiListDeviceGroups();
@@ -102,6 +104,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Stream<FlashEventDto> crateApiFlash({required FlashRequestDto request}) {
+    final sink = RustStreamSink<FlashEventDto>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_box_autoadd_flash_request_dto(request, serializer);
+            sse_encode_StreamSink_flash_event_dto_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 1,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiFlashConstMeta,
+          argValues: [request, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiFlashConstMeta =>
+      const TaskConstMeta(debugName: "flash", argNames: ["request", "sink"]);
+
+  @override
   Future<void> crateApiInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -110,7 +145,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 2,
             port: port_,
           );
         },
@@ -137,7 +172,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -169,7 +204,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -199,7 +234,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -218,6 +253,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_targets", argNames: ["includeAll"]);
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AnyhowException(raw as String);
+  }
+
+  @protected
+  RustStreamSink<FlashEventDto> dco_decode_StreamSink_flash_event_dto_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
@@ -227,6 +276,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  DeviceArchDto dco_decode_box_autoadd_device_arch_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_device_arch_dto(raw);
+  }
+
+  @protected
+  FlashRequestDto dco_decode_box_autoadd_flash_request_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_flash_request_dto(raw);
+  }
+
+  @protected
+  FlashViaDto dco_decode_box_autoadd_flash_via_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_flash_via_dto(raw);
   }
 
   @protected
@@ -277,6 +344,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  FlashEventDto dco_decode_flash_event_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return FlashEventDto(
+      phase: dco_decode_flash_phase_dto(arr[0]),
+      doneBytes: dco_decode_u_64(arr[1]),
+      totalBytes: dco_decode_opt_box_autoadd_u_64(arr[2]),
+      stepIndex: dco_decode_u_32(arr[3]),
+      totalSteps: dco_decode_u_32(arr[4]),
+    );
+  }
+
+  @protected
+  FlashExtraDto dco_decode_flash_extra_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return FlashExtraDto(
+      role: dco_decode_extra_role_dto(arr[0]),
+      path: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   FlashMethodDto dco_decode_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -289,6 +383,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       needsImage: dco_decode_bool(arr[3]),
       extras: dco_decode_list_extra_requirement_dto(arr[4]),
       supportsSectorSize: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  FlashPhaseDto dco_decode_flash_phase_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return FlashPhaseDto.values[raw as int];
+  }
+
+  @protected
+  FlashRequestDto dco_decode_flash_request_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return FlashRequestDto(
+      source: dco_decode_String(arr[0]),
+      target: dco_decode_String(arr[1]),
+      arch: dco_decode_opt_box_autoadd_device_arch_dto(arr[2]),
+      variant: dco_decode_opt_String(arr[3]),
+      date: dco_decode_opt_String(arr[4]),
+      via: dco_decode_opt_box_autoadd_flash_via_dto(arr[5]),
+      extras: dco_decode_list_flash_extra_dto(arr[6]),
+      sectorSize: dco_decode_opt_box_autoadd_u_64(arr[7]),
+      skipVerify: dco_decode_bool(arr[8]),
     );
   }
 
@@ -342,6 +461,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<FlashExtraDto> dco_decode_list_flash_extra_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_flash_extra_dto).toList();
+  }
+
+  @protected
   List<FlashMethodDto> dco_decode_list_flash_method_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_flash_method_dto).toList();
@@ -363,6 +488,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<TargetDeviceDto> dco_decode_list_target_device_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_target_device_dto).toList();
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  DeviceArchDto? dco_decode_opt_box_autoadd_device_arch_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_device_arch_dto(raw);
+  }
+
+  @protected
+  FlashViaDto? dco_decode_opt_box_autoadd_flash_via_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_flash_via_dto(raw);
   }
 
   @protected
@@ -398,6 +541,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int dco_decode_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   BigInt dco_decode_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeU64(raw);
@@ -416,6 +565,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return AnyhowException(inner);
+  }
+
+  @protected
+  RustStreamSink<FlashEventDto> sse_decode_StreamSink_flash_event_dto_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -426,6 +590,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  DeviceArchDto sse_decode_box_autoadd_device_arch_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_device_arch_dto(deserializer));
+  }
+
+  @protected
+  FlashRequestDto sse_decode_box_autoadd_flash_request_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_flash_request_dto(deserializer));
+  }
+
+  @protected
+  FlashViaDto sse_decode_box_autoadd_flash_via_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_flash_via_dto(deserializer));
   }
 
   @protected
@@ -479,6 +667,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  FlashEventDto sse_decode_flash_event_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_phase = sse_decode_flash_phase_dto(deserializer);
+    var var_doneBytes = sse_decode_u_64(deserializer);
+    var var_totalBytes = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_stepIndex = sse_decode_u_32(deserializer);
+    var var_totalSteps = sse_decode_u_32(deserializer);
+    return FlashEventDto(
+      phase: var_phase,
+      doneBytes: var_doneBytes,
+      totalBytes: var_totalBytes,
+      stepIndex: var_stepIndex,
+      totalSteps: var_totalSteps,
+    );
+  }
+
+  @protected
+  FlashExtraDto sse_decode_flash_extra_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_role = sse_decode_extra_role_dto(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    return FlashExtraDto(role: var_role, path: var_path);
+  }
+
+  @protected
   FlashMethodDto sse_decode_flash_method_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_via = sse_decode_flash_via_dto(deserializer);
@@ -494,6 +707,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       needsImage: var_needsImage,
       extras: var_extras,
       supportsSectorSize: var_supportsSectorSize,
+    );
+  }
+
+  @protected
+  FlashPhaseDto sse_decode_flash_phase_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return FlashPhaseDto.values[inner];
+  }
+
+  @protected
+  FlashRequestDto sse_decode_flash_request_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_source = sse_decode_String(deserializer);
+    var var_target = sse_decode_String(deserializer);
+    var var_arch = sse_decode_opt_box_autoadd_device_arch_dto(deserializer);
+    var var_variant = sse_decode_opt_String(deserializer);
+    var var_date = sse_decode_opt_String(deserializer);
+    var var_via = sse_decode_opt_box_autoadd_flash_via_dto(deserializer);
+    var var_extras = sse_decode_list_flash_extra_dto(deserializer);
+    var var_sectorSize = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_skipVerify = sse_decode_bool(deserializer);
+    return FlashRequestDto(
+      source: var_source,
+      target: var_target,
+      arch: var_arch,
+      variant: var_variant,
+      date: var_date,
+      via: var_via,
+      extras: var_extras,
+      sectorSize: var_sectorSize,
+      skipVerify: var_skipVerify,
     );
   }
 
@@ -572,6 +817,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<FlashExtraDto> sse_decode_list_flash_extra_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FlashExtraDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_flash_extra_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<FlashMethodDto> sse_decode_list_flash_method_dto(
     SseDeserializer deserializer,
   ) {
@@ -616,6 +875,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_target_device_dto(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DeviceArchDto? sse_decode_opt_box_autoadd_device_arch_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_device_arch_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  FlashViaDto? sse_decode_opt_box_autoadd_flash_via_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_flash_via_dto(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -664,6 +960,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint32();
+  }
+
+  @protected
   BigInt sse_decode_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getBigUint64();
@@ -681,6 +983,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_StreamSink_flash_event_dto_Sse(
+    RustStreamSink<FlashEventDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_flash_event_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
@@ -690,6 +1018,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_device_arch_dto(
+    DeviceArchDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_device_arch_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_flash_request_dto(
+    FlashRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_flash_request_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_flash_via_dto(
+    FlashViaDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_flash_via_dto(self, serializer);
   }
 
   @protected
@@ -739,6 +1094,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_flash_event_dto(
+    FlashEventDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_flash_phase_dto(self.phase, serializer);
+    sse_encode_u_64(self.doneBytes, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.totalBytes, serializer);
+    sse_encode_u_32(self.stepIndex, serializer);
+    sse_encode_u_32(self.totalSteps, serializer);
+  }
+
+  @protected
+  void sse_encode_flash_extra_dto(
+    FlashExtraDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_extra_role_dto(self.role, serializer);
+    sse_encode_String(self.path, serializer);
+  }
+
+  @protected
   void sse_encode_flash_method_dto(
     FlashMethodDto self,
     SseSerializer serializer,
@@ -750,6 +1128,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.needsImage, serializer);
     sse_encode_list_extra_requirement_dto(self.extras, serializer);
     sse_encode_bool(self.supportsSectorSize, serializer);
+  }
+
+  @protected
+  void sse_encode_flash_phase_dto(
+    FlashPhaseDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_flash_request_dto(
+    FlashRequestDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.source, serializer);
+    sse_encode_String(self.target, serializer);
+    sse_encode_opt_box_autoadd_device_arch_dto(self.arch, serializer);
+    sse_encode_opt_String(self.variant, serializer);
+    sse_encode_opt_String(self.date, serializer);
+    sse_encode_opt_box_autoadd_flash_via_dto(self.via, serializer);
+    sse_encode_list_flash_extra_dto(self.extras, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.sectorSize, serializer);
+    sse_encode_bool(self.skipVerify, serializer);
   }
 
   @protected
@@ -810,6 +1214,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_flash_extra_dto(
+    List<FlashExtraDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_flash_extra_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_flash_method_dto(
     List<FlashMethodDto> self,
     SseSerializer serializer,
@@ -856,6 +1272,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_device_arch_dto(
+    DeviceArchDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_device_arch_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_flash_via_dto(
+    FlashViaDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_flash_via_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -890,6 +1342,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint32(self);
   }
 
   @protected

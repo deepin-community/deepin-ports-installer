@@ -323,6 +323,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flashingButtonLabel => 'Flashing...';
 
   @override
+  String flashCompletedMessage(String source, String target) {
+    return 'Flashed $source to $target.';
+  }
+
+  @override
   String get socJh7110Label => 'StarFive JH7110';
 
   @override

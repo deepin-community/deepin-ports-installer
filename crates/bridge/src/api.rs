@@ -1,3 +1,4 @@
+use crate::frb_generated::StreamSink;
 use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Image, ImageIndex, Role, date};
 use shared::targets::{self, Target, TargetKind};
 
@@ -64,6 +65,27 @@ impl From<FlashVia> for FlashViaDto {
     }
 }
 
+impl From<FlashViaDto> for FlashVia {
+    fn from(via: FlashViaDto) -> Self {
+        match via {
+            FlashViaDto::DdWhole => Self::DdWhole,
+            FlashViaDto::IsoWrite => Self::IsoWrite,
+            FlashViaDto::DdBootRoot => Self::DdBootRoot,
+            FlashViaDto::DdEfiRoot => Self::DdEfiRoot,
+            FlashViaDto::DdRoot => Self::DdRoot,
+            FlashViaDto::DdTh1520 => Self::DdTh1520,
+            FlashViaDto::DdA733 => Self::DdA733,
+            FlashViaDto::Fastboot => Self::Fastboot,
+            FlashViaDto::FastbootTh1520 => Self::FastbootTh1520,
+            FlashViaDto::FastbootSpacemit => Self::FastbootSpacemit,
+            FlashViaDto::RkLoader => Self::RkLoader,
+            FlashViaDto::RkRoot => Self::RkRoot,
+            FlashViaDto::RkSpi => Self::RkSpi,
+            FlashViaDto::RkIdbloaderUboot => Self::RkIdbloaderUboot,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtraRoleDto {
     Loader,
@@ -74,6 +96,21 @@ pub enum ExtraRoleDto {
     Boot0,
     Idbloader,
     Uboot,
+}
+
+impl From<ExtraRoleDto> for Role {
+    fn from(role: ExtraRoleDto) -> Self {
+        match role {
+            ExtraRoleDto::Loader => Self::Loader,
+            ExtraRoleDto::Bootinfo => Self::Bootinfo,
+            ExtraRoleDto::Fsbl => Self::Fsbl,
+            ExtraRoleDto::Env => Self::Env,
+            ExtraRoleDto::Opensbi => Self::Opensbi,
+            ExtraRoleDto::Boot0 => Self::Boot0,
+            ExtraRoleDto::Idbloader => Self::Idbloader,
+            ExtraRoleDto::Uboot => Self::Uboot,
+        }
+    }
 }
 
 impl ExtraRoleDto {
@@ -289,6 +326,53 @@ pub fn list_targets(include_all: bool) -> Result<Vec<TargetDeviceDto>, String> {
         .filter(|target| include_all || target.is_flashable())
         .map(TargetDeviceDto::from)
         .collect())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlashExtraDto {
+    pub role: ExtraRoleDto,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlashRequestDto {
+    pub source: String,
+    pub target: String,
+    pub arch: Option<DeviceArchDto>,
+    pub variant: Option<String>,
+    pub date: Option<String>,
+    pub via: Option<FlashViaDto>,
+    pub extras: Vec<FlashExtraDto>,
+    pub sector_size: Option<u64>,
+    pub skip_verify: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlashPhaseDto {
+    Preparing,
+    Downloading,
+    Extracting,
+    Verifying,
+    Writing,
+    Syncing,
+    Completed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlashEventDto {
+    pub phase: FlashPhaseDto,
+    pub done_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub step_index: u32,
+    pub total_steps: u32,
+}
+
+pub fn flash(request: FlashRequestDto, sink: StreamSink<FlashEventDto>) {
+    if let Err(err) = crate::flash::run(request, |event| {
+        let _ = sink.add(event);
+    }) {
+        let _ = sink.add_error(err);
+    }
 }
 
 #[cfg(test)]

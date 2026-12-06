@@ -11,10 +11,10 @@ endif()
 
 if(CMAKE_BUILD_TYPE MATCHES "Debug")
   set(RUST_BUILD_PROFILE "debug")
-  set(RUST_CARGO_ARGS build --manifest-path "${RUST_WORKSPACE_DIR}/Cargo.toml" -p bridge)
+  set(RUST_CARGO_ARGS build --manifest-path "${RUST_WORKSPACE_DIR}/Cargo.toml" -p bridge -p sidecar)
 else()
   set(RUST_BUILD_PROFILE "release")
-  set(RUST_CARGO_ARGS build --manifest-path "${RUST_WORKSPACE_DIR}/Cargo.toml" -p bridge --release)
+  set(RUST_CARGO_ARGS build --manifest-path "${RUST_WORKSPACE_DIR}/Cargo.toml" -p bridge -p sidecar --release)
 endif()
 
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
@@ -22,10 +22,11 @@ find_program(CARGO_EXECUTABLE cargo REQUIRED)
 add_custom_target(rust_bridge_build ALL
   COMMAND "${CARGO_EXECUTABLE}" ${RUST_CARGO_ARGS}
   WORKING_DIRECTORY "${RUST_WORKSPACE_DIR}"
-  COMMENT "Building Rust bridge crate (${RUST_BUILD_PROFILE})"
+  COMMENT "Building Rust bridge and sidecar crates (${RUST_BUILD_PROFILE})"
   VERBATIM
 )
 
 add_dependencies(${BINARY_NAME} rust_bridge_build)
 
 set(RUST_BRIDGE_LIB "${RUST_TARGET_DIR}/${RUST_BUILD_PROFILE}/libbridge.so")
+set(RUST_SIDECAR_BIN "${RUST_TARGET_DIR}/${RUST_BUILD_PROFILE}/deepin-ports-installer-helper")

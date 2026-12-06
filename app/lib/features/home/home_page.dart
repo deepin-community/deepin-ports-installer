@@ -72,12 +72,14 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<void> _handleFlashTap() async {
     final state = ref.read(installerStateProvider);
-    if (state.selectedSource == null) {
+    final source = state.selectedSource;
+    final target = state.selectedTarget;
+    if (source == null) {
       _flashShakeKey.currentState?.shake();
       _showMessage(context.l10n.selectDeviceFirstMessage);
       return;
     }
-    if (state.selectedTarget == null) {
+    if (target == null) {
       _flashShakeKey.currentState?.shake();
       _showMessage(context.l10n.selectTargetFirstMessage);
       return;
@@ -85,13 +87,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final result = await ref
         .read(installerStateProvider.notifier)
-        .startFlashPreview();
+        .startFlash();
     if (!mounted) return;
     result.fold((status) {
       if (status.phase == FlashPhase.completed) {
         _launchSuccessConfetti();
       }
-      _showMessage(status.message);
+      final l10n = context.l10n;
+      final message =
+          status.phase == FlashPhase.completed && status.message.isEmpty
+          ? l10n.flashCompletedMessage(
+              source.localizedLabel(l10n),
+              target.name,
+            )
+          : status.message;
+      _showMessage(message);
     }, (error) => _showMessage(error.message));
   }
 

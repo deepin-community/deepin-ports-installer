@@ -2676,4 +2676,77 @@ void main() {
     expect(statuses.last.phase, FlashPhase.completed);
     expect(statuses.last.message, contains('verification skipped'));
   });
+
+  for (final (locale, expectedMessage) in [
+    (const Locale('en'), 'Flashed VisionFive 2 to Mock USB Drive.'),
+    (const Locale('zh'), '已将 昉·星光 2 刷写至 Mock USB Drive。'),
+  ]) {
+    testWidgets(
+      'HomePage formats localized completion SnackBar when completed message is empty (${locale.languageCode})',
+      (tester) async {
+        setDesktopWindowSize(tester);
+        final controller = StreamController<AppResult<FlashStatus>>();
+        addTearDown(() {
+          if (!controller.isClosed) {
+            unawaited(controller.close());
+          }
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              installerCoreProvider.overrideWithValue(
+                _StreamingFlashCore(controller),
+              ),
+            ],
+            child: DeepinPortsInstallerApp(locale: locale),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final isZh = locale.languageCode == 'zh';
+        await tester.tap(find.text(isZh ? '选择设备' : 'Select device'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.text(isZh ? '昉·星光 2' : 'VisionFive 2'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, isZh ? '确认' : 'Confirm'),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(isZh ? '选择目标' : 'Select target'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mock USB Drive'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(isZh ? '开始刷写' : 'Flash!'));
+        await tester.pump();
+
+        controller.add(
+          const Success(
+            FlashStatus(
+              phase: FlashPhase.completed,
+              progress: 1.0,
+              stepIndex: 4,
+              totalSteps: 4,
+              message: '',
+            ),
+          ),
+        );
+        await controller.close();
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byType(Confetti), findsNWidgets(2));
+        expect(find.text(expectedMessage), findsOneWidget);
+
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 }

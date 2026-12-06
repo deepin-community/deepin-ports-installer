@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `from_role`, `from_role`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 Future<List<DeviceGroupDto>> listDeviceGroups() =>
     RustLib.instance.api.crateApiListDeviceGroups();
@@ -20,6 +20,9 @@ Future<List<ImageDto>> listImages({
 
 Future<List<TargetDeviceDto>> listTargets({required bool includeAll}) =>
     RustLib.instance.api.crateApiListTargets(includeAll: includeAll);
+
+Stream<FlashEventDto> flash({required FlashRequestDto request}) =>
+    RustLib.instance.api.crateApiFlash(request: request);
 
 enum DeviceArchDto { riscv, arm64 }
 
@@ -97,6 +100,59 @@ enum ExtraRoleDto {
   uboot,
 }
 
+class FlashEventDto {
+  final FlashPhaseDto phase;
+  final BigInt doneBytes;
+  final BigInt? totalBytes;
+  final int stepIndex;
+  final int totalSteps;
+
+  const FlashEventDto({
+    required this.phase,
+    required this.doneBytes,
+    this.totalBytes,
+    required this.stepIndex,
+    required this.totalSteps,
+  });
+
+  @override
+  int get hashCode =>
+      phase.hashCode ^
+      doneBytes.hashCode ^
+      totalBytes.hashCode ^
+      stepIndex.hashCode ^
+      totalSteps.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlashEventDto &&
+          runtimeType == other.runtimeType &&
+          phase == other.phase &&
+          doneBytes == other.doneBytes &&
+          totalBytes == other.totalBytes &&
+          stepIndex == other.stepIndex &&
+          totalSteps == other.totalSteps;
+}
+
+class FlashExtraDto {
+  final ExtraRoleDto role;
+  final String path;
+
+  const FlashExtraDto({required this.role, required this.path});
+
+  @override
+  int get hashCode => role.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlashExtraDto &&
+          runtimeType == other.runtimeType &&
+          role == other.role &&
+          path == other.path;
+}
+
 class FlashMethodDto {
   final FlashViaDto via;
   final String id;
@@ -134,6 +190,67 @@ class FlashMethodDto {
           needsImage == other.needsImage &&
           extras == other.extras &&
           supportsSectorSize == other.supportsSectorSize;
+}
+
+enum FlashPhaseDto {
+  preparing,
+  downloading,
+  extracting,
+  verifying,
+  writing,
+  syncing,
+  completed,
+}
+
+class FlashRequestDto {
+  final String source;
+  final String target;
+  final DeviceArchDto? arch;
+  final String? variant;
+  final String? date;
+  final FlashViaDto? via;
+  final List<FlashExtraDto> extras;
+  final BigInt? sectorSize;
+  final bool skipVerify;
+
+  const FlashRequestDto({
+    required this.source,
+    required this.target,
+    this.arch,
+    this.variant,
+    this.date,
+    this.via,
+    required this.extras,
+    this.sectorSize,
+    required this.skipVerify,
+  });
+
+  @override
+  int get hashCode =>
+      source.hashCode ^
+      target.hashCode ^
+      arch.hashCode ^
+      variant.hashCode ^
+      date.hashCode ^
+      via.hashCode ^
+      extras.hashCode ^
+      sectorSize.hashCode ^
+      skipVerify.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlashRequestDto &&
+          runtimeType == other.runtimeType &&
+          source == other.source &&
+          target == other.target &&
+          arch == other.arch &&
+          variant == other.variant &&
+          date == other.date &&
+          via == other.via &&
+          extras == other.extras &&
+          sectorSize == other.sectorSize &&
+          skipVerify == other.skipVerify;
 }
 
 enum FlashViaDto {

@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:result_dart/result_dart.dart';
-
-import '../error/app_error.dart';
-import '../models/device.dart';
-import '../models/flash_state.dart';
-import '../models/target.dart';
 
 typedef _PreviewTick = ({
   FlashPhase phase,
@@ -13,8 +12,8 @@ typedef _PreviewTick = ({
 });
 
 /// Emits a simulated multi-step [FlashStatus] stream wrapped in [AppResult] so
-/// the UI progress bar and hover bubble can be exercised end-to-end before
-/// real flashing lands.
+/// the UI progress bar and hover bubble can be exercised end-to-end in mock
+/// widget tests.
 Stream<AppResult<FlashStatus>> previewFlashStream({
   required ImageSource source,
   required TargetDeviceDto target,

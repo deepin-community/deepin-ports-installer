@@ -148,11 +148,13 @@ class InstallerState {
 }
 
 class InstallerNotifier extends Notifier<InstallerState> {
+  bool _flashInFlight = false;
+
   @override
   InstallerState build() => const InstallerState();
 
   void selectDevice(SelectedDevice device) {
-    if (state.isFlashing) return;
+    if (_flashInFlight || state.isFlashing) return;
     final requiredKind = device.requiredTargetKind;
     final clearTarget =
         state.selectedTarget != null &&
@@ -166,7 +168,7 @@ class InstallerNotifier extends Notifier<InstallerState> {
   }
 
   void selectLocalFile(String path, {String? displayName}) {
-    if (state.isFlashing) return;
+    if (_flashInFlight || state.isFlashing) return;
     final clearTarget =
         state.selectedTarget != null &&
         state.selectedTarget!.kind != TargetKindDto.block;
@@ -178,12 +180,12 @@ class InstallerNotifier extends Notifier<InstallerState> {
   }
 
   void selectTarget(TargetDeviceDto target) {
-    if (state.isFlashing) return;
+    if (_flashInFlight || state.isFlashing) return;
     state = state.copyWith(selectedTarget: target, lastFlashStatus: null);
   }
 
-  AsyncAppResult<FlashStatus> startFlashPreview() async {
-    if (state.isFlashing) {
+  AsyncAppResult<FlashStatus> startFlash() async {
+    if (_flashInFlight || state.isFlashing) {
       return const Failure(
         FlashError('A flash operation is already in progress.'),
       );
@@ -198,12 +200,23 @@ class InstallerNotifier extends Notifier<InstallerState> {
     }
 
     final core = ref.read(installerCoreProvider);
+    _flashInFlight = true;
     state = state.copyWith(lastFlashStatus: null);
-    final stream = guardResultStream(
-      core.flash(source: source, target: target),
-      onError: (error, stackTrace) =>
-          FlashError('$error', cause: error, stackTrace: stackTrace),
-    );
+    final Stream<AppResult<FlashStatus>> stream;
+    try {
+      stream = guardResultStream(
+        core.flash(source: source, target: target),
+        onError: (error, stackTrace) =>
+            FlashError('$error', cause: error, stackTrace: stackTrace),
+      );
+    } catch (error, stackTrace) {
+      _flashInFlight = false;
+      return Failure(
+        error is AppError
+            ? error
+            : FlashError('$error', cause: error, stackTrace: stackTrace),
+      );
+    }
 
     final completer = Completer<AppResult<FlashStatus>>();
     late final StreamSubscription<AppResult<FlashStatus>> subscription;
@@ -215,6 +228,7 @@ class InstallerNotifier extends Notifier<InstallerState> {
             state = state.copyWith(lastFlashStatus: status);
           },
           (error) {
+            _flashInFlight = false;
             state = state.copyWith(
               lastFlashStatus: FlashStatus(
                 phase: FlashPhase.failed,
@@ -230,6 +244,7 @@ class InstallerNotifier extends Notifier<InstallerState> {
         );
       },
       onDone: () {
+        _flashInFlight = false;
         if (completer.isCompleted) return;
         final lastStatus = state.lastFlashStatus;
         if (lastStatus == null) {
@@ -242,6 +257,20 @@ class InstallerNotifier extends Notifier<InstallerState> {
         }
         if (lastStatus.phase == FlashPhase.failed) {
           completer.complete(Failure(FlashError(lastStatus.message)));
+          return;
+        }
+        if (lastStatus.phase.isActive) {
+          const msg = 'Flash operation ended unexpectedly.';
+          state = state.copyWith(
+            lastFlashStatus: FlashStatus(
+              phase: FlashPhase.failed,
+              progress: lastStatus.progress,
+              stepIndex: lastStatus.stepIndex,
+              totalSteps: lastStatus.totalSteps,
+              message: msg,
+            ),
+          );
+          completer.complete(const Failure(FlashError(msg)));
           return;
         }
         completer.complete(Success(lastStatus));

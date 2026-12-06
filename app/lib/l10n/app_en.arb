@@ -136,6 +136,17 @@
   },
   "flashProgressIndeterminate": "In progress",
   "flashingButtonLabel": "Flashing...",
+  "flashCompletedMessage": "Flashed {source} to {target}.",
+  "@flashCompletedMessage": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
   "socJh7110Label": "StarFive JH7110",
   "socEic7700Label": "ESWIN EIC7700",
   "socSg2042Label": "Sophgo SG2042",

@@ -95,6 +95,7 @@
   "flashStepCounter": "{current}/{total}",
   "flashProgressIndeterminate": "进行中",
   "flashingButtonLabel": "刷写中...",
+  "flashCompletedMessage": "已将 {source} 刷写至 {target}。",
   "socJh7110Label": "赛昉 JH7110",
   "socEic7700Label": "奕斯伟 EIC7700",
   "socSg2042Label": "算能 SG2042",

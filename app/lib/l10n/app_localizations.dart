@@ -669,6 +669,12 @@ abstract class AppLocalizations {
   /// **'Flashing...'**
   String get flashingButtonLabel;
 
+  /// No description provided for @flashCompletedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashed {source} to {target}.'**
+  String flashCompletedMessage(String source, String target);
+
   /// No description provided for @socJh7110Label.
   ///
   /// In en, this message translates to:

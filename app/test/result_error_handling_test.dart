@@ -161,7 +161,7 @@ void main() {
         final notifier = container.read(installerStateProvider.notifier);
 
         // Missing device.
-        final noDevice = await notifier.startFlashPreview();
+        final noDevice = await notifier.startFlash();
         expect(noDevice.exceptionOrNull(), isA<FlashError>());
         expect(
           noDevice.exceptionOrNull()!.message,
@@ -175,7 +175,7 @@ void main() {
             model: groups.first.devices.first,
           ),
         );
-        final noTarget = await notifier.startFlashPreview();
+        final noTarget = await notifier.startFlash();
         expect(noTarget.exceptionOrNull(), isA<FlashError>());
         expect(
           noTarget.exceptionOrNull()!.message,
@@ -197,7 +197,7 @@ void main() {
           const Failure(FlashError('Device disconnected during write')),
         ]);
 
-        final failedResult = await notifier.startFlashPreview();
+        final failedResult = await notifier.startFlash();
         expect(failedResult.isError(), isTrue);
         expect(
           failedResult.exceptionOrNull(),
@@ -214,8 +214,30 @@ void main() {
 
         // Empty stream returns explicit Failure instead of null.
         nextFlashStream = const Stream<AppResult<FlashStatus>>.empty();
-        final emptyResult = await notifier.startFlashPreview();
+        final emptyResult = await notifier.startFlash();
         expect(emptyResult.exceptionOrNull(), isA<FlashError>());
+
+        // Premature stream close while still active transitions to failed.
+        nextFlashStream = Stream<AppResult<FlashStatus>>.fromIterable([
+          const Success(
+            FlashStatus(
+              phase: FlashPhase.writing,
+              progress: 0.6,
+              stepIndex: 2,
+              totalSteps: 3,
+              message: 'Writing...',
+            ),
+          ),
+        ]);
+        final prematureResult = await notifier.startFlash();
+        expect(prematureResult.exceptionOrNull(), isA<FlashError>());
+        final prematureStatus = container
+            .read(installerStateProvider)
+            .lastFlashStatus!;
+        expect(prematureStatus.phase, FlashPhase.failed);
+        expect(prematureStatus.progress, 0.6);
+        expect(prematureStatus.stepIndex, 2);
+        expect(prematureStatus.totalSteps, 3);
       },
     );
   });

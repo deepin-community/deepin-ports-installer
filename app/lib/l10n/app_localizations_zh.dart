@@ -311,6 +311,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get flashingButtonLabel => '刷写中...';
 
   @override
+  String flashCompletedMessage(String source, String target) {
+    return '已将 $source 刷写至 $target。';
+  }
+
+  @override
   String get socJh7110Label => '赛昉 JH7110';
 
   @override

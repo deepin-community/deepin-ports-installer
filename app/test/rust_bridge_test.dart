@@ -1,8 +1,46 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+List<int> _buildTar(Map<String, List<int>> entries) {
+  final out = <int>[];
+  for (final entry in entries.entries) {
+    final header = List<int>.filled(512, 0);
+    final nameBytes = utf8.encode(entry.key);
+    header.setRange(0, nameBytes.length, nameBytes);
+    header.setRange(100, 108, ascii.encode('0000644\x00'));
+    header.setRange(108, 116, ascii.encode('0000000\x00'));
+    header.setRange(116, 124, ascii.encode('0000000\x00'));
+    final sizeOctal = entry.value.length.toRadixString(8).padLeft(11, '0');
+    header.setRange(124, 136, ascii.encode('$sizeOctal\x00'));
+    header.setRange(136, 148, ascii.encode('00000000000\x00'));
+    for (var i = 148; i < 156; i++) {
+      header[i] = 0x20;
+    }
+    header[156] = 0x30; // '0'
+    header.setRange(257, 263, ascii.encode('ustar\x00'));
+    header.setRange(263, 265, ascii.encode('00'));
+
+    final checksum = header.fold<int>(0, (sum, b) => sum + b);
+    final cksumOctal = checksum.toRadixString(8).padLeft(6, '0');
+    header.setRange(148, 156, ascii.encode('$cksumOctal\x00 '));
+
+    out.addAll(header);
+    out.addAll(entry.value);
+    final rem = entry.value.length % 512;
+    if (rem != 0) {
+      out.addAll(List<int>.filled(512 - rem, 0));
+    }
+  }
+  out.addAll(List<int>.filled(1024, 0));
+  return out;
+}
 
 void main() {
   const core = RustInstallerCore();
@@ -114,53 +152,119 @@ void main() {
     }
   });
 
-  test(
-    'flash emits preview progress sequence until real flashing is connected',
-    () async {
-      const fastCore = RustInstallerCore(flashTickInterval: Duration.zero);
-      final groups = (await fastCore.listDeviceGroups()).getOrThrow();
-      final selected = SelectedDevice(
-        group: groups.first,
-        model: groups.first.devices.first,
-      );
-      const target = TargetDeviceDto(
-        id: '/dev/null',
-        name: 'Null Target',
-        description: '/dev/null',
-        sizeBytes: null,
-        busType: 'USB',
-        kind: TargetKindDto.block,
-        isRemovable: true,
-        isSystem: false,
-        isReadOnly: false,
-        mountpoints: [],
-      );
+  group('flash over real FFI', () {
+    const dummyBlockTarget = TargetDeviceDto(
+      id: '/dev/null',
+      name: 'Null Target',
+      description: '/dev/null',
+      sizeBytes: null,
+      busType: 'USB',
+      kind: TargetKindDto.block,
+      isRemovable: true,
+      isSystem: false,
+      isReadOnly: false,
+      mountpoints: [],
+    );
 
-      final events = await fastCore
-          .flash(source: CatalogDeviceSource(selected), target: target)
+    const dummyRockusbTarget = TargetDeviceDto(
+      id: '/dev/bus/usb/001/005',
+      name: 'RockUSB Target',
+      description: 'RockUSB · /dev/bus/usb/001/005',
+      sizeBytes: null,
+      busType: 'USB',
+      kind: TargetKindDto.rockusb,
+      isRemovable: true,
+      isSystem: false,
+      isReadOnly: false,
+      mountpoints: [],
+    );
+
+    test('fails with FlashError when local image file does not exist', () async {
+      final missingPath =
+          '${Directory.systemTemp.path}/nonexistent-deepin-image-${DateTime.now().microsecondsSinceEpoch}.img';
+
+      final events = await core
+          .flash(
+            source: LocalFileSource(missingPath),
+            target: dummyBlockTarget,
+          )
           .toList();
-      expect(events.every((event) => event.isSuccess()), isTrue);
-      final statuses = events.map((event) => event.getOrThrow()).toList();
 
-      expect(statuses.length, greaterThan(1));
-      double previousProgress = -1;
-      for (final status in statuses.take(statuses.length - 1)) {
-        expect(status.phase.isActive, isTrue);
-        if (status.phase == FlashPhase.syncing) {
-          expect(status.progress, isNull);
-        } else {
-          expect(status.progress, isNotNull);
-          expect(status.progress!, greaterThan(previousProgress));
-          previousProgress = status.progress!;
+      expect(events, hasLength(1));
+      expect(events.single.isError(), isTrue);
+      expect(events.single.exceptionOrNull(), isA<FlashError>());
+    });
+
+    test(
+      'streams preparing, extracting, and verifying over FFI before failing on checksum mismatch',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync(
+          'deepin-ports-frb-flash-',
+        );
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
+
+        final tarPath = '${tempDir.path}/image.tar';
+        File(tarPath).writeAsBytesSync(
+          _buildTar({
+            'disk.img': utf8.encode('corrupted-payload'),
+            'disk.sha256sum': utf8.encode('${'0' * 64}  disk.img\n'),
+          }),
+        );
+
+        final events = await core
+            .flash(
+              source: LocalFileSource(tarPath),
+              target: dummyBlockTarget,
+            )
+            .toList();
+
+        expect(events.length, greaterThanOrEqualTo(3));
+        expect(events.last.isError(), isTrue);
+        final err = events.last.exceptionOrNull();
+        expect(err, isA<FlashError>());
+        expect(err!.message, contains('sha256'));
+
+        final statuses = events
+            .take(events.length - 1)
+            .map((e) => e.getOrThrow())
+            .toList();
+        final phases = statuses.map((s) => s.phase).toList();
+        expect(phases, contains(FlashPhase.preparing));
+        expect(phases, contains(FlashPhase.extracting));
+        expect(phases, contains(FlashPhase.verifying));
+        for (final status in statuses) {
+          expect(status.totalSteps, 5);
         }
-      }
-      expect(statuses.any((s) => s.phase == FlashPhase.syncing), isTrue);
-      expect(statuses.last.phase, FlashPhase.completed);
-      expect(statuses.last.progress, 1.0);
-      expect(
-        statuses.last.message,
-        contains('Real flashing is not connected yet'),
-      );
-    },
-  );
+      },
+    );
+
+    test(
+      'fails with FlashError when extras-only method is missing required extra file',
+      () async {
+        final groups = (await core.listDeviceGroups()).getOrThrow();
+        final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
+        final selected = SelectedDevice(
+          group: rockchip,
+          model: rockchip.devices.first,
+          flashVia: 'rk-loader',
+        );
+
+        final events = await core
+            .flash(
+              source: CatalogDeviceSource(selected),
+              target: dummyRockusbTarget,
+            )
+            .toList();
+
+        expect(events.last.isError(), isTrue);
+        final err = events.last.exceptionOrNull();
+        expect(err, isA<FlashError>());
+        expect(err!.message, contains('loader'));
+      },
+    );
+  });
 }
