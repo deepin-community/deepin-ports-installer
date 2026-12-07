@@ -10,11 +10,8 @@ import 'frb_generated.dart';
 
 AsyncAppResult<Unit>? _initFuture;
 
-/// Initializes the generated `flutter_rust_bridge` runtime once per process.
-///
-/// On Linux, checks the bundled `lib/` directory next to the executable as well
-/// as workspace `target/` directories so both `flutter build linux` bundles and
-/// local `flutter test` / `flutter run` invocations find `libbridge.so`.
+/// Initializes `flutter_rust_bridge` once per process, loading the bundled or
+/// workspace `bridge` library on desktop.
 AsyncAppResult<Unit> ensureRustBridgeInitialized() {
   if (RustLib.instance.initialized) {
     return Future.value(const Success(unit));
@@ -38,8 +35,8 @@ AsyncAppResult<Unit> ensureRustBridgeInitialized() {
 AsyncAppResult<Unit> _doInit() {
   return guardAsync<Unit>(
     () async {
-      if (!kIsWeb && Platform.isLinux) {
-        final resolved = _findLinuxBridgeLibrary();
+      if (!kIsWeb && (Platform.isLinux || Platform.isWindows)) {
+        final resolved = _findDesktopBridgeLibrary();
         if (resolved != null) {
           await RustLib.init(
             externalLibrary: ExternalLibrary.open(resolved.path),
@@ -59,17 +56,19 @@ AsyncAppResult<Unit> _doInit() {
   );
 }
 
-File? _findLinuxBridgeLibrary() {
+File? _findDesktopBridgeLibrary() {
   final sep = Platform.pathSeparator;
   final exeDir = File(Platform.resolvedExecutable).parent.path;
   final cwd = Directory.current.path;
+  final libName = Platform.isWindows ? 'bridge.dll' : 'libbridge.so';
 
   final candidates = <String>[
-    '$exeDir${sep}lib${sep}libbridge.so',
-    '$cwd$sep..${sep}target${sep}debug${sep}libbridge.so',
-    '$cwd$sep..${sep}target${sep}release${sep}libbridge.so',
-    '$cwd${sep}target${sep}debug${sep}libbridge.so',
-    '$cwd${sep}target${sep}release${sep}libbridge.so',
+    if (Platform.isWindows) '$exeDir$sep$libName',
+    if (Platform.isLinux) '$exeDir${sep}lib$sep$libName',
+    '$cwd$sep..${sep}target${sep}debug$sep$libName',
+    '$cwd$sep..${sep}target${sep}release$sep$libName',
+    '$cwd${sep}target${sep}debug$sep$libName',
+    '$cwd${sep}target${sep}release$sep$libName',
   ];
 
   return candidates.map(File.new).firstWhereOrNull((file) => file.existsSync());
