@@ -8,8 +8,6 @@ use std::time::Duration;
 use rockfile::boot::{
     RkBootEntry, RkBootEntryBytes, RkBootHeader, RkBootHeaderBytes, RkBootHeaderEntry,
 };
-use rockusb::device::{DeviceAsync, TransportAsync};
-use rockusb::protocol::ResetOpcode;
 use shared::catalog::{Artifact, Role};
 use shared::fsx;
 use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
@@ -17,8 +15,18 @@ use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time::sleep;
 
-use super::{Progress, require_artifact, usb};
+use super::{Progress, require_artifact};
 use crate::Error;
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as platform;
+
+#[cfg(not(target_os = "windows"))]
+mod unix;
+#[cfg(not(target_os = "windows"))]
+use unix as platform;
 
 const CODE_471: u16 = 0x471;
 const CODE_472: u16 = 0x472;
@@ -172,16 +180,8 @@ impl BootBlob {
     }
 }
 
-async fn open_device(target: &Path) -> Result<rockusb::nusb::Device, Error> {
-    let (device, _) = usb::open(
-        target,
-        "rockusb",
-        Error::Rockusb,
-        rockusb::nusb::devices,
-        rockusb::nusb::Device::from_usb_device_info,
-    )
-    .await?;
-    Ok(device)
+async fn open_device(target: &Path) -> Result<platform::Device, Error> {
+    platform::open(target).await
 }
 
 pub(super) async fn load_loader(
@@ -248,18 +248,17 @@ pub(super) async fn write_lba(
     }
 
     device
-        .reset_device(ResetOpcode::Reset)
+        .reset()
         .await
         .map_err(|err| Error::Rockusb(format!("failed to reset device: {err}")))
 }
 
-async fn download_boot<T, F>(
-    device: &mut DeviceAsync<T>,
+async fn download_boot<F>(
+    device: &mut platform::Device,
     blobs: &[BootBlob],
     progress: &mut Progress<'_, F>,
 ) -> Result<(), Error>
 where
-    T: TransportAsync,
     F: FnMut(FlashUpdate) + ?Sized,
 {
     for blob in blobs {
@@ -282,8 +281,8 @@ where
     Ok(())
 }
 
-async fn write_lba_file<T, F>(
-    device: &mut DeviceAsync<T>,
+async fn write_lba_file<F>(
+    device: &mut platform::Device,
     path: &Path,
     file: &mut File,
     mut sector: u32,
@@ -291,7 +290,6 @@ async fn write_lba_file<T, F>(
     progress: &mut Progress<'_, F>,
 ) -> Result<(), Error>
 where
-    T: TransportAsync,
     F: FnMut(FlashUpdate) + ?Sized,
 {
     loop {

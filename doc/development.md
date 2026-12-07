@@ -16,6 +16,9 @@ nix develop .#app    # Flutter desktop
 - Visual Studio 2022 (Desktop development with C++)
 - Flutter SDK (Windows desktop enabled)
 
+Rockchip boards work with either the vendor **Rockusb** driver or **WinUSB**;
+no libusb or driver replacement is required.
+
 ## Generation
 
 ```bash
