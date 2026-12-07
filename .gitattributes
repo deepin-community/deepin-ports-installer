@@ -1,0 +1,2 @@
+# Keep LF everywhere; avoids phantom "modified" files from core.autocrlf.
+* text=auto eol=lf
