@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use shared::fsx;
 use windows_sys::Win32::Foundation::{
-    ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, GetLastError, HANDLE, INVALID_HANDLE_VALUE, MAX_PATH,
+    ERROR_MORE_DATA, ERROR_NO_MORE_FILES, GetLastError, HANDLE, INVALID_HANDLE_VALUE, MAX_PATH,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_READ, FILE_SHARE_WRITE, FindFirstVolumeW, FindNextVolumeW, FindVolumeClose,
@@ -256,7 +256,11 @@ fn lock_and_dismount_disk_volumes(disk_number: u32) -> io::Result<Vec<File>> {
     let mut name_buf = [0u16; MAX_PATH as usize + 64];
     let find = unsafe { FindFirstVolumeW(name_buf.as_mut_ptr(), name_buf.len() as u32) };
     if find == INVALID_HANDLE_VALUE {
-        return Err(io::Error::last_os_error());
+        let err = unsafe { GetLastError() };
+        if err == ERROR_NO_MORE_FILES {
+            return Ok(Vec::new());
+        }
+        return Err(io::Error::from_raw_os_error(err as i32));
     }
     let _find_guard = VolumeFindHandle(find);
 
@@ -277,7 +281,7 @@ fn lock_and_dismount_disk_volumes(disk_number: u32) -> io::Result<Vec<File>> {
         name_buf.fill(0);
         if unsafe { FindNextVolumeW(find, name_buf.as_mut_ptr(), name_buf.len() as u32) } == 0 {
             let err = unsafe { GetLastError() };
-            if err == ERROR_NO_MORE_ITEMS {
+            if err == ERROR_NO_MORE_FILES {
                 break;
             }
             return Err(io::Error::from_raw_os_error(err as i32));
