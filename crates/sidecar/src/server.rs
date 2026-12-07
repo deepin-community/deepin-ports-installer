@@ -1,12 +1,10 @@
 //! Privileged side of the helper protocol.
 //!
-//! The sidecar runs as root (through the platform elevation mechanism: `pkexec`
-//! on Linux). It binds a loopback WebSocket, announces its address and a per-run
-//! token on stdout, and serves the closed set of operations in
-//! [`shared::sidecar_protocol::Request`].
+//! The sidecar binds a loopback WebSocket, announces its address and a per-run
+//! token over the platform [`handshake::Channel`], and serves the closed set of
+//! operations in [`shared::sidecar_protocol::Request`].
 
 use std::future::Future;
-use std::io::{self, Write};
 use std::net::Ipv4Addr;
 use std::pin::{Pin, pin};
 
@@ -22,8 +20,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{
 use tokio_tungstenite::tungstenite::http::{Response as HttpResponse, StatusCode};
 use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 
-use crate::driver;
-use crate::Error;
+use crate::{Error, driver, handshake};
 
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(120);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
@@ -33,7 +30,7 @@ enum Flow {
     Stop,
 }
 
-pub fn serve() -> Result<(), Error> {
+pub(crate) fn serve(channel: &handshake::Channel) -> Result<(), Error> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -50,10 +47,7 @@ pub fn serve() -> Result<(), Error> {
         };
 
         let json = serde_json::to_string(&handshake)?;
-        let mut stdout = io::stdout().lock();
-        writeln!(stdout, "{json}").map_err(Error::Io)?;
-        stdout.flush().map_err(Error::Io)?;
-        drop(stdout);
+        channel.announce(&json)?;
 
         Session::accept(listener, &handshake.token)
             .await?

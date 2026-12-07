@@ -3,7 +3,7 @@
 use shared::catalog::{Artifact, Role};
 use shared::fsx::{self, BUFFER_SIZE};
 use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
-use tokio::fs::{File, OpenOptions};
+use tokio::fs::File;
 
 use super::{Progress, block};
 use crate::Error;
@@ -19,28 +19,27 @@ pub(super) async fn write(
         .map_err(|source| fsx::Error::read(&artifact.path, source))?;
     let total = source.metadata().await.ok().map(|metadata| metadata.len());
 
-    // Open an existing target without creating or truncating so missing device
-    // nodes are rejected and Windows `\\.\PhysicalDriveN` (`OPEN_EXISTING`) works.
-    let mut target = OpenOptions::new()
-        .write(true)
-        .open(&plan.target)
-        .await
-        .map_err(|source| fsx::Error::write(&plan.target, source))?;
+    let target_path = plan.target.clone();
+    let mut target = block::AsyncTarget::from(
+        tokio::task::spawn_blocking(move || block::Target::open(&target_path, false))
+            .await
+            .map_err(|err| Error::Io(std::io::Error::other(err)))??,
+    );
 
     let mut buffer = vec![0u8; BUFFER_SIZE];
     let mut progress = Progress::new(total, &mut progress);
-    block::copy(
-        &mut source,
-        &artifact.path,
-        &mut target,
-        &plan.target,
-        &mut buffer,
-        None,
-        |read| progress.advance(read),
-    )
-    .await?;
+    target
+        .copy_from(
+            &mut source,
+            &artifact.path,
+            &plan.target,
+            &mut buffer,
+            None,
+            |read| progress.advance(read),
+        )
+        .await?;
 
-    block::sync(&target, &plan.target, &mut progress).await?;
+    target.finish(&plan.target, &mut progress).await?;
 
     Ok(())
 }

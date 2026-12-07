@@ -1,20 +1,28 @@
-//! Privileged root helper (`deepin-ports-installer-helper`), spawned via
-//! platform elevation (`pkexec` on Linux).
+//! Privileged helper (`deepin-ports-installer-helper`), spawned via
+//! platform elevation (`pkexec` on Linux, `ShellExecuteExW` `runas` on Windows).
 //!
 //! Links `shared` with `default-features = false` so HTTP/archive/UI code stays
-//! out of the root process. Write drivers live in `driver/`.
+//! out of the elevated process. Write drivers live in `driver/`.
 
 mod driver;
+mod handshake;
 mod server;
 #[cfg(test)]
 mod testutils;
 
+use std::ffi::OsString;
 use tokio_tungstenite::tungstenite;
 
-pub use server::serve;
+pub fn serve(args: impl IntoIterator<Item = OsString>) -> Result<(), Error> {
+    let channel = handshake::Channel::from_args(args)?;
+    server::serve(&channel)
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("{0}")]
+    InvalidArgs(String),
+
     #[error("sidecar I/O failed")]
     Io(#[source] std::io::Error),
 

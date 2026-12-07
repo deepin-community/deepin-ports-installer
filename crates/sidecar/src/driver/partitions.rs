@@ -1,7 +1,7 @@
 //! Partitioned block-device writes (`dd-boot-root`, `dd-efi-root`, `dd-root`, `dd-th1520`, `dd-a733`):
 //! lay out a GPT partition table, then write each partition image and any extra bootloader.
 
-use std::io::{Seek, SeekFrom};
+use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
 
 use gptman::{GPT, GPTPartitionEntry};
@@ -9,7 +9,6 @@ use shared::catalog::{Artifact, Role};
 use shared::fsx::{self, BUFFER_SIZE};
 use shared::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
 use tokio::fs::File;
-use tokio::io::AsyncSeekExt;
 use uuid::{Builder, Uuid};
 
 use super::{Progress, block, require_artifact};
@@ -44,15 +43,9 @@ impl LayoutRecipe {
         let sector_bytes = sector_size.bytes();
 
         tokio::task::spawn_blocking(move || -> Result<PreparedDisk, Error> {
-            let mut target = std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(&plan.target)
-                .map_err(|source| fsx::Error::write(&plan.target, source))?;
+            let mut target = block::Target::open(&plan.target, true)?;
 
-            let disk_bytes = target
-                .seek(SeekFrom::End(0))
-                .map_err(|source| fsx::Error::write(&plan.target, source))?;
+            let disk_bytes = target.size_bytes(&plan.target)?;
             if disk_bytes < Layout::min_gpt_sectors(sector_size) * sector_bytes {
                 return Err(Error::InvalidPlan(format!(
                     "target `{}` ({disk_bytes} bytes) is too small for a GPT partition table",
@@ -60,38 +53,51 @@ impl LayoutRecipe {
                 )));
             }
 
-            GPT::write_protective_mbr_into(&mut target, sector_bytes)?;
-            let mut gpt = GPT::new_from(&mut target, sector_bytes, random_guid()?)?;
+            let writes = target.with_io(&plan.target, |rw| self.write_gpt_layout(&plan, rw))?;
 
-            let Layout { partitions, writes } = self.build_layout(
-                &plan.artifacts,
-                gpt.header.first_usable_lba,
-                gpt.header.last_usable_lba,
-                sector_size,
-            )?;
-
-            for (index, part) in partitions.into_iter().enumerate() {
-                let number = u32::try_from(index + 1)
-                    .map_err(|_| Error::InvalidPlan("too many partitions".into()))?;
-                gpt[number] = GPTPartitionEntry {
-                    partition_type_guid: part.type_guid,
-                    unique_partition_guid: random_guid()?,
-                    starting_lba: part.starting_lba,
-                    ending_lba: part.ending_lba,
-                    attribute_bits: 0,
-                    partition_name: part.name.into(),
-                };
-            }
-
-            gpt.write_into(&mut target)?;
             Ok(PreparedDisk {
-                file: target,
+                target,
                 sector_size,
                 writes,
             })
         })
         .await
         .map_err(|err| Error::Io(std::io::Error::other(err)))?
+    }
+
+    fn write_gpt_layout(
+        self,
+        plan: &FlashPlan,
+        mut rw: &mut dyn block::RawIo,
+    ) -> Result<Vec<WriteSpec>, Error> {
+        let sector_size = plan.sector_size;
+        let sector_bytes = sector_size.bytes();
+
+        GPT::write_protective_mbr_into(&mut rw, sector_bytes)?;
+        let mut gpt = GPT::new_from(&mut rw, sector_bytes, random_guid()?)?;
+
+        let Layout { partitions, writes } = self.build_layout(
+            &plan.artifacts,
+            gpt.header.first_usable_lba,
+            gpt.header.last_usable_lba,
+            sector_size,
+        )?;
+
+        for (index, part) in partitions.into_iter().enumerate() {
+            let number = u32::try_from(index + 1)
+                .map_err(|_| Error::InvalidPlan("too many partitions".into()))?;
+            gpt[number] = GPTPartitionEntry {
+                partition_type_guid: part.type_guid,
+                unique_partition_guid: random_guid()?,
+                starting_lba: part.starting_lba,
+                ending_lba: part.ending_lba,
+                attribute_bits: 0,
+                partition_name: part.name.into(),
+            };
+        }
+
+        gpt.write_into(rw)?;
+        Ok(writes)
     }
 
     fn build_layout(
@@ -199,7 +205,7 @@ impl Layout {
 }
 
 struct PreparedDisk {
-    file: std::fs::File,
+    target: block::Target,
     sector_size: SectorSize,
     writes: Vec<WriteSpec>,
 }
@@ -227,33 +233,32 @@ impl PreparedDisk {
             total += actual;
         }
 
-        let mut target = File::from_std(self.file);
+        let mut target = block::AsyncTarget::from(self.target);
         let mut progress = Progress::new(Some(total), progress);
         let mut buffer = vec![0u8; BUFFER_SIZE];
 
         for spec in &self.writes {
             target
-                .seek(SeekFrom::Start(spec.sector * sector_bytes))
-                .await
-                .map_err(|source| fsx::Error::write(target_path, source))?;
+                .seek(SeekFrom::Start(spec.sector * sector_bytes), target_path)
+                .await?;
 
             let mut source = File::open(&spec.path)
                 .await
                 .map_err(|source| fsx::Error::read(&spec.path, source))?;
 
-            block::copy(
-                &mut source,
-                &spec.path,
-                &mut target,
-                target_path,
-                &mut buffer,
-                Some(spec.max_bytes),
-                |read| progress.advance(read),
-            )
-            .await?;
+            target
+                .copy_from(
+                    &mut source,
+                    &spec.path,
+                    target_path,
+                    &mut buffer,
+                    Some(spec.max_bytes),
+                    |read| progress.advance(read),
+                )
+                .await?;
         }
 
-        block::sync(&target, target_path, &mut progress).await?;
+        target.finish(target_path, &mut progress).await?;
 
         Ok(())
     }

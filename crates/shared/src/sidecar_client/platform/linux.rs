@@ -4,7 +4,6 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
 
 use crate::sidecar_client::Error;
@@ -106,51 +105,7 @@ pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error>
         connected: false,
     };
     let stdout = process.child.stdout.take().ok_or(Error::NoHandshake)?;
-    let handshake = read_handshake(stdout).await?;
+    let handshake = super::read_handshake(stdout).await?;
 
     Ok((process, handshake))
-}
-
-async fn read_handshake<R: AsyncRead + Unpin>(reader: R) -> Result<Handshake, Error> {
-    let mut lines = BufReader::new(reader).lines();
-    while let Some(line) = lines.next_line().await.map_err(Error::Io)? {
-        if let Ok(handshake) = serde_json::from_str::<Handshake>(line.trim()) {
-            return Ok(handshake);
-        }
-    }
-    Err(Error::NoHandshake)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn skips_non_json_lines_before_handshake() {
-        let output =
-            b"warning: something on stdout\n\n{\"address\":\"127.0.0.1:4242\",\"token\":\"abc\"}\n";
-        let handshake = read_handshake(&output[..]).await.unwrap();
-
-        assert_eq!(handshake.address, "127.0.0.1:4242");
-        assert_eq!(handshake.token, "abc");
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn returns_no_handshake_on_eof() {
-        let output = b"not json\nstill not json\n";
-        assert!(matches!(
-            read_handshake(&output[..]).await,
-            Err(Error::NoHandshake)
-        ));
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn cancels_while_waiting_for_handshake() {
-        let (_tx, rx) = tokio::io::duplex(64);
-        let cancelled = tokio::select! {
-            _ = read_handshake(rx) => false,
-            _ = tokio::time::sleep(Duration::from_millis(20)) => true,
-        };
-        assert!(cancelled);
-    }
 }

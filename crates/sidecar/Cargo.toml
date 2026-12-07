@@ -11,7 +11,7 @@ path = "src/main.rs"
 android-sparse-image = "0.2"
 fastboot-protocol = "0.4"
 futures-util = { workspace = true, features = ["sink"] }
-getrandom = "0.4"
+getrandom = { workspace = true }
 gptman = { version = "3", default-features = false }
 rockfile = "0.1"
 rockusb = { version = "0.4", features = ["nusb"] }
@@ -21,3 +21,11 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
 uuid = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+] }

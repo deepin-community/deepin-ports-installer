@@ -1,7 +1,8 @@
 //! Flash target enumeration and USB port matching.
 //!
-//! Linux block devices come from `lsblk` (JSON with `--pairs` fallback), and
-//! USB Fastboot / RockUSB devices are discovered via `nusb`.
+//! Linux block devices come from `lsblk` (JSON with `--pairs` fallback),
+//! Windows block devices come from SetupAPI and `DeviceIoControl`, and USB
+//! Fastboot / RockUSB devices are discovered via `nusb`.
 
 pub mod usb;
 
@@ -34,6 +35,13 @@ pub enum Error {
     #[error("failed to parse `lsblk` JSON output")]
     LsblkJson(#[source] serde_json::Error),
 
+    #[error("Windows API `{api}` failed")]
+    Win32 {
+        api: &'static str,
+        #[source]
+        source: std::io::Error,
+    },
+
     #[error("listing flash targets is not supported on this platform")]
     UnsupportedPlatform,
 }
@@ -61,6 +69,9 @@ pub enum Enumerator {
 
     #[serde(rename = "lsblk:pairs")]
     LsblkPairs,
+
+    #[serde(rename = "win32:setupapi")]
+    Win32SetupApi,
 
     #[serde(rename = "usb:fastboot")]
     UsbFastboot,
@@ -191,7 +202,9 @@ pub struct Target {
 impl Target {
     pub const fn kind(&self) -> TargetKind {
         match self.enumerator {
-            Enumerator::LsblkJson | Enumerator::LsblkPairs => TargetKind::Block,
+            Enumerator::LsblkJson | Enumerator::LsblkPairs | Enumerator::Win32SetupApi => {
+                TargetKind::Block
+            }
             Enumerator::UsbFastboot => TargetKind::Fastboot,
             Enumerator::UsbRockusb => TargetKind::Rockusb,
         }
