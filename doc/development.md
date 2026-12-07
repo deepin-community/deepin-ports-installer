@@ -2,11 +2,19 @@
 
 ## Environment
 
+### Linux
+
 ```bash
 nix develop          # Rust + Flutter
 nix develop .#rust   # Rust & codegen
 nix develop .#app    # Flutter desktop
 ```
+
+### Windows
+
+- Rust (`x86_64-pc-windows-msvc`)
+- Visual Studio 2022 (Desktop development with C++)
+- Flutter SDK (Windows desktop enabled)
 
 ## Generation
 
@@ -27,7 +35,7 @@ cargo run -p manifest -- -o crates/shared/assets/images.toml
 
 ```bash
 cargo build                  # All crates
-cargo build -p bridge        # libbridge.so for Flutter FFI tests
+cargo build -p bridge        # Shared library for Flutter FFI tests
 cargo build -p cli           # deepin-ports-installer-cli
 cargo build -p sidecar       # deepin-ports-installer-helper
 cargo test
@@ -40,7 +48,19 @@ cargo clippy
 cd app
 flutter pub get
 flutter analyze
-flutter test                 # Requires target/debug/libbridge.so or target/release/libbridge.so
+flutter test                 # Requires built bridge library in target/{debug,release}
+```
+
+#### Linux
+
+```bash
 flutter run -d linux
 flutter build linux
+```
+
+#### Windows
+
+```powershell
+flutter run -d windows
+flutter build windows
 ```
