@@ -10,7 +10,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/help_bubble_icon.dart';
-import 'file_picker_field.dart';
+import '../../../widgets/path_picker_field.dart';
 import 'image_version_picker.dart';
 import 'underline_tab_bar.dart';
 
@@ -262,7 +262,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                   children: [
                     if (method != null) ...[
                       if (showLocalImagePicker) ...[
-                        FilePickerField(
+                        PathPickerField(
                           placeholder: l10n.selectLocalImagePlaceholder,
                           selectedPath: localImagePath,
                           disabled: isPickingFile,
@@ -583,7 +583,7 @@ class _ExtraFileRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        FilePickerField(
+        PathPickerField(
           placeholder: l10n.selectFilePlaceholder(extra.hint),
           selectedPath: selectedPath,
           disabled: disabled,
