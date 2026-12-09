@@ -1,9 +1,11 @@
+mod cache;
 mod devices;
 mod download;
 mod flash;
 mod images;
 mod targets;
 
+pub use cache::CacheArgs;
 pub use devices::DevicesArgs;
 pub use download::DownloadArgs;
 pub use flash::FlashArgs;
@@ -23,5 +25,6 @@ pub fn run(cli: Cli) -> Result<()> {
         Command::Targets(args) => targets::run(args),
         Command::Download(args) => download::run(args, quiet),
         Command::Flash(args) => flash::run(args, quiet),
+        Command::Cache(args) => cache::run(args),
     }
 }

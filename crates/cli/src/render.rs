@@ -8,6 +8,7 @@ use indicatif::{ProgressBar, ProgressStyle};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Serialize, ser};
 use shared::Amount;
+use shared::cache::CacheInfo;
 use shared::catalog::{DeviceGroup, Image};
 use shared::targets::Target;
 
@@ -94,6 +95,38 @@ pub fn targets(targets: &[Target], format: OutputFormat) -> Result<()> {
         ],
         target_row,
     )
+}
+
+pub fn cache_info(info: &CacheInfo, format: OutputFormat) -> Result<()> {
+    match format {
+        OutputFormat::Json => print_document(&serde_json::to_string_pretty(info)?),
+        OutputFormat::Toml => print_document(&toml::to_string_pretty(info)?),
+        OutputFormat::Table => {
+            let rows = vec![
+                vec!["Cache directory".to_owned(), info.cache_dir.display().to_string()],
+                vec![
+                    "Default directory".to_owned(),
+                    info.default_cache_dir.display().to_string(),
+                ],
+                vec![
+                    "Images directory".to_owned(),
+                    info.images_dir.display().to_string(),
+                ],
+                vec![
+                    "Config file".to_owned(),
+                    info.config_path.display().to_string(),
+                ],
+                vec!["Custom directory".to_owned(), yes_no(info.is_custom)],
+                vec![
+                    "Cache size".to_owned(),
+                    format_size(info.size_bytes, BINARY.decimal_places(1)),
+                ],
+                vec!["Cached files".to_owned(), info.file_count.to_string()],
+            ];
+            print_table(&["Field", "Value"], &rows);
+            Ok(())
+        }
+    }
 }
 
 fn device_row(group: &DeviceGroup) -> Vec<String> {

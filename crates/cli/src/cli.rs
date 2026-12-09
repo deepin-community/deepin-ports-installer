@@ -2,7 +2,7 @@ use clap::{Args, Parser, Subcommand};
 
 pub use shared::catalog::Arch;
 
-use crate::commands::{DevicesArgs, DownloadArgs, FlashArgs, ImagesArgs, TargetsArgs};
+use crate::commands::{CacheArgs, DevicesArgs, DownloadArgs, FlashArgs, ImagesArgs, TargetsArgs};
 use crate::render::OutputFormat;
 
 /// Install deepin Ports images on SD cards, USB drives and eMMC.
@@ -10,7 +10,7 @@ use crate::render::OutputFormat;
 /// `download` fetches an image; `flash` resolves the newest matching image,
 /// unpacks and verifies the downloaded copy, then writes it to the given block
 /// device. Use `devices`, `images` and `targets` to discover what can be
-/// installed where.
+/// installed where, and `cache` to configure or clean the local image cache.
 #[derive(Debug, Parser)]
 #[command(
     name = "deepin-ports-installer-cli",
@@ -63,6 +63,9 @@ pub enum Command {
     ///
     /// The image must be downloaded first.
     Flash(FlashArgs),
+
+    /// Inspect, configure or clear the local image cache
+    Cache(CacheArgs),
 }
 
 /// Image selection shared by `images`, `download` and `flash`.
