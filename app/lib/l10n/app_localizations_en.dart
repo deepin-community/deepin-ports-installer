@@ -21,6 +21,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closeTooltip => 'Close';
 
   @override
+  String get menuTooltip => 'Menu';
+
+  @override
+  String get closeSettingsDialogLabel => 'Close settings dialog';
+
+  @override
+  String get settingsTabLabel => 'Settings';
+
+  @override
+  String get aboutTabLabel => 'About';
+
+  @override
+  String get aboutDescription =>
+      'Flashing tool for installing deepin on RISC-V and ARM64 devices.';
+
+  @override
+  String get aboutSourceCodeLabel => 'Source code';
+
+  @override
   String get selectDeviceFirstMessage => 'Please select a device first.';
 
   @override

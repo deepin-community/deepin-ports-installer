@@ -114,6 +114,42 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get closeTooltip;
 
+  /// No description provided for @menuTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get menuTooltip;
+
+  /// No description provided for @closeSettingsDialogLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close settings dialog'**
+  String get closeSettingsDialogLabel;
+
+  /// No description provided for @settingsTabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTabLabel;
+
+  /// No description provided for @aboutTabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get aboutTabLabel;
+
+  /// No description provided for @aboutDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashing tool for installing deepin on RISC-V and ARM64 devices.'**
+  String get aboutDescription;
+
+  /// No description provided for @aboutSourceCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Source code'**
+  String get aboutSourceCodeLabel;
+
   /// No description provided for @selectDeviceFirstMessage.
   ///
   /// In en, this message translates to:

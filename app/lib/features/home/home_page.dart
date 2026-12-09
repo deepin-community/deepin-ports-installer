@@ -8,6 +8,7 @@ import '../../l10n/catalog_l10n.dart';
 import '../../l10n/flash_l10n.dart';
 import '../../widgets/app_header_bar.dart';
 import '../device_identify/device_identify_dialog.dart';
+import '../settings/settings_dialog.dart';
 import '../target_select/target_select_dialog.dart';
 import 'widgets/cancel_flash_dialog.dart';
 import 'widgets/confetti_launcher.dart';
@@ -35,6 +36,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   bool _isExiting = false;
   bool _isCancelDialogOpen = false;
   bool _isErrorDialogOpen = false;
+  bool _isSettingsDialogOpen = false;
   bool _isSnackBarVisible = false;
   int _snackBarToken = 0;
 
@@ -146,6 +148,16 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
   }
 
+  Future<void> _openSettingsDialog() async {
+    if (_isSettingsDialogOpen || _isExiting) return;
+    _isSettingsDialogOpen = true;
+    try {
+      await showSettingsDialog(context);
+    } finally {
+      _isSettingsDialogOpen = false;
+    }
+  }
+
   void _showMessage(String message) {
     final token = ++_snackBarToken;
     setState(() => _isSnackBarVisible = true);
@@ -178,7 +190,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           children: [
             Column(
               children: [
-                AppHeaderBar(window: widget.window),
+                AppHeaderBar(
+                  window: widget.window,
+                  onOpenSettings: _openSettingsDialog,
+                ),
                 Expanded(
                   child: FlashWizard(
                     device: selection.selectedDevice,

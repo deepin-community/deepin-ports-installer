@@ -11,11 +11,14 @@ import '../theme/app_theme.dart';
 class AppHeaderBar extends StatelessWidget {
   // Non-const: holds an optional `ffi.Finalizable` Window override.
   // ignore: prefer_const_constructors_in_immutables
-  AppHeaderBar({super.key, this.window});
+  AppHeaderBar({super.key, this.window, this.onOpenSettings});
 
   /// Optional window override for widget tests; defaults to the current native
   /// window when omitted.
   final Window? window;
+
+  /// Callback invoked when the top-right settings icon button is pressed.
+  final VoidCallback? onOpenSettings;
 
   Window? _resolveWindow() {
     if (window != null) return window;
@@ -65,15 +68,31 @@ class AppHeaderBar extends StatelessWidget {
               ),
             ),
           ),
+          if (onOpenSettings != null)
+            _WindowControlButton(
+              tooltip: l10n.menuTooltip,
+              onPressed: onOpenSettings!,
+              child: Icon(
+                Icons.menu_rounded,
+                size: 16,
+                color: palette.textSoft,
+              ),
+            ),
           _WindowControlButton(
             tooltip: l10n.minimizeTooltip,
             onPressed: () => _resolveWindow()?.minimize(),
-            painter: _MinimizeIconPainter(color: palette.textSoft),
+            child: CustomPaint(
+              size: const Size(12, 12),
+              painter: _MinimizeIconPainter(color: palette.textSoft),
+            ),
           ),
           _WindowControlButton(
             tooltip: l10n.closeTooltip,
             onPressed: () => _resolveWindow()?.close(),
-            painter: _CloseIconPainter(color: palette.textSoft),
+            child: CustomPaint(
+              size: const Size(12, 12),
+              painter: _CloseIconPainter(color: palette.textSoft),
+            ),
           ),
         ],
       ),
@@ -85,12 +104,12 @@ class _WindowControlButton extends StatefulWidget {
   const _WindowControlButton({
     required this.tooltip,
     required this.onPressed,
-    required this.painter,
+    required this.child,
   });
 
   final String tooltip;
   final VoidCallback onPressed;
-  final CustomPainter painter;
+  final Widget child;
 
   @override
   State<_WindowControlButton> createState() => _WindowControlButtonState();
@@ -129,10 +148,7 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
               width: 48,
               height: 32,
               child: Center(
-                child: CustomPaint(
-                  size: const Size(12, 12),
-                  painter: widget.painter,
-                ),
+                child: widget.child,
               ),
             ),
           ),

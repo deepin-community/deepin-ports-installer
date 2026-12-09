@@ -21,6 +21,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get closeTooltip => '关闭';
 
   @override
+  String get menuTooltip => '菜单';
+
+  @override
+  String get closeSettingsDialogLabel => '关闭设置弹窗';
+
+  @override
+  String get settingsTabLabel => '设置';
+
+  @override
+  String get aboutTabLabel => '关于';
+
+  @override
+  String get aboutDescription => '用于为 RISC-V 和 ARM64 设备刷写 deepin 系统的安装工具。';
+
+  @override
+  String get aboutSourceCodeLabel => '源码地址';
+
+  @override
   String get selectDeviceFirstMessage => '请先选择设备。';
 
   @override
