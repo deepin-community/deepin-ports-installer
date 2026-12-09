@@ -51,7 +51,7 @@ pub fn destination(output: Option<&Path>, url: &str) -> Result<PathBuf, Error> {
     let file_name = file_name(url).ok_or_else(|| Error::LinkFileName(url.to_owned()))?;
 
     match output {
-        None => Ok(cache_dir()?.join("images").join(file_name)),
+        None => Ok(crate::cache::images_dir(&cache_dir()?).join(file_name)),
         Some(path) if is_directory(path) => Ok(path.join(file_name)),
         Some(path) => Ok(path.to_path_buf()),
     }

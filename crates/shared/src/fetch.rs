@@ -13,12 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use directories::ProjectDirs;
 use reqwest::Client;
-
-const QUALIFIER: &str = "";
-const ORGANIZATION: &str = "deepin-community";
-const APPLICATION: &str = "deepin-ports-installer";
 
 const USER_AGENT: &str = concat!("deepin-ports-installer/", env!("CARGO_PKG_VERSION"));
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -42,8 +37,8 @@ pub enum Error {
         expected: u64,
     },
 
-    #[error("failed to determine the platform application directories")]
-    ProjectDirs,
+    #[error(transparent)]
+    Config(#[from] crate::config::Error),
 
     #[error("failed to build HTTP client")]
     HttpClient(#[source] reqwest::Error),
@@ -83,14 +78,12 @@ fn is_retryable_status(status: reqwest::StatusCode) -> bool {
         || status.is_server_error()
 }
 
-/// Return the platform default cache directory.
+/// Return the effective cache directory (custom configuration or platform default).
 ///
-/// On Linux this follows `XDG_CACHE_HOME`, on macOS it is under
+/// On Linux the default follows `XDG_CACHE_HOME`, on macOS it is under
 /// `~/Library/Caches`, and on Windows it is under `%LOCALAPPDATA%`.
 pub fn cache_dir() -> Result<PathBuf, Error> {
-    ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION)
-        .map(|dirs| dirs.cache_dir().to_path_buf())
-        .ok_or(Error::ProjectDirs)
+    Ok(crate::config::effective_cache_dir()?)
 }
 
 /// Whether `path` refers to a directory.

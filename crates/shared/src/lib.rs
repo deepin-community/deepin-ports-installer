@@ -15,7 +15,11 @@ pub mod targets;
 #[cfg(feature = "full")]
 pub mod archive;
 #[cfg(feature = "full")]
+pub mod cache;
+#[cfg(feature = "full")]
 pub mod checksum;
+#[cfg(feature = "full")]
+pub mod config;
 #[cfg(feature = "full")]
 pub mod fetch;
 #[cfg(feature = "full")]
