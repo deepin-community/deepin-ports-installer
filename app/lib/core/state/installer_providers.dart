@@ -1,3 +1,4 @@
+export 'cache_provider.dart';
 export 'catalog_providers.dart';
 export 'file_picker_provider.dart';
 export 'flash_provider.dart';

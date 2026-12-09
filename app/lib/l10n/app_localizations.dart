@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -79,7 +79,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,7 +88,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -149,6 +152,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Source code'**
   String get aboutSourceCodeLabel;
+
+  /// No description provided for @cacheDirectoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache directory'**
+  String get cacheDirectoryLabel;
+
+  /// No description provided for @cacheDirectoryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Stores downloaded and extracted images.'**
+  String get cacheDirectoryDescription;
+
+  /// No description provided for @resetCacheDirectoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to default'**
+  String get resetCacheDirectoryLabel;
+
+  /// No description provided for @selectCacheDirectoryDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Select cache directory'**
+  String get selectCacheDirectoryDialogTitle;
+
+  /// No description provided for @cacheEmptyStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'No cached files.'**
+  String get cacheEmptyStatus;
+
+  /// No description provided for @cacheSizeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 cached file using {size}.} other{{count} cached files using {size}.}}'**
+  String cacheSizeSummary(String size, int count);
+
+  /// No description provided for @clearCacheLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get clearCacheLabel;
+
+  /// No description provided for @clearingCacheLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Clearing...'**
+  String get clearingCacheLabel;
+
+  /// No description provided for @closeClearCacheDialogLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Close clear cache confirmation dialog'**
+  String get closeClearCacheDialogLabel;
+
+  /// No description provided for @clearCacheConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached image files?'**
+  String get clearCacheConfirmTitle;
+
+  /// No description provided for @clearCacheConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This will delete {size} of cached image downloads and extracted files. Any in-progress download resume data will also be removed.'**
+  String clearCacheConfirmMessage(String size);
+
+  /// No description provided for @cancelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancelLabel;
+
+  /// No description provided for @cacheDirUpdatedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache directory updated.'**
+  String get cacheDirUpdatedMessage;
+
+  /// No description provided for @cacheDirResetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache directory reset to default.'**
+  String get cacheDirResetMessage;
+
+  /// No description provided for @cacheClearedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {size} of cached files.'**
+  String cacheClearedMessage(String size);
+
+  /// No description provided for @cacheAlreadyEmptyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache is already empty.'**
+  String get cacheAlreadyEmptyMessage;
+
+  /// No description provided for @failedToLoadCacheInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load cache settings: {error}'**
+  String failedToLoadCacheInfo(String error);
+
+  /// No description provided for @cacheLockedWhileFlashing.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache settings cannot be changed while flashing is in progress.'**
+  String get cacheLockedWhileFlashing;
 
   /// No description provided for @selectDeviceFirstMessage.
   ///

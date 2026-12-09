@@ -40,6 +40,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutSourceCodeLabel => 'Source code';
 
   @override
+  String get cacheDirectoryLabel => 'Cache directory';
+
+  @override
+  String get cacheDirectoryDescription =>
+      'Stores downloaded and extracted images.';
+
+  @override
+  String get resetCacheDirectoryLabel => 'Reset to default';
+
+  @override
+  String get selectCacheDirectoryDialogTitle => 'Select cache directory';
+
+  @override
+  String get cacheEmptyStatus => 'No cached files.';
+
+  @override
+  String cacheSizeSummary(String size, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cached files using $size.',
+      one: '1 cached file using $size.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get clearCacheLabel => 'Clear cache';
+
+  @override
+  String get clearingCacheLabel => 'Clearing...';
+
+  @override
+  String get closeClearCacheDialogLabel =>
+      'Close clear cache confirmation dialog';
+
+  @override
+  String get clearCacheConfirmTitle => 'Clear cached image files?';
+
+  @override
+  String clearCacheConfirmMessage(String size) {
+    return 'This will delete $size of cached image downloads and extracted files. Any in-progress download resume data will also be removed.';
+  }
+
+  @override
+  String get cancelLabel => 'Cancel';
+
+  @override
+  String get cacheDirUpdatedMessage => 'Cache directory updated.';
+
+  @override
+  String get cacheDirResetMessage => 'Cache directory reset to default.';
+
+  @override
+  String cacheClearedMessage(String size) {
+    return 'Cleared $size of cached files.';
+  }
+
+  @override
+  String get cacheAlreadyEmptyMessage => 'Cache is already empty.';
+
+  @override
+  String failedToLoadCacheInfo(String error) {
+    return 'Failed to load cache settings: $error';
+  }
+
+  @override
+  String get cacheLockedWhileFlashing =>
+      'Cache settings cannot be changed while flashing is in progress.';
+
+  @override
   String get selectDeviceFirstMessage => 'Please select a device first.';
 
   @override

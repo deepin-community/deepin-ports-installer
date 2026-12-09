@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,20 +8,20 @@ import 'package:result_dart/result_dart.dart';
 import '../error/app_error.dart';
 import '../logging/app_logging.dart';
 
-/// Outcome of invoking a native file picker dialog.
+/// Outcome of invoking a native file or directory picker dialog.
 @immutable
 sealed class FilePickOutcome {
   const FilePickOutcome();
 }
 
-/// User selected a file at [path].
+/// User selected a file or directory at [path].
 final class FilePicked extends FilePickOutcome {
   const FilePicked(this.path);
 
   final String path;
 }
 
-/// User dismissed the file picker without choosing a file.
+/// User dismissed the picker without choosing a path.
 final class FilePickCancelled extends FilePickOutcome {
   const FilePickCancelled();
 }
@@ -29,22 +31,59 @@ typedef FilePickerFn = AsyncAppResult<FilePickOutcome> Function({
   String? dialogTitle,
 });
 
-AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {
+/// Injectable native directory picker callback; overridden in widget tests.
+typedef DirectoryPickerFn = AsyncAppResult<FilePickOutcome> Function({
+  String? dialogTitle,
+  String? initialDirectory,
+});
+
+AsyncAppResult<FilePickOutcome> _pickPath(
+  Future<String?> Function() pick,
+  String errorPrefix,
+) {
   return guardAsync(
     () async {
-      final picked = await FilePicker.pickFile(dialogTitle: dialogTitle);
-      final path = picked?.path;
-      if (path == null || path.isEmpty) {
-        return const FilePickCancelled();
-      }
-      return FilePicked(path);
+      final path = await pick();
+      return path == null || path.isEmpty
+          ? const FilePickCancelled()
+          : FilePicked(path);
     },
     onError: (error, stackTrace) => FilePickError(
-      'Failed to pick file: $error',
+      '$errorPrefix: $error',
       cause: error,
       stackTrace: stackTrace,
     ),
   ).onFailure(logAppError);
 }
 
+AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {
+  return _pickPath(
+    () async => (await FilePicker.pickFile(dialogTitle: dialogTitle))?.path,
+    'Failed to pick file',
+  );
+}
+
+AsyncAppResult<FilePickOutcome> defaultPickDirectory({
+  String? dialogTitle,
+  String? initialDirectory,
+}) {
+  return _pickPath(() async {
+    final initial =
+        initialDirectory != null &&
+            initialDirectory.isNotEmpty &&
+            Directory(initialDirectory).existsSync()
+        ? initialDirectory
+        : null;
+    final uri = await FilePicker.pickDirectory(
+      dialogTitle: dialogTitle,
+      initialDirectory: initial,
+    );
+    return uri == null ? null : (uri.isScheme('file') ? uri.toFilePath() : uri.toString());
+  }, 'Failed to pick directory');
+}
+
 final filePickerProvider = Provider<FilePickerFn>((ref) => defaultPickFile);
+
+final directoryPickerProvider = Provider<DirectoryPickerFn>(
+  (ref) => defaultPickDirectory,
+);

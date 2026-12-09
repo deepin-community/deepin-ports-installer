@@ -9,6 +9,55 @@
   "aboutTabLabel": "About",
   "aboutDescription": "Flashing tool for installing deepin on RISC-V and ARM64 devices.",
   "aboutSourceCodeLabel": "Source code",
+  "cacheDirectoryLabel": "Cache directory",
+  "cacheDirectoryDescription": "Stores downloaded and extracted images.",
+  "resetCacheDirectoryLabel": "Reset to default",
+  "selectCacheDirectoryDialogTitle": "Select cache directory",
+  "cacheEmptyStatus": "No cached files.",
+  "cacheSizeSummary": "{count, plural, =1{1 cached file using {size}.} other{{count} cached files using {size}.}}",
+  "@cacheSizeSummary": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "clearCacheLabel": "Clear cache",
+  "clearingCacheLabel": "Clearing...",
+  "closeClearCacheDialogLabel": "Close clear cache confirmation dialog",
+  "clearCacheConfirmTitle": "Clear cached image files?",
+  "clearCacheConfirmMessage": "This will delete {size} of cached image downloads and extracted files. Any in-progress download resume data will also be removed.",
+  "@clearCacheConfirmMessage": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelLabel": "Cancel",
+  "cacheDirUpdatedMessage": "Cache directory updated.",
+  "cacheDirResetMessage": "Cache directory reset to default.",
+  "cacheClearedMessage": "Cleared {size} of cached files.",
+  "@cacheClearedMessage": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheAlreadyEmptyMessage": "Cache is already empty.",
+  "failedToLoadCacheInfo": "Failed to load cache settings: {error}",
+  "@failedToLoadCacheInfo": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheLockedWhileFlashing": "Cache settings cannot be changed while flashing is in progress.",
   "selectDeviceFirstMessage": "Please select a device first.",
   "selectTargetFirstMessage": "Please select a target drive first.",
   "selectDeviceSemantics": "Select device type",

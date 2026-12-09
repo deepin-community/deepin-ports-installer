@@ -39,6 +39,68 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutSourceCodeLabel => '源码地址';
 
   @override
+  String get cacheDirectoryLabel => '缓存目录';
+
+  @override
+  String get cacheDirectoryDescription => '用于存放下载和解压的镜像文件。';
+
+  @override
+  String get resetCacheDirectoryLabel => '恢复默认';
+
+  @override
+  String get selectCacheDirectoryDialogTitle => '选择缓存目录';
+
+  @override
+  String get cacheEmptyStatus => '暂无缓存文件。';
+
+  @override
+  String cacheSizeSummary(String size, int count) {
+    return '已缓存 $count 个文件，占用 $size。';
+  }
+
+  @override
+  String get clearCacheLabel => '清理缓存';
+
+  @override
+  String get clearingCacheLabel => '清理中...';
+
+  @override
+  String get closeClearCacheDialogLabel => '关闭清理缓存确认弹窗';
+
+  @override
+  String get clearCacheConfirmTitle => '清理已缓存的镜像文件？';
+
+  @override
+  String clearCacheConfirmMessage(String size) {
+    return '这将删除 $size 的已下载镜像与解压缓存文件，用于断点续传的临时文件也会一并清理。';
+  }
+
+  @override
+  String get cancelLabel => '取消';
+
+  @override
+  String get cacheDirUpdatedMessage => '缓存目录已更新。';
+
+  @override
+  String get cacheDirResetMessage => '缓存目录已恢复为默认位置。';
+
+  @override
+  String cacheClearedMessage(String size) {
+    return '已清理 $size 的缓存文件。';
+  }
+
+  @override
+  String get cacheAlreadyEmptyMessage => '缓存已为空。';
+
+  @override
+  String failedToLoadCacheInfo(String error) {
+    return '加载缓存设置失败：$error';
+  }
+
+  @override
+  String get cacheLockedWhileFlashing => '正在刷写设备，暂时无法更改或清理缓存。';
+
+  @override
   String get selectDeviceFirstMessage => '请先选择设备。';
 
   @override
