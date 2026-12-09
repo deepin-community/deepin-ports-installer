@@ -12,7 +12,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'Deepin Ports 安装器';
+  String get appTitle => 'deepin Ports 安装器';
 
   @override
   String get minimizeTooltip => '最小化';

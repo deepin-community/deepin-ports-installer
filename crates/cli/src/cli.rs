@@ -5,7 +5,7 @@ pub use shared::catalog::Arch;
 use crate::commands::{DevicesArgs, DownloadArgs, FlashArgs, ImagesArgs, TargetsArgs};
 use crate::render::OutputFormat;
 
-/// Install Deepin Ports images on SD cards, USB drives and eMMC.
+/// Install deepin Ports images on SD cards, USB drives and eMMC.
 ///
 /// `download` fetches an image; `flash` resolves the newest matching image,
 /// unpacks and verifies the downloaded copy, then writes it to the given block

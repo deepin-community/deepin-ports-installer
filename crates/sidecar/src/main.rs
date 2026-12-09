@@ -1,4 +1,4 @@
-//! Privileged sidecar for the Deepin Ports installer.
+//! Privileged sidecar for the deepin Ports installer.
 //!
 //! The installer spawns this binary through the platform elevation mechanism;
 //! it announces a loopback WebSocket and serves the closed protocol implemented

@@ -99,7 +99,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'Deepin Ports Installer'**
+  /// **'deepin Ports Installer'**
   String get appTitle;
 
   /// No description provided for @minimizeTooltip.

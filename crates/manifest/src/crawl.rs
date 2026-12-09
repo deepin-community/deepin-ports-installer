@@ -1,4 +1,4 @@
-//! Regenerate the bundled `images.toml` manifest by crawling the Deepin Ports
+//! Regenerate the bundled `images.toml` manifest by crawling the deepin Ports
 //! image repository.
 //!
 //! The repository serves an Apache "fancy" directory index. The crawler walks

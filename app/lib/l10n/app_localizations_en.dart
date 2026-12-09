@@ -12,7 +12,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Deepin Ports Installer';
+  String get appTitle => 'deepin Ports Installer';
 
   @override
   String get minimizeTooltip => 'Minimize';

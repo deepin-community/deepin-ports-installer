@@ -1,4 +1,4 @@
-//! Core library for the Deepin Ports installer.
+//! Core library for the deepin Ports installer.
 //!
 //! Consolidates the shared data model (`catalog`), filesystem primitives
 //! (`fsx`), progress counter (`progress`), sidecar wire types

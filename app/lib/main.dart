@@ -31,7 +31,7 @@ void _configureDesktopWindow() {
   if (window == null) return;
 
   const fixedSize = Size(800, 480);
-  window.title = 'Deepin Ports Installer';
+  window.title = 'deepin Ports Installer';
   window.titleBarStyle = TitleBarStyle.hidden;
   window.isWindowControlButtonsVisible = false;
   window.contentSize = fixedSize.toNative();

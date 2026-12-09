@@ -27,7 +27,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Deepin Ports Installer'), findsOneWidget);
+    expect(find.text('deepin Ports Installer'), findsOneWidget);
     expect(find.text('Select device'), findsOneWidget);
     expect(find.text('Select local file'), findsNothing);
     expect(find.text('Select target'), findsOneWidget);
@@ -62,7 +62,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Deepin Ports 安装器'), findsOneWidget);
+      expect(find.text('deepin Ports 安装器'), findsOneWidget);
       expect(find.byTooltip('最小化'), findsOneWidget);
       expect(find.byTooltip('关闭'), findsOneWidget);
       expect(find.text('选择设备'), findsOneWidget);
@@ -140,7 +140,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Minimize'));
     await tester.tap(find.byTooltip('Close'));
-    await tester.drag(find.text('Deepin Ports Installer'), const Offset(40, 0));
+    await tester.drag(find.text('deepin Ports Installer'), const Offset(40, 0));
     await tester.pumpAndSettle();
 
     expect(fakeWindow.calls, ['minimize', 'close', 'startDragging']);

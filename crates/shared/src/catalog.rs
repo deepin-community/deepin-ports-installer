@@ -1,4 +1,4 @@
-//! Shared data model of the Deepin Ports installer.
+//! Shared data model of the deepin Ports installer.
 //!
 //! This module is intentionally free of process spawning, HTTP, and privileged
 //! code. Frontends (the CLI and the Flutter app) use it as their source of truth

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "org.deepin.ports" "\0"
-            VALUE "FileDescription", "Deepin Ports Installer" "\0"
+            VALUE "FileDescription", "deepin Ports Installer" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "deepin_ports_installer" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 org.deepin.ports. All rights reserved." "\0"
             VALUE "OriginalFilename", "deepin_ports_installer.exe" "\0"
-            VALUE "ProductName", "Deepin Ports Installer" "\0"
+            VALUE "ProductName", "deepin Ports Installer" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

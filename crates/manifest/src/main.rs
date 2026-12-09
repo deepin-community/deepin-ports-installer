@@ -1,4 +1,4 @@
-//! Maintainer tooling for the Deepin Ports installer manifests.
+//! Maintainer tooling for the deepin Ports installer manifests.
 //!
 //! This is deliberately separate from `deepin-ports-installer-cli`: crawling
 //! the image repository is not something end users do, and keeping the crawler
@@ -16,7 +16,7 @@ use clap::Parser;
 #[command(
     name = "deepin-ports-manifest",
     version,
-    about = "Regenerate the images.toml manifest bundled into the Deepin Ports installer"
+    about = "Regenerate the images.toml manifest bundled into the deepin Ports installer"
 )]
 struct Cli {
     /// Write the manifest to this file instead of standard output

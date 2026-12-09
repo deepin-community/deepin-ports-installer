@@ -66,7 +66,7 @@ void main() {
       expect(
         find.descendant(
           of: inDialog,
-          matching: find.text('Deepin Ports Installer'),
+          matching: find.text('deepin Ports Installer'),
         ),
         findsOneWidget,
       );
@@ -140,7 +140,7 @@ void main() {
     expect(
       find.descendant(
         of: inDialog,
-        matching: find.text('Deepin Ports 安装器'),
+        matching: find.text('deepin Ports 安装器'),
       ),
       findsOneWidget,
     );
