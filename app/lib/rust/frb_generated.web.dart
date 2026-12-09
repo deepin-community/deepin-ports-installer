@@ -7,6 +7,10 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api.dart';
+import 'api/cache.dart';
+import 'api/catalog.dart';
+import 'api/flash.dart';
+import 'api/targets.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -56,6 +60,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  CacheClearResultDto dco_decode_cache_clear_result_dto(dynamic raw);
+
+  @protected
+  CacheInfoDto dco_decode_cache_info_dto(dynamic raw);
 
   @protected
   DeviceArchDto dco_decode_device_arch_dto(dynamic raw);
@@ -192,6 +202,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  CacheClearResultDto sse_decode_cache_clear_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CacheInfoDto sse_decode_cache_info_dto(SseDeserializer deserializer);
 
   @protected
   DeviceArchDto sse_decode_device_arch_dto(SseDeserializer deserializer);
@@ -352,6 +370,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cache_clear_result_dto(
+    CacheClearResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cache_info_dto(CacheInfoDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_device_arch_dto(DeviceArchDto self, SseSerializer serializer);

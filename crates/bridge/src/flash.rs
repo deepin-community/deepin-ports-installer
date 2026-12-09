@@ -9,7 +9,7 @@ use shared::fetch::{self, DownloadOptions};
 use shared::flash::{self, Error, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
 use tokio::sync::watch;
 
-use crate::api::{FlashEventDto, FlashPhaseDto, FlashRequestDto};
+use crate::api::flash::{FlashEventDto, FlashPhaseDto, FlashRequestDto};
 use reporter::{Reporter, build_steps};
 
 static ACTIVE_FLASH: Mutex<Option<watch::Sender<bool>>> = Mutex::new(None);
@@ -33,6 +33,13 @@ impl Drop for ActiveFlashGuard {
             *slot = None;
         }
     }
+}
+
+pub(crate) fn is_active() -> bool {
+    ACTIVE_FLASH
+        .lock()
+        .map(|slot| slot.is_some())
+        .unwrap_or(false)
 }
 
 pub(crate) fn cancel() -> bool {

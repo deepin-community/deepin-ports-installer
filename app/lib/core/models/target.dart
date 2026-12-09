@@ -1,7 +1,7 @@
-import '../../rust/api.dart';
+import '../../rust/api/targets.dart';
 import 'device.dart';
 
-export '../../rust/api.dart' show TargetDeviceDto, TargetKindDto;
+export '../../rust/api/targets.dart' show TargetDeviceDto, TargetKindDto;
 
 extension TargetKindDtoX on TargetKindDto {
   bool get isUsb => this != TargetKindDto.block;

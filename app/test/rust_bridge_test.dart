@@ -78,7 +78,7 @@ void main() {
     final futureRecord = Logger.root.onRecord
         .where(
           (record) =>
-              record.loggerName == 'bridge::api' &&
+              record.loggerName == 'bridge::api::flash' &&
               record.level == Level.SEVERE &&
               record.message.contains('flash failed'),
         )
@@ -206,6 +206,14 @@ void main() {
       expect(target.name, isNotEmpty);
       expect(target.busType, isNotEmpty);
     }
+  });
+
+  test('getCacheInfo returns active cache metadata via FFI without mutating disk', () async {
+    final info = (await core.getCacheInfo()).getOrThrow();
+
+    expect(info.cacheDir, isNotEmpty);
+    expect(info.defaultCacheDir, isNotEmpty);
+    expect(info.configPath, endsWith('config.toml'));
   });
 
   test('every catalog platform and model has EN and ZH localizations', () async {

@@ -6,7 +6,7 @@ import 'package:deepin_ports_installer/features/device_identify/device_identify_
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
-import 'package:deepin_ports_installer/rust/api.dart';
+import 'package:deepin_ports_installer/rust/api/targets.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

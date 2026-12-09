@@ -1,4 +1,8 @@
 import 'package:deepin_ports_installer/rust/api.dart';
+import 'package:deepin_ports_installer/rust/api/cache.dart';
+import 'package:deepin_ports_installer/rust/api/catalog.dart';
+import 'package:deepin_ports_installer/rust/api/flash.dart';
+import 'package:deepin_ports_installer/rust/api/targets.dart';
 import 'package:deepin_ports_installer/rust/frb_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,6 +55,10 @@ MockRustLibApi initMockRustApi({
   Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
   bool Function()? onCancelFlash,
+  Future<CacheInfoDto> Function()? onGetCacheInfo,
+  Future<CacheInfoDto> Function(String path)? onSetCacheDir,
+  Future<CacheInfoDto> Function()? onResetCacheDir,
+  Future<CacheClearResultDto> Function()? onClearCache,
 }) {
   if (RustLib.instance.initialized) {
     RustLib.dispose();
@@ -61,6 +69,10 @@ MockRustLibApi initMockRustApi({
     onListTargets: onListTargets,
     onFlash: onFlash,
     onCancelFlash: onCancelFlash,
+    onGetCacheInfo: onGetCacheInfo,
+    onSetCacheDir: onSetCacheDir,
+    onResetCacheDir: onResetCacheDir,
+    onClearCache: onClearCache,
   );
   RustLib.initMock(api: api);
   addTearDown(() {
@@ -80,6 +92,10 @@ class MockRustLibApi implements RustLibApi {
     this.onListTargets,
     this.onFlash,
     this.onCancelFlash,
+    this.onGetCacheInfo,
+    this.onSetCacheDir,
+    this.onResetCacheDir,
+    this.onClearCache,
   });
 
   final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
@@ -88,10 +104,27 @@ class MockRustLibApi implements RustLibApi {
   final Future<List<TargetDeviceDto>> Function()? onListTargets;
   final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash;
   final bool Function()? onCancelFlash;
+  final Future<CacheInfoDto> Function()? onGetCacheInfo;
+  final Future<CacheInfoDto> Function(String path)? onSetCacheDir;
+  final Future<CacheInfoDto> Function()? onResetCacheDir;
+  final Future<CacheClearResultDto> Function()? onClearCache;
 
   final List<FlashRequestDto> flashRequests = [];
+  final List<String> setCacheDirPaths = [];
   int listTargetsCalls = 0;
   int cancelFlashCalls = 0;
+  int getCacheInfoCalls = 0;
+  int resetCacheDirCalls = 0;
+  int clearCacheCalls = 0;
+
+  static final CacheInfoDto defaultCacheInfo = CacheInfoDto(
+    cacheDir: '/home/tester/.cache/deepin-ports-installer',
+    defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
+    configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
+    isCustom: false,
+    sizeBytes: BigInt.zero,
+    fileCount: BigInt.zero,
+  );
 
   static const _ddWhole = FlashMethodDto(
     via: FlashViaDto.ddWhole,
@@ -416,13 +449,13 @@ class MockRustLibApi implements RustLibApi {
   bool crateApiFrbInternalLoggingSetupDartLoggingOutput() => false;
 
   @override
-  Future<List<DeviceGroupDto>> crateApiListDeviceGroups() async {
+  Future<List<DeviceGroupDto>> crateApiCatalogListDeviceGroups() async {
     if (onListDeviceGroups != null) return onListDeviceGroups!();
     return defaultGroups;
   }
 
   @override
-  Future<List<ImageDto>> crateApiListImages({
+  Future<List<ImageDto>> crateApiCatalogListImages({
     required DeviceArchDto arch,
     required String soc,
   }) async {
@@ -431,21 +464,59 @@ class MockRustLibApi implements RustLibApi {
   }
 
   @override
-  Future<List<TargetDeviceDto>> crateApiListTargets() async {
+  Future<List<TargetDeviceDto>> crateApiTargetsListTargets() async {
     listTargetsCalls++;
     if (onListTargets != null) return onListTargets!();
     return defaultTargets;
   }
 
   @override
-  bool crateApiCancelFlash() {
+  Future<CacheInfoDto> crateApiCacheGetCacheInfo() async {
+    getCacheInfoCalls++;
+    if (onGetCacheInfo != null) return onGetCacheInfo!();
+    return defaultCacheInfo;
+  }
+
+  @override
+  Future<CacheInfoDto> crateApiCacheSetCacheDir({required String path}) async {
+    setCacheDirPaths.add(path);
+    if (onSetCacheDir != null) return onSetCacheDir!(path);
+    return CacheInfoDto(
+      cacheDir: path,
+      defaultCacheDir: defaultCacheInfo.defaultCacheDir,
+      configPath: defaultCacheInfo.configPath,
+      isCustom: path != defaultCacheInfo.defaultCacheDir,
+      sizeBytes: defaultCacheInfo.sizeBytes,
+      fileCount: defaultCacheInfo.fileCount,
+    );
+  }
+
+  @override
+  Future<CacheInfoDto> crateApiCacheResetCacheDir() async {
+    resetCacheDirCalls++;
+    if (onResetCacheDir != null) return onResetCacheDir!();
+    return defaultCacheInfo;
+  }
+
+  @override
+  Future<CacheClearResultDto> crateApiCacheClearCache() async {
+    clearCacheCalls++;
+    if (onClearCache != null) return onClearCache!();
+    return CacheClearResultDto(
+      freedBytes: BigInt.zero,
+      removedFiles: BigInt.zero,
+    );
+  }
+
+  @override
+  bool crateApiFlashCancelFlash() {
     cancelFlashCalls++;
     if (onCancelFlash != null) return onCancelFlash!();
     return false;
   }
 
   @override
-  Stream<FlashEventDto> crateApiFlash({required FlashRequestDto request}) {
+  Stream<FlashEventDto> crateApiFlashFlash({required FlashRequestDto request}) {
     flashRequests.add(request);
     if (onFlash != null) return onFlash!(request);
     return Stream.fromIterable([

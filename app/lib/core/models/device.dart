@@ -1,9 +1,10 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../rust/api.dart';
+import '../../rust/api/catalog.dart';
+import '../../rust/api/targets.dart';
 
-export '../../rust/api.dart'
+export '../../rust/api/catalog.dart'
     show
         DeviceArchDto,
         DeviceGroupDto,

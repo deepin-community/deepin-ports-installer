@@ -7,7 +7,7 @@ use shared::catalog::FlashVia;
 use shared::flash::{Phase, Progress};
 use shared::targets::TargetKind;
 
-use crate::api::{FlashEventDto, FlashPhaseDto};
+use crate::api::flash::{FlashEventDto, FlashPhaseDto};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
 

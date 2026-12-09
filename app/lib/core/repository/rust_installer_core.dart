@@ -2,10 +2,14 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
 
 import '../error/app_error.dart';
+import '../models/cache.dart';
 import '../models/device.dart';
 import '../models/flash_state.dart';
 import '../models/target.dart';
-import '../../rust/api.dart' as rust_api;
+import '../../rust/api/cache.dart' as rust_cache;
+import '../../rust/api/catalog.dart' as rust_catalog;
+import '../../rust/api/flash.dart' as rust_flash;
+import '../../rust/api/targets.dart' as rust_targets;
 import '../../rust/frb_generated.dart';
 import '../../rust/rust_bridge.dart';
 
@@ -13,20 +17,20 @@ import '../../rust/rust_bridge.dart';
 class RustInstallerCore {
   const RustInstallerCore();
 
-  static const _slugToExtraRole = <String, rust_api.ExtraRoleDto>{
-    'loader': rust_api.ExtraRoleDto.loader,
-    'bootinfo': rust_api.ExtraRoleDto.bootinfo,
-    'fsbl': rust_api.ExtraRoleDto.fsbl,
-    'env': rust_api.ExtraRoleDto.env,
-    'opensbi': rust_api.ExtraRoleDto.opensbi,
-    'boot0': rust_api.ExtraRoleDto.boot0,
-    'idbloader': rust_api.ExtraRoleDto.idbloader,
-    'uboot': rust_api.ExtraRoleDto.uboot,
+  static const _slugToExtraRole = <String, ExtraRoleDto>{
+    'loader': ExtraRoleDto.loader,
+    'bootinfo': ExtraRoleDto.bootinfo,
+    'fsbl': ExtraRoleDto.fsbl,
+    'env': ExtraRoleDto.env,
+    'opensbi': ExtraRoleDto.opensbi,
+    'boot0': ExtraRoleDto.boot0,
+    'idbloader': ExtraRoleDto.idbloader,
+    'uboot': ExtraRoleDto.uboot,
   };
 
   AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() {
     return _runBridgeCall(
-      rust_api.listDeviceGroups,
+      rust_catalog.listDeviceGroups,
       mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
     );
   }
@@ -36,16 +40,44 @@ class RustInstallerCore {
     required String soc,
   }) {
     return _runBridgeCall(
-      () => rust_api.listImages(arch: arch, soc: soc),
+      () => rust_catalog.listImages(arch: arch, soc: soc),
       mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
     );
   }
 
   AsyncAppResult<List<TargetDeviceDto>> listTargets() {
     return _runBridgeCall(
-      rust_api.listTargets,
+      rust_targets.listTargets,
       mapError: (msg, err, st) =>
           TargetScanError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<CacheInfoDto> getCacheInfo() {
+    return _runBridgeCall(
+      rust_cache.getCacheInfo,
+      mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<CacheInfoDto> setCacheDir(String path) {
+    return _runBridgeCall(
+      () => rust_cache.setCacheDir(path: path),
+      mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<CacheInfoDto> resetCacheDir() {
+    return _runBridgeCall(
+      rust_cache.resetCacheDir,
+      mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<CacheClearResultDto> clearCache() {
+    return _runBridgeCall(
+      rust_cache.clearCache,
+      mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
     );
   }
 
@@ -72,7 +104,7 @@ class RustInstallerCore {
     }
 
     final request = requestResult.getOrThrow();
-    yield* rust_api
+    yield* rust_flash
         .flash(request: request)
         .map(_mapFlashEvent)
         .toResultStream(
@@ -88,10 +120,10 @@ class RustInstallerCore {
     if (!RustLib.instance.initialized) {
       return false;
     }
-    return rust_api.cancelFlash();
+    return rust_flash.cancelFlash();
   }
 
-  rust_api.FlashRequestDto _buildFlashRequest({
+  rust_flash.FlashRequestDto _buildFlashRequest({
     required SelectedDevice device,
     required TargetDeviceDto target,
   }) {
@@ -102,20 +134,20 @@ class RustInstallerCore {
       );
     }
 
-    final extras = <rust_api.FlashExtraDto>[];
+    final extras = <rust_flash.FlashExtraDto>[];
     for (final entry in device.extraFiles.entries) {
       final role = _slugToExtraRole[entry.key];
       if (role == null) {
         throw FlashError('Unknown extra file role: ${entry.key}');
       }
-      extras.add(rust_api.FlashExtraDto(role: role, path: entry.value));
+      extras.add(rust_flash.FlashExtraDto(role: role, path: entry.value));
     }
 
     final localPath = device.localImagePath;
     final isLocal =
         method.needsImage && localPath != null && localPath.isNotEmpty;
 
-    return rust_api.FlashRequestDto(
+    return rust_flash.FlashRequestDto(
       source: isLocal ? localPath : device.model,
       target: target.id,
       arch: isLocal ? null : device.group.arch,
@@ -130,16 +162,16 @@ class RustInstallerCore {
     );
   }
 
-  static FlashStatus _mapFlashEvent(rust_api.FlashEventDto event) {
+  static FlashStatus _mapFlashEvent(rust_flash.FlashEventDto event) {
     final phase = switch (event.phase) {
-      rust_api.FlashPhaseDto.preparing => FlashPhase.preparing,
-      rust_api.FlashPhaseDto.downloading => FlashPhase.downloading,
-      rust_api.FlashPhaseDto.extracting => FlashPhase.extracting,
-      rust_api.FlashPhaseDto.verifying => FlashPhase.verifying,
-      rust_api.FlashPhaseDto.writing => FlashPhase.writing,
-      rust_api.FlashPhaseDto.syncing => FlashPhase.syncing,
-      rust_api.FlashPhaseDto.completed => FlashPhase.completed,
-      rust_api.FlashPhaseDto.cancelled => FlashPhase.cancelled,
+      rust_flash.FlashPhaseDto.preparing => FlashPhase.preparing,
+      rust_flash.FlashPhaseDto.downloading => FlashPhase.downloading,
+      rust_flash.FlashPhaseDto.extracting => FlashPhase.extracting,
+      rust_flash.FlashPhaseDto.verifying => FlashPhase.verifying,
+      rust_flash.FlashPhaseDto.writing => FlashPhase.writing,
+      rust_flash.FlashPhaseDto.syncing => FlashPhase.syncing,
+      rust_flash.FlashPhaseDto.completed => FlashPhase.completed,
+      rust_flash.FlashPhaseDto.cancelled => FlashPhase.cancelled,
     };
 
     final totalBytes = event.totalBytes;

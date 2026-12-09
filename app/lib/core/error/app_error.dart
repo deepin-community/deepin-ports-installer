@@ -72,6 +72,11 @@ final class FlashError extends AppError {
   const FlashError(super.message, {super.cause, super.stackTrace});
 }
 
+/// Cache inspection, directory configuration, or cleanup failed.
+final class CacheError extends AppError {
+  const CacheError(super.message, {super.cause, super.stackTrace});
+}
+
 /// Unexpected error captured at a boundary.
 final class UnexpectedError extends AppError {
   const UnexpectedError(super.message, {super.cause, super.stackTrace});

@@ -4,6 +4,10 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api.dart';
+import 'api/cache.dart';
+import 'api/catalog.dart';
+import 'api/flash.dart';
+import 'api/targets.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -85,7 +89,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1364581786;
+  int get rustContentHash => -355441499;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -97,9 +101,11 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  bool crateApiCancelFlash();
+  bool crateApiFlashCancelFlash();
 
-  Stream<FlashEventDto> crateApiFlash({required FlashRequestDto request});
+  Future<CacheClearResultDto> crateApiCacheClearCache();
+
+  Stream<FlashEventDto> crateApiFlashFlash({required FlashRequestDto request});
 
   void crateApiFrbInternalDisposeLogger();
 
@@ -111,16 +117,22 @@ abstract class RustLibApi extends BaseApi {
 
   bool crateApiFrbInternalLoggingSetupDartLoggingOutput();
 
+  Future<CacheInfoDto> crateApiCacheGetCacheInfo();
+
   Future<void> crateApiInitApp();
 
-  Future<List<DeviceGroupDto>> crateApiListDeviceGroups();
+  Future<List<DeviceGroupDto>> crateApiCatalogListDeviceGroups();
 
-  Future<List<ImageDto>> crateApiListImages({
+  Future<List<ImageDto>> crateApiCatalogListImages({
     required DeviceArchDto arch,
     required String soc,
   });
 
-  Future<List<TargetDeviceDto>> crateApiListTargets();
+  Future<List<TargetDeviceDto>> crateApiTargetsListTargets();
+
+  Future<CacheInfoDto> crateApiCacheResetCacheDir();
+
+  Future<CacheInfoDto> crateApiCacheSetCacheDir({required String path});
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -132,7 +144,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  bool crateApiCancelFlash() {
+  bool crateApiFlashCancelFlash() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -143,18 +155,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCancelFlashConstMeta,
+        constMeta: kCrateApiFlashCancelFlashConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCancelFlashConstMeta =>
+  TaskConstMeta get kCrateApiFlashCancelFlashConstMeta =>
       const TaskConstMeta(debugName: "cancel_flash", argNames: []);
 
   @override
-  Stream<FlashEventDto> crateApiFlash({required FlashRequestDto request}) {
+  Future<CacheClearResultDto> crateApiCacheClearCache() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cache_clear_result_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCacheClearCacheConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCacheClearCacheConstMeta =>
+      const TaskConstMeta(debugName: "clear_cache", argNames: []);
+
+  @override
+  Stream<FlashEventDto> crateApiFlashFlash({required FlashRequestDto request}) {
     final sink = RustStreamSink<FlashEventDto>();
     unawaited(
       handler.executeNormal(
@@ -166,7 +205,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 2,
+              funcId: 3,
               port: port_,
             );
           },
@@ -174,7 +213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeSuccessData: sse_decode_unit,
             decodeErrorData: null,
           ),
-          constMeta: kCrateApiFlashConstMeta,
+          constMeta: kCrateApiFlashFlashConstMeta,
           argValues: [request, sink],
           apiImpl: this,
         ),
@@ -183,7 +222,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return sink.stream;
   }
 
-  TaskConstMeta get kCrateApiFlashConstMeta =>
+  TaskConstMeta get kCrateApiFlashFlashConstMeta =>
       const TaskConstMeta(debugName: "flash", argNames: ["request", "sink"]);
 
   @override
@@ -192,7 +231,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -226,7 +265,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 4,
+              funcId: 5,
               port: port_,
             );
           },
@@ -255,7 +294,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -280,7 +319,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -301,6 +340,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<CacheInfoDto> crateApiCacheGetCacheInfo() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cache_info_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCacheGetCacheInfoConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCacheGetCacheInfoConstMeta =>
+      const TaskConstMeta(debugName: "get_cache_info", argNames: []);
+
+  @override
   Future<void> crateApiInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -309,7 +375,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -328,66 +394,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
-  Future<List<DeviceGroupDto>> crateApiListDeviceGroups() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 8,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_device_group_dto,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiListDeviceGroupsConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiListDeviceGroupsConstMeta =>
-      const TaskConstMeta(debugName: "list_device_groups", argNames: []);
-
-  @override
-  Future<List<ImageDto>> crateApiListImages({
-    required DeviceArchDto arch,
-    required String soc,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_device_arch_dto(arch, serializer);
-          sse_encode_String(soc, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 9,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_image_dto,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiListImagesConstMeta,
-        argValues: [arch, soc],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiListImagesConstMeta =>
-      const TaskConstMeta(debugName: "list_images", argNames: ["arch", "soc"]);
-
-  @override
-  Future<List<TargetDeviceDto>> crateApiListTargets() {
+  Future<List<DeviceGroupDto>> crateApiCatalogListDeviceGroups() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -400,18 +407,132 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_target_device_dto,
+          decodeSuccessData: sse_decode_list_device_group_dto,
           decodeErrorData: sse_decode_String,
         ),
-        constMeta: kCrateApiListTargetsConstMeta,
+        constMeta: kCrateApiCatalogListDeviceGroupsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiListTargetsConstMeta =>
+  TaskConstMeta get kCrateApiCatalogListDeviceGroupsConstMeta =>
+      const TaskConstMeta(debugName: "list_device_groups", argNames: []);
+
+  @override
+  Future<List<ImageDto>> crateApiCatalogListImages({
+    required DeviceArchDto arch,
+    required String soc,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_device_arch_dto(arch, serializer);
+          sse_encode_String(soc, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_image_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCatalogListImagesConstMeta,
+        argValues: [arch, soc],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCatalogListImagesConstMeta =>
+      const TaskConstMeta(debugName: "list_images", argNames: ["arch", "soc"]);
+
+  @override
+  Future<List<TargetDeviceDto>> crateApiTargetsListTargets() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_target_device_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTargetsListTargetsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTargetsListTargetsConstMeta =>
       const TaskConstMeta(debugName: "list_targets", argNames: []);
+
+  @override
+  Future<CacheInfoDto> crateApiCacheResetCacheDir() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cache_info_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCacheResetCacheDirConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCacheResetCacheDirConstMeta =>
+      const TaskConstMeta(debugName: "reset_cache_dir", argNames: []);
+
+  @override
+  Future<CacheInfoDto> crateApiCacheSetCacheDir({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_cache_info_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCacheSetCacheDirConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCacheSetCacheDirConstMeta =>
+      const TaskConstMeta(debugName: "set_cache_dir", argNames: ["path"]);
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -475,6 +596,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_u_64(raw);
+  }
+
+  @protected
+  CacheClearResultDto dco_decode_cache_clear_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CacheClearResultDto(
+      freedBytes: dco_decode_u_64(arr[0]),
+      removedFiles: dco_decode_u_64(arr[1]),
+    );
+  }
+
+  @protected
+  CacheInfoDto dco_decode_cache_info_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return CacheInfoDto(
+      cacheDir: dco_decode_String(arr[0]),
+      defaultCacheDir: dco_decode_String(arr[1]),
+      configPath: dco_decode_String(arr[2]),
+      isCustom: dco_decode_bool(arr[3]),
+      sizeBytes: dco_decode_u_64(arr[4]),
+      fileCount: dco_decode_u_64(arr[5]),
+    );
   }
 
   @protected
@@ -822,6 +971,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  CacheClearResultDto sse_decode_cache_clear_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_freedBytes = sse_decode_u_64(deserializer);
+    var var_removedFiles = sse_decode_u_64(deserializer);
+    return CacheClearResultDto(
+      freedBytes: var_freedBytes,
+      removedFiles: var_removedFiles,
+    );
+  }
+
+  @protected
+  CacheInfoDto sse_decode_cache_info_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_cacheDir = sse_decode_String(deserializer);
+    var var_defaultCacheDir = sse_decode_String(deserializer);
+    var var_configPath = sse_decode_String(deserializer);
+    var var_isCustom = sse_decode_bool(deserializer);
+    var var_sizeBytes = sse_decode_u_64(deserializer);
+    var var_fileCount = sse_decode_u_64(deserializer);
+    return CacheInfoDto(
+      cacheDir: var_cacheDir,
+      defaultCacheDir: var_defaultCacheDir,
+      configPath: var_configPath,
+      isCustom: var_isCustom,
+      sizeBytes: var_sizeBytes,
+      fileCount: var_fileCount,
+    );
   }
 
   @protected
@@ -1288,6 +1469,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_cache_clear_result_dto(
+    CacheClearResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.freedBytes, serializer);
+    sse_encode_u_64(self.removedFiles, serializer);
+  }
+
+  @protected
+  void sse_encode_cache_info_dto(CacheInfoDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.cacheDir, serializer);
+    sse_encode_String(self.defaultCacheDir, serializer);
+    sse_encode_String(self.configPath, serializer);
+    sse_encode_bool(self.isCustom, serializer);
+    sse_encode_u_64(self.sizeBytes, serializer);
+    sse_encode_u_64(self.fileCount, serializer);
   }
 
   @protected

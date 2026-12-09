@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
-import 'package:deepin_ports_installer/rust/api.dart';
+import 'package:deepin_ports_installer/rust/api/flash.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
