@@ -7,7 +7,6 @@ import 'package:deepin_ports_installer/features/device_identify/device_identify_
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
@@ -42,7 +41,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(DeviceIdentifyContent),
-        matching: find.byType(SvgPicture),
+        matching: find.byIcon(Icons.devices),
       ),
       findsOneWidget,
     );
@@ -81,7 +80,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(DeviceIdentifyContent),
-        matching: find.byType(SvgPicture),
+        matching: find.byIcon(Icons.devices),
       ),
       findsNothing,
     );

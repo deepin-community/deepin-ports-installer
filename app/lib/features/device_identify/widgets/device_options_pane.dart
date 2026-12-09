@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/error/app_error.dart';
@@ -14,13 +13,6 @@ import '../../../widgets/help_bubble_icon.dart';
 import 'file_picker_field.dart';
 import 'image_version_picker.dart';
 import 'underline_tab_bar.dart';
-
-const String _devicesWatermarkSvg =
-    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'
-    '<path d="M4,6H22V4H4C2.9,4 2,4.9 2,6V17H0V20H14V17H4V6M23,8H17C16.45,8 '
-    '16,8.45 16,9V19C16,19.55 16.45,20 17,20H23C23.55,20 24,19.55 24,19V9C24,'
-    '8.45 23.55,8 23,8M22,17H18V10H22V17Z"/>'
-    '</svg>';
 
 enum _ImageSourceTab {
   online,
@@ -112,14 +104,10 @@ class DeviceOptionsPane extends StatelessWidget {
               child: IgnorePointer(
                 child: Transform.rotate(
                   angle: 12 * math.pi / 180,
-                  child: SvgPicture.string(
-                    _devicesWatermarkSvg,
-                    width: 140,
-                    height: 140,
-                    colorFilter: ColorFilter.mode(
-                      palette.textFaint.withValues(alpha: 0.2),
-                      BlendMode.srcIn,
-                    ),
+                  child: Icon(
+                    Icons.devices,
+                    size: 140,
+                    color: palette.textFaint.withValues(alpha: 0.2),
                   ),
                 ),
               ),
