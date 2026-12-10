@@ -122,12 +122,7 @@ impl<'a> Archive<'a> {
         Ok(())
     }
 
-    fn unpack<F>(
-        &self,
-        destination: &Path,
-        cancel: &AtomicBool,
-        progress: F,
-    ) -> Result<(), Error>
+    fn unpack<F>(&self, destination: &Path, cancel: &AtomicBool, progress: F) -> Result<(), Error>
     where
         F: FnMut(Amount),
     {
@@ -145,7 +140,7 @@ impl<'a> Archive<'a> {
         let source: Box<dyn Read + '_> = match self.compression {
             Compression::Tar => Box::new(buffered),
             Compression::Gzip => Box::new(flate2::read::GzDecoder::new(buffered)),
-            Compression::Xz => Box::new(xz2::read::XzDecoder::new(buffered)),
+            Compression::Xz => Box::new(lzma_rust2::XzReader::new(buffered, true)),
         };
 
         let mut unpacker = tar::Archive::new(CancelReader::new(source, cancel));
@@ -301,7 +296,9 @@ mod tests {
     fn refuses_members_outside_the_destination() {
         let root = Workspace::new("deepin-ports-archive", "escape");
         let path = root.join("image.tar.xz");
-        let mut builder = tar::Builder::new(xz2::write::XzEncoder::new(Vec::new(), 6));
+        let encoder =
+            lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(0)).unwrap();
+        let mut builder = tar::Builder::new(encoder);
 
         let mut header = tar::Header::new_gnu();
         header.set_size(1);
@@ -340,7 +337,10 @@ mod tests {
             archive.extract(&destination, &pre, |_| {}),
             Err(Error::Cancelled)
         ));
-        assert_eq!(std::fs::read(destination.join("existing")).unwrap(), b"keep");
+        assert_eq!(
+            std::fs::read(destination.join("existing")).unwrap(),
+            b"keep"
+        );
         assert!(!root.join(".unpacked.part").exists());
 
         // Cancelled mid-extraction from progress callback.
@@ -349,7 +349,10 @@ mod tests {
             archive.extract(&destination, &mid, |_| mid.store(true, Ordering::Release)),
             Err(Error::Cancelled)
         ));
-        assert_eq!(std::fs::read(destination.join("existing")).unwrap(), b"keep");
+        assert_eq!(
+            std::fs::read(destination.join("existing")).unwrap(),
+            b"keep"
+        );
         assert!(!root.join(".unpacked.part").exists());
     }
 }

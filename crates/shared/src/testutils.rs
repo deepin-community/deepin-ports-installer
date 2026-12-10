@@ -46,7 +46,9 @@ impl Drop for Workspace {
 #[cfg(feature = "full")]
 pub fn tar_xz(root: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
     let path = root.join("image.tar.xz");
-    let mut builder = tar::Builder::new(xz2::write::XzEncoder::new(Vec::new(), 6));
+    let encoder =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(0)).unwrap();
+    let mut builder = tar::Builder::new(encoder);
 
     for (name, contents) in entries {
         let mut header = tar::Header::new_gnu();
