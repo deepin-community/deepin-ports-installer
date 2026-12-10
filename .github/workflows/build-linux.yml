@@ -1,4 +1,4 @@
-name: Ubuntu Package
+name: Build Linux
 
 on:
   workflow_call: {}
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  rust-build:
+  build-rust:
     name: Build Rust (Linux x86_64)
     runs-on: ubuntu-22.04
     steps:
@@ -45,47 +45,17 @@ jobs:
             target/release/deepin-ports-installer-helper
             target/release/deepin-ports-installer-cli
 
-  flutter-test:
-    name: Flutter Test (Linux FFI)
-    runs-on: ubuntu-22.04
-    needs: [rust-build]
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download prebuilt Rust artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: rust-linux-x64
-          path: target/release
-
-      - name: Restore executable permissions
-        run: chmod +x target/release/libbridge.so target/release/deepin-ports-installer-helper target/release/deepin-ports-installer-cli
-
-      - name: Install Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install Dart dependencies
-        working-directory: app
-        run: flutter pub get
-
-      - name: Run Flutter tests
-        working-directory: app
-        run: flutter test
-
   package-deb:
     name: Package Ubuntu (.deb amd64)
     runs-on: ubuntu-22.04
-    needs: [rust-build]
+    needs: [build-rust]
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Linux desktop build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -142,3 +112,66 @@ jobs:
         with:
           name: deepin-ports-installer-ubuntu-amd64-deb
           path: dist/deepin-ports-installer_*_amd64.deb
+
+  package-cli:
+    name: Package Static CLI (Linux x86_64 musl)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install musl toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Install Rust toolchain (musl target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: linux-musl-release
+
+      - name: Build static CLI and sidecar (musl)
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --target x86_64-unknown-linux-musl -p cli -p sidecar
+
+      - name: Verify static binaries and smoke-test CLI
+        run: |
+          for bin in \
+            target/x86_64-unknown-linux-musl/release/deepin-ports-installer-cli \
+            target/x86_64-unknown-linux-musl/release/deepin-ports-installer-helper; do
+            file "$bin"
+            if readelf -d "$bin" 2>/dev/null | grep -q '(NEEDED)'; then
+              echo "Unexpected dynamic library dependency in $bin" >&2
+              readelf -d "$bin" | grep '(NEEDED)' >&2
+              exit 1
+            fi
+          done
+          ./target/x86_64-unknown-linux-musl/release/deepin-ports-installer-cli --version
+          ./target/x86_64-unknown-linux-musl/release/deepin-ports-installer-cli devices >/dev/null
+
+      - name: Package CLI tar.gz
+        run: |
+          sha="${GITHUB_SHA::7}"
+          pkg_name="deepin-ports-installer-cli-${sha}-linux-x86_64"
+          stage_dir="$(mktemp -d)"
+          trap 'rm -rf "$stage_dir"' EXIT
+          mkdir -p "${stage_dir}/${pkg_name}" dist
+          install -m 0755 \
+            target/x86_64-unknown-linux-musl/release/deepin-ports-installer-cli \
+            "${stage_dir}/${pkg_name}/deepin-ports-installer-cli"
+          install -m 0755 \
+            target/x86_64-unknown-linux-musl/release/deepin-ports-installer-helper \
+            "${stage_dir}/${pkg_name}/deepin-ports-installer-helper"
+          tar -C "$stage_dir" -czf "dist/${pkg_name}.tar.gz" "${pkg_name}"
+
+      - name: Upload Linux CLI tar.gz
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepin-ports-installer-cli-linux-x86_64
+          path: dist/deepin-ports-installer-cli-*-linux-x86_64.tar.gz

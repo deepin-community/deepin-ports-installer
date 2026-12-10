@@ -1,0 +1,63 @@
+name: Test Windows
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test-rust:
+    name: Rust Test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: windows-test
+
+      - name: Run Rust tests
+        run: cargo test --workspace
+
+      - name: Build bridge library for FFI tests
+        run: cargo build -p bridge
+
+      - name: Upload debug bridge library
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-debug-windows-x64
+          retention-days: 1
+          path: target/debug/bridge.dll
+
+  test-flutter:
+    name: Flutter Test (Windows)
+    runs-on: windows-latest
+    needs: [test-rust]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download debug bridge library
+        uses: actions/download-artifact@v4
+        with:
+          name: bridge-debug-windows-x64
+          path: target/debug
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Dart dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Run Flutter tests
+        working-directory: app
+        run: flutter test

@@ -1,0 +1,80 @@
+name: Test Linux
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test-rust:
+    name: Rust Check & Test (Linux)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: linux-test
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        run: cargo test --workspace
+
+      - name: Build bridge library for FFI tests
+        run: cargo build -p bridge
+
+      - name: Upload debug bridge library
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-debug-linux-x64
+          retention-days: 1
+          path: target/debug/libbridge.so
+
+  test-flutter:
+    name: Flutter Analyze & Test (Linux)
+    runs-on: ubuntu-22.04
+    needs: [test-rust]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux desktop test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang pkg-config libgtk-3-dev libx11-dev libxi-dev
+
+      - name: Download debug bridge library
+        uses: actions/download-artifact@v4
+        with:
+          name: bridge-debug-linux-x64
+          path: target/debug
+
+      - name: Restore executable permissions
+        run: chmod +x target/debug/libbridge.so
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Dart dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Run Flutter analyze
+        working-directory: app
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        working-directory: app
+        run: flutter test

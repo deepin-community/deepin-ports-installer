@@ -7,18 +7,20 @@ permissions:
   contents: read
 
 jobs:
-  checks:
-    name: Checks
-    uses: ./.github/workflows/checks.yml
+  test-linux:
+    name: Test Linux
+    uses: ./.github/workflows/test-linux.yml
 
-  linux-cli:
-    name: Linux Static CLI
-    uses: ./.github/workflows/linux-cli.yml
+  build-linux:
+    name: Build Linux
+    needs: [test-linux]
+    uses: ./.github/workflows/build-linux.yml
 
-  ubuntu:
-    name: Ubuntu Package
-    uses: ./.github/workflows/ubuntu.yml
+  test-windows:
+    name: Test Windows
+    uses: ./.github/workflows/test-windows.yml
 
-  windows:
-    name: Windows Package
-    uses: ./.github/workflows/windows.yml
+  build-windows:
+    name: Build Windows
+    needs: [test-windows]
+    uses: ./.github/workflows/build-windows.yml

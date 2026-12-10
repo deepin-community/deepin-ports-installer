@@ -1,4 +1,4 @@
-name: Windows Package
+name: Build Windows
 
 on:
   workflow_call: {}
@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  rust-build:
-    name: Build & Test Rust (Windows x64)
+  build-rust:
+    name: Build Rust (Windows x64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,9 +21,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           prefix-key: windows-release
-
-      - name: Run Rust tests
-        run: cargo test --workspace
 
       - name: Build bridge and sidecar (release)
         run: cargo build --release -p bridge -p sidecar
@@ -40,7 +37,7 @@ jobs:
   package-zip:
     name: Package Windows (Portable .zip x64)
     runs-on: windows-latest
-    needs: [rust-build]
+    needs: [build-rust]
     steps:
       - uses: actions/checkout@v4
 
