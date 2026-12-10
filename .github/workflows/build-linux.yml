@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-rust:
-    name: Build Rust (Linux x86_64)
+    name: Rust
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +46,7 @@ jobs:
             target/release/deepin-ports-installer-cli
 
   package-deb:
-    name: Package Ubuntu (.deb amd64)
+    name: Ubuntu (.deb)
     runs-on: ubuntu-22.04
     needs: [build-rust]
     steps:
@@ -114,7 +114,7 @@ jobs:
           path: dist/deepin-ports-installer_*_amd64.deb
 
   package-cli:
-    name: Package Static CLI (Linux x86_64 musl)
+    name: Static CLI
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4

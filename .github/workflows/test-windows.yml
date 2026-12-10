@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   test-rust:
-    name: Rust Test (Windows)
+    name: Rust
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +36,7 @@ jobs:
           path: target/debug/bridge.dll
 
   test-flutter:
-    name: Flutter Test (Windows)
+    name: Flutter
     runs-on: windows-latest
     needs: [test-rust]
     steps:

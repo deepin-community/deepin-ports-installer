@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   test-rust:
-    name: Rust Check & Test (Linux)
+    name: Rust
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
           path: target/debug/libbridge.so
 
   test-flutter:
-    name: Flutter Analyze & Test (Linux)
+    name: Flutter
     runs-on: ubuntu-22.04
     needs: [test-rust]
     steps:

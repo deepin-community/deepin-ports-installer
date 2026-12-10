@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-rust:
-    name: Build Rust (Windows x64)
+    name: Rust
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
             target/release/deepin-ports-installer-helper.exe
 
   package-zip:
-    name: Package Windows (Portable .zip x64)
+    name: Portable (.zip)
     runs-on: windows-latest
     needs: [build-rust]
     steps:
