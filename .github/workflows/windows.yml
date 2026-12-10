@@ -1,0 +1,83 @@
+name: Windows Package
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  rust-build:
+    name: Build & Test Rust (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: windows-release
+
+      - name: Run Rust tests
+        run: cargo test --workspace
+
+      - name: Build bridge and sidecar (release)
+        run: cargo build --release -p bridge -p sidecar
+
+      - name: Upload Windows Rust artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows-x64
+          retention-days: 1
+          path: |
+            target/release/bridge.dll
+            target/release/deepin-ports-installer-helper.exe
+
+  package-zip:
+    name: Package Windows (Portable .zip x64)
+    runs-on: windows-latest
+    needs: [rust-build]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Download prebuilt Rust artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-windows-x64
+          path: target/release
+
+      - name: Build Flutter Windows bundle (reusing Rust artifacts)
+        working-directory: app
+        shell: pwsh
+        env:
+          SKIP_RUST_BUILD: "1"
+        run: |
+          flutter pub get
+          flutter build windows --release
+
+      - name: Package portable .zip
+        shell: pwsh
+        run: |
+          $sha = $env:GITHUB_SHA.Substring(0, 7)
+          $folder = "deepin-ports-installer-$sha-windows-x64"
+          pwsh -File packaging/windows/package-zip.ps1 `
+            -BundleDir "app\build\windows\x64\runner\Release" `
+            -OutputZip "dist\$folder.zip" `
+            -FolderName $folder `
+            -RequireVcRedist
+
+      - name: Upload Windows portable .zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepin-ports-installer-windows-x64-zip
+          path: dist/deepin-ports-installer-*-windows-x64.zip

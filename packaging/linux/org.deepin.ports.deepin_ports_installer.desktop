@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=deepin Ports Installer
+Name[zh_CN]=deepin Ports 安装器
+GenericName=OS Image Flasher
+GenericName[zh_CN]=系统镜像刷写工具
+Comment=Download and flash deepin OS images to supported boards and storage devices
+Comment[zh_CN]=下载并将 deepin 操作系统镜像刷写至支持的开发板与存储设备
+Exec=/usr/bin/deepin-ports-installer %U
+Icon=org.deepin.ports.deepin_ports_installer
+Terminal=false
+Categories=System;Utility;
+Keywords=deepin;ports;flash;image;usb;riscv;arm64;
+StartupWMClass=org.deepin.ports.deepin_ports_installer
+StartupNotify=true

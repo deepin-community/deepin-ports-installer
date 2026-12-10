@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+
+  linux-cli:
+    name: Linux Static CLI
+    uses: ./.github/workflows/linux-cli.yml
+
+  ubuntu:
+    name: Ubuntu Package
+    uses: ./.github/workflows/ubuntu.yml
+
+  windows:
+    name: Windows Package
+    uses: ./.github/workflows/windows.yml

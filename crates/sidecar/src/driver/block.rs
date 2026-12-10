@@ -126,6 +126,8 @@ impl AsyncTarget {
             .map_err(|source| fsx::Error::write(path, source))?;
 
         let std_file = self.file.into_std().await;
+        // Guard is () on Unix and a volume lock handle on Windows.
+        #[allow(clippy::unit_arg)]
         platform::finish(std_file, self.guard);
         Ok(())
     }

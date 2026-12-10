@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>deepin Community</vendor>
+  <vendor_url>https://github.com/deepin-community/deepin-ports-installer</vendor_url>
+  <icon_name>org.deepin.ports.deepin_ports_installer</icon_name>
+
+  <action id="org.deepin.ports.installer.flash">
+    <description>Write deepin OS images to target devices</description>
+    <description xml:lang="zh_CN">将 deepin 系统镜像写入目标设备</description>
+    <message>Authentication is required to write system images to storage or USB devices</message>
+    <message xml:lang="zh_CN">需要管理员权限以向存储设备或 USB 设备写入系统镜像</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/deepin-ports-installer/deepin-ports-installer-helper</annotate>
+  </action>
+</policyconfig>

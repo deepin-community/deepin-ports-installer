@@ -16,6 +16,8 @@ Thumbs.db
 
 ref/
 
+dist/
+
 # Flutter App
 app/.dart_tool/
 app/.packages
