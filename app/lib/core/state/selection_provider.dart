@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/device.dart';
 import '../models/target.dart';
-import 'flash_provider.dart';
+
+part 'selection_provider.g.dart';
 
 const Object _unset = Object();
 
@@ -29,14 +30,25 @@ class SelectionState {
           : selectedTarget as TargetDeviceDto?,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SelectionState &&
+          runtimeType == other.runtimeType &&
+          selectedDevice == other.selectedDevice &&
+          selectedTarget == other.selectedTarget;
+
+  @override
+  int get hashCode => Object.hash(selectedDevice, selectedTarget);
 }
 
-class SelectionNotifier extends Notifier<SelectionState> {
+@Riverpod(keepAlive: true)
+class SelectionNotifier extends _$SelectionNotifier {
   @override
   SelectionState build() => const SelectionState();
 
   void selectDevice(SelectedDevice device) {
-    if (ref.read(flashProvider.notifier).isBusy) return;
     final requiredKind = device.requiredTargetKind;
     final clearTarget =
         state.selectedTarget != null &&
@@ -46,15 +58,9 @@ class SelectionNotifier extends Notifier<SelectionState> {
       selectedDevice: device,
       selectedTarget: clearTarget ? null : _unset,
     );
-    ref.read(flashProvider.notifier).reset();
   }
 
   void selectTarget(TargetDeviceDto target) {
-    if (ref.read(flashProvider.notifier).isBusy) return;
     state = state.copyWith(selectedTarget: target);
-    ref.read(flashProvider.notifier).reset();
   }
 }
-
-final selectionProvider =
-    NotifierProvider<SelectionNotifier, SelectionState>(SelectionNotifier.new);

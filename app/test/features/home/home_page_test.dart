@@ -21,7 +21,7 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      ProviderScope(
+      testProviderScope(
         child: DeepinPortsInstallerApp(),
       ),
     );
@@ -56,7 +56,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           child: DeepinPortsInstallerApp(locale: const Locale('zh')),
         ),
       );
@@ -132,7 +132,7 @@ void main() {
     final fakeWindow = FakeWindow();
 
     await tester.pumpWidget(
-      ProviderScope(
+      testProviderScope(
         child: DeepinPortsInstallerApp(window: fakeWindow),
       ),
     );
@@ -153,7 +153,7 @@ void main() {
       final fakeWindow = FakeWindow();
 
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           child: DeepinPortsInstallerApp(window: fakeWindow),
         ),
       );
@@ -200,7 +200,7 @@ void main() {
       });
 
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           child: DeepinPortsInstallerApp(window: fakeWindow),
         ),
       );

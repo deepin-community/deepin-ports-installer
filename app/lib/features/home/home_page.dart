@@ -48,9 +48,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<void> _openDeviceDialog() async {
     final selected = await showDeviceIdentifyDialog(context);
-    if (selected != null) {
-      ref.read(selectionProvider.notifier).selectDevice(selected);
-    }
+    if (!mounted || selected == null) return;
+    if (ref.read(flashProvider)?.phase.isActive ?? false) return;
+    ref.read(selectionProvider.notifier).selectDevice(selected);
   }
 
   Future<void> _openTargetDialog() async {
@@ -61,9 +61,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       return;
     }
     final selected = await showTargetSelectDialog(context);
-    if (selected != null) {
-      ref.read(selectionProvider.notifier).selectTarget(selected);
-    }
+    if (!mounted || selected == null) return;
+    if (ref.read(flashProvider)?.phase.isActive ?? false) return;
+    ref.read(selectionProvider.notifier).selectTarget(selected);
   }
 
   Future<void> _handleFlashTap() async {
@@ -173,13 +173,12 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final selection = ref.watch(selectionProvider);
-    final flashStatus = ref.watch(flashProvider);
-    final isFlashing = flashStatus?.phase.isActive ?? false;
-    final isCancelling = flashStatus?.phase == FlashPhase.cancelling;
-    final canInspectError =
-        flashStatus != null &&
-        flashStatus.phase == FlashPhase.failed &&
-        flashStatus.message.trim().isNotEmpty;
+    final isFlashing = ref.watch(
+      flashProvider.select((s) => s?.phase.isActive ?? false),
+    );
+    final isCancelling = ref.watch(
+      flashProvider.select((s) => s?.phase == FlashPhase.cancelling),
+    );
 
     return FlashWindowCloseGuard(
       window: widget.window,
@@ -214,12 +213,21 @@ class _HomePageState extends ConsumerState<HomePage> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: FlashProgressBar(
-                status: flashStatus,
-                suppressBubble: _isSnackBarVisible,
-                onTap: canInspectError
-                    ? () => _openErrorDialog(flashStatus)
-                    : null,
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final flashStatus = ref.watch(flashProvider);
+                  final canInspectError =
+                      flashStatus != null &&
+                      flashStatus.phase == FlashPhase.failed &&
+                      flashStatus.message.trim().isNotEmpty;
+                  return FlashProgressBar(
+                    status: flashStatus,
+                    suppressBubble: _isSnackBarVisible,
+                    onTap: canInspectError
+                        ? () => _openErrorDialog(flashStatus)
+                        : null,
+                  );
+                },
               ),
             ),
           ],

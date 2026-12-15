@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:result_dart/result_dart.dart';
 
-import '../../core/error/app_error.dart';
 import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
@@ -85,11 +83,9 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return method.extras.any((extra) => (extras[extra.slug] ?? '').isEmpty);
   }
 
-  ImageDto? _resolveOnlineImage(
-    AsyncValue<AppResult<List<ImageDto>>> asyncImages,
-  ) {
-    if (asyncImages.isLoading) return null;
-    final list = asyncImages.asData?.value.getOrNull();
+  ImageDto? _resolveOnlineImage(AsyncValue<List<ImageDto>>? asyncImages) {
+    if (asyncImages == null || asyncImages.isLoading) return null;
+    final list = asyncImages.asData?.value;
     if (list == null || list.isEmpty) return null;
     final selected = _selectedOnlineImage;
     if (selected != null && list.contains(selected)) {
@@ -98,15 +94,13 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return list.first;
   }
 
-  bool _hasMissingOnlineImage(
-    AsyncValue<AppResult<List<ImageDto>>> asyncImages,
-  ) {
+  bool _hasMissingOnlineImage(AsyncValue<List<ImageDto>>? asyncImages) {
     final method = _activeMethod;
     if (method == null || !method.needsImage || _useLocalImage) return false;
     return _resolveOnlineImage(asyncImages) == null;
   }
 
-  bool _canConfirmWith(AsyncValue<AppResult<List<ImageDto>>> asyncImages) {
+  bool _canConfirmWith(AsyncValue<List<ImageDto>>? asyncImages) {
     if (_selectedGroup == null || _selectedModel == null) return false;
     return !_hasMissingLocalImage &&
         !_hasMissingOnlineImage(asyncImages) &&
@@ -214,7 +208,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     );
   }
 
-  void _handleConfirm(AsyncValue<AppResult<List<ImageDto>>> asyncImages) {
+  void _handleConfirm(AsyncValue<List<ImageDto>>? asyncImages) {
     final group = _selectedGroup;
     final model = _selectedModel;
     if (group == null || model == null || !_canConfirmWith(asyncImages)) {
@@ -251,11 +245,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final asyncGroups = ref.watch(deviceGroupsProvider);
     final group = _selectedGroup;
-    final asyncImages = group == null
-        ? const AsyncData<AppResult<List<ImageDto>>>(Success(<ImageDto>[]))
-        : ref.watch(deviceImagesProvider((arch: group.arch, soc: group.soc)));
     final hasDevice = group != null && _selectedModel != null;
     final activeMethod = _activeMethod;
 
@@ -263,63 +253,76 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       children: [
         Expanded(
           child: DeviceBrowserPane(
-            asyncGroups: asyncGroups,
             selectedGroup: _selectedGroup,
             selectedModel: _selectedModel,
             onSelectDevice: _selectDevice,
-            onRetry: () => ref.invalidate(deviceGroupsProvider),
           ),
         ),
         VerticalDivider(width: 1, thickness: 1, color: palette.border),
         Expanded(
-          child: DeviceOptionsPane(
-            hasDevice: hasDevice,
-            methods: _selectedGroup?.flashMethods ?? const <FlashMethodDto>[],
-            activeMethod: activeMethod,
-            useLocalImage: _useLocalImage,
-            asyncImages: asyncImages,
-            selectedOnlineImage: _resolveOnlineImage(asyncImages),
-            localImagePath: _localImagePath,
-            sectorSize: _sectorSize,
-            verifyFiles: _verifyFiles,
-            extraFiles: _currentExtraFiles,
-            isPickingFile: _isPickingFile,
-            canConfirm: _canConfirmWith(asyncImages),
-            onToggleLocalImage: (useLocal) {
-              setState(() => _useLocalImage = useLocal);
+          child: Consumer(
+            builder: (context, ref, _) {
+              final shouldLoadImages =
+                  hasDevice &&
+                  activeMethod != null &&
+                  activeMethod.needsImage &&
+                  !_useLocalImage;
+              final asyncImages = shouldLoadImages
+                  ? ref.watch(
+                      deviceImagesProvider(arch: group.arch, soc: group.soc),
+                    )
+                  : null;
+              return DeviceOptionsPane(
+                hasDevice: hasDevice,
+                methods:
+                    _selectedGroup?.flashMethods ?? const <FlashMethodDto>[],
+                activeMethod: activeMethod,
+                useLocalImage: _useLocalImage,
+                asyncImages: asyncImages,
+                selectedOnlineImage: _resolveOnlineImage(asyncImages),
+                localImagePath: _localImagePath,
+                sectorSize: _sectorSize,
+                verifyFiles: _verifyFiles,
+                extraFiles: _currentExtraFiles,
+                isPickingFile: _isPickingFile,
+                canConfirm: _canConfirmWith(asyncImages),
+                onToggleLocalImage: (useLocal) {
+                  setState(() => _useLocalImage = useLocal);
+                },
+                onSelectOnlineImage: (image) {
+                  setState(() => _selectedOnlineImage = image);
+                },
+                onRetryImages: () {
+                  if (group != null) {
+                    ref.invalidate(
+                      deviceImagesProvider(arch: group.arch, soc: group.soc),
+                    );
+                  }
+                },
+                onSelectMethod: _selectFlashMethod,
+                onSelectSectorSize: (sectorSize) {
+                  setState(() => _sectorSize = sectorSize);
+                },
+                onToggleVerifyFiles: (enabled) {
+                  setState(() => _verifyFiles = enabled);
+                },
+                onPickLocalImage: _pickLocalImage,
+                onClearLocalImage: () {
+                  setState(() => _localImagePath = null);
+                },
+                onPickExtraFile: (role) {
+                  if (activeMethod != null) {
+                    _pickExtraFile(activeMethod, role);
+                  }
+                },
+                onClearExtraFile: (role) {
+                  if (activeMethod != null) {
+                    _clearExtraFile(activeMethod, role);
+                  }
+                },
+                onConfirm: () => _handleConfirm(asyncImages),
+              );
             },
-            onSelectOnlineImage: (image) {
-              setState(() => _selectedOnlineImage = image);
-            },
-            onRetryImages: () {
-              if (group != null) {
-                ref.invalidate(
-                  deviceImagesProvider((arch: group.arch, soc: group.soc)),
-                );
-              }
-            },
-            onSelectMethod: _selectFlashMethod,
-            onSelectSectorSize: (sectorSize) {
-              setState(() => _sectorSize = sectorSize);
-            },
-            onToggleVerifyFiles: (enabled) {
-              setState(() => _verifyFiles = enabled);
-            },
-            onPickLocalImage: _pickLocalImage,
-            onClearLocalImage: () {
-              setState(() => _localImagePath = null);
-            },
-            onPickExtraFile: (role) {
-              if (activeMethod != null) {
-                _pickExtraFile(activeMethod, role);
-              }
-            },
-            onClearExtraFile: (role) {
-              if (activeMethod != null) {
-                _clearExtraFile(activeMethod, role);
-              }
-            },
-            onConfirm: () => _handleConfirm(asyncImages),
           ),
         ),
       ],

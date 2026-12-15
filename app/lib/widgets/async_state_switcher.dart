@@ -1,10 +1,101 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/error/app_error.dart';
 
+/// Holds an [AsyncValue] in [AsyncLoading] for at least [minDuration] once a
+/// loading phase begins so fast responses do not flash a spinner briefly.
+class MinLoadingAsyncBuilder<T extends Object> extends StatefulWidget {
+  const MinLoadingAsyncBuilder({
+    super.key,
+    required this.value,
+    this.minDuration = const Duration(milliseconds: 280),
+    this.skipLoadingOnRefresh = false,
+    required this.builder,
+  });
+
+  final AsyncValue<T> value;
+  final Duration minDuration;
+  final bool skipLoadingOnRefresh;
+  final Widget Function(BuildContext context, AsyncValue<T> value) builder;
+
+  @override
+  State<MinLoadingAsyncBuilder<T>> createState() =>
+      _MinLoadingAsyncBuilderState<T>();
+}
+
+class _MinLoadingAsyncBuilderState<T extends Object>
+    extends State<MinLoadingAsyncBuilder<T>> {
+  Timer? _timer;
+  bool _holdingLoading = false;
+
+  bool _isEffectivelyLoading(AsyncValue<T> v) =>
+      widget.skipLoadingOnRefresh ? (v.isLoading && !v.hasValue && !v.hasError) : v.isLoading;
+
+  void _startHoldTimer() {
+    _timer?.cancel();
+    _timer = null;
+    if (widget.minDuration <= Duration.zero) {
+      _holdingLoading = false;
+      return;
+    }
+    _holdingLoading = true;
+    _timer = Timer(widget.minDuration, () {
+      _timer = null;
+      if (!mounted) return;
+      setState(() => _holdingLoading = false);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEffectivelyLoading(widget.value)) {
+      _startHoldTimer();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MinLoadingAsyncBuilder<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.minDuration <= Duration.zero) {
+      _timer?.cancel();
+      _timer = null;
+      _holdingLoading = false;
+      return;
+    }
+    final wasLoading = oldWidget.skipLoadingOnRefresh
+        ? (oldWidget.value.isLoading &&
+              !oldWidget.value.hasValue &&
+              !oldWidget.value.hasError)
+        : oldWidget.value.isLoading;
+    final isLoading = _isEffectivelyLoading(widget.value);
+    if (!wasLoading && isLoading) {
+      _startHoldTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveValue =
+        (_holdingLoading || _isEffectivelyLoading(widget.value))
+        ? AsyncLoading<T>()
+        : widget.value;
+    return widget.builder(context, effectiveValue);
+  }
+}
+
 /// Cross-fades cleanly between [AsyncValue] loading, [AppError], and data
-/// states for providers returning [AppResult].
+/// states.
 ///
 /// Sets `skipLoadingOnRefresh: false` by default so explicit refresh/retry
 /// actions visibly enter the loading state instead of appearing frozen on the
@@ -18,40 +109,50 @@ class AsyncValueSwitcher<T extends Object> extends StatelessWidget {
     required this.data,
     this.alignment = Alignment.center,
     this.duration = const Duration(milliseconds: 150),
+    this.minLoadingDuration = Duration.zero,
     this.skipLoadingOnRefresh = false,
   });
 
-  final AsyncValue<AppResult<T>> value;
+  final AsyncValue<T> value;
   final WidgetBuilder loading;
   final Widget Function(BuildContext context, AppError error) error;
   final Widget Function(BuildContext context, T data) data;
   final AlignmentGeometry alignment;
   final Duration duration;
+  final Duration minLoadingDuration;
   final bool skipLoadingOnRefresh;
 
-  @override
-  Widget build(BuildContext context) {
-    final child = value.when(
-      skipLoadingOnRefresh: skipLoadingOnRefresh,
-      loading: () => KeyedSubtree(
+  Widget _buildSwitcher(BuildContext context, AsyncValue<T> effectiveValue) {
+    final showLoading = skipLoadingOnRefresh
+        ? effectiveValue.isLoading &&
+              !effectiveValue.hasValue &&
+              !effectiveValue.hasError
+        : effectiveValue.isLoading;
+
+    final Widget child;
+    if (showLoading) {
+      child = KeyedSubtree(
         key: const ValueKey('loading'),
         child: loading(context),
-      ),
-      error: (err, stack) => KeyedSubtree(
-        key: const ValueKey('error'),
-        child: error(context, AppError.fromObject(err, stack)),
-      ),
-      data: (result) => result.fold(
-        (items) => KeyedSubtree(
+      );
+    } else {
+      child = switch (effectiveValue) {
+        AsyncValue(:final error?, :final stackTrace)
+            when effectiveValue.hasError =>
+          KeyedSubtree(
+            key: const ValueKey('error'),
+            child: this.error(context, AppError.fromObject(error, stackTrace)),
+          ),
+        AsyncValue(:final value?) when effectiveValue.hasValue => KeyedSubtree(
           key: const ValueKey('data'),
-          child: data(context, items),
+          child: data(context, value),
         ),
-        (err) => KeyedSubtree(
-          key: const ValueKey('error'),
-          child: error(context, err),
+        _ => KeyedSubtree(
+          key: const ValueKey('loading'),
+          child: loading(context),
         ),
-      ),
-    );
+      };
+    }
 
     return AnimatedSwitcher(
       duration: duration,
@@ -59,12 +160,22 @@ class AsyncValueSwitcher<T extends Object> extends StatelessWidget {
       switchOutCurve: Curves.easeIn,
       layoutBuilder: (currentChild, previousChildren) => Stack(
         alignment: alignment,
-        children: [
-          ...previousChildren,
-          ?currentChild,
-        ],
+        children: [...previousChildren, ?currentChild],
       ),
       child: child,
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (minLoadingDuration > Duration.zero) {
+      return MinLoadingAsyncBuilder<T>(
+        value: value,
+        minDuration: minLoadingDuration,
+        skipLoadingOnRefresh: skipLoadingOnRefresh,
+        builder: _buildSwitcher,
+      );
+    }
+    return _buildSwitcher(context, value);
   }
 }

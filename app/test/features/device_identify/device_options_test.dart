@@ -210,8 +210,10 @@ void main() {
       const groups = MockRustLibApi.defaultGroups;
       final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
       SelectedDevice? confirmed;
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       container.read(selectionProvider.notifier).selectDevice(
             SelectedDevice(
               group: jh7110,

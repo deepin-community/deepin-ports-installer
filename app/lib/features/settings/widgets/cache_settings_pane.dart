@@ -120,7 +120,9 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
     final palette = context.palette;
     final l10n = context.l10n;
     final asyncInfo = ref.watch(cacheInfoProvider);
-    final isFlashing = ref.watch(flashProvider)?.phase.isActive ?? false;
+    final isFlashing = ref.watch(
+      flashProvider.select((s) => s?.phase.isActive ?? false),
+    );
 
     return AsyncValueSwitcher<CacheInfoDto>(
       value: asyncInfo,

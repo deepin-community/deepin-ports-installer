@@ -8,7 +8,6 @@ import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/rust/api/flash.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,7 +29,7 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);

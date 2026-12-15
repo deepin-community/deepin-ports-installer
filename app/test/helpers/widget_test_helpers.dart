@@ -9,6 +9,7 @@ import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/rust/api/targets.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -71,6 +72,19 @@ class FakeWindow extends Window {
   }
 }
 
+ProviderScope testProviderScope({
+  List<Override> overrides = const [],
+  List<ProviderObserver> observers = const [AppProviderObserver()],
+  required Widget child,
+}) {
+  return ProviderScope(
+    overrides: overrides,
+    observers: observers,
+    retry: noProviderRetry,
+    child: child,
+  );
+}
+
 void setDesktopWindowSize(WidgetTester tester) {
   tester.view.physicalSize = const Size(800, 480);
   tester.view.devicePixelRatio = 1.0;
@@ -111,7 +125,7 @@ Future<void> pumpDeviceIdentifyContent(
   return tester.pumpWidget(
     container != null
         ? UncontrolledProviderScope(container: container, child: app)
-        : ProviderScope(
+        : testProviderScope(
             overrides: [
               if (filePicker != null)
                 filePickerProvider.overrideWithValue(filePicker),
@@ -146,7 +160,7 @@ Future<void> pumpTargetSelectContent(
   return tester.pumpWidget(
     container != null
         ? UncontrolledProviderScope(container: container, child: app)
-        : ProviderScope(child: app),
+        : testProviderScope(child: app),
   );
 }
 

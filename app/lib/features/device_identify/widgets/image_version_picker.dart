@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
@@ -21,7 +20,7 @@ class ImageVersionPicker extends StatefulWidget {
     required this.onRetry,
   });
 
-  final AsyncValue<AppResult<List<ImageDto>>> asyncImages;
+  final AsyncValue<List<ImageDto>> asyncImages;
   final ImageDto? selectedImage;
   final ValueChanged<ImageDto> onSelect;
   final VoidCallback onRetry;
@@ -77,8 +76,8 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
   @override
   void didUpdateWidget(covariant ImageVersionPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldList = oldWidget.asyncImages.asData?.value.getOrNull();
-    final newList = widget.asyncImages.asData?.value.getOrNull();
+    final oldList = oldWidget.asyncImages.asData?.value;
+    final newList = widget.asyncImages.asData?.value;
     final listChanged = !listEquals(oldList, newList);
     if ((_isOpen || _controller.isShowing) &&
         (listChanged || newList == null || newList.length <= 1)) {
@@ -145,6 +144,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
 
     return AsyncValueSwitcher<List<ImageDto>>(
       value: widget.asyncImages,
+      minLoadingDuration: const Duration(milliseconds: 280),
       alignment: Alignment.centerLeft,
       loading: (_) => _StatusBox(
         child: Row(

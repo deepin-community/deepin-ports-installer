@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:result_dart/result_dart.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../error/app_error.dart';
 import '../logging/app_logging.dart';
@@ -12,23 +12,32 @@ import '../repository/rust_installer_core.dart';
 import 'catalog_providers.dart';
 import 'selection_provider.dart';
 
+part 'flash_provider.g.dart';
+
 class _ActiveFlash {
   bool cancelRequested = false;
+  bool hasReceivedEvent = false;
   final Completer<AppResult<FlashStatus>> completer = Completer();
   StreamSubscription<AppResult<FlashStatus>>? subscription;
 }
 
-class FlashNotifier extends Notifier<FlashStatus?> {
+@Riverpod(keepAlive: true)
+class FlashNotifier extends _$FlashNotifier {
   _ActiveFlash? _active;
 
-  bool get isBusy => _active != null || (state?.phase.isActive ?? false);
+  bool get _isBusy => _active != null || (state?.phase.isActive ?? false);
 
   bool _isCurrent(_ActiveFlash active) =>
       ref.mounted && _active == active && !active.completer.isCompleted;
 
   @override
   FlashStatus? build() {
-    final core = ref.read(installerCoreProvider);
+    final core = ref.watch(installerCoreProvider);
+    ref.listen(selectionProvider, (previous, next) {
+      if (previous != next && !_isBusy) {
+        state = null;
+      }
+    });
     ref.onDispose(() {
       final active = _active;
       _active = null;
@@ -41,12 +50,19 @@ class FlashNotifier extends Notifier<FlashStatus?> {
       if (sub != null) {
         unawaited(sub.cancel());
       }
+      if (!active.completer.isCompleted) {
+        active.completer.complete(
+          const Failure(
+            FlashError('Flash operation cancelled because provider was disposed.'),
+          ),
+        );
+      }
     });
     return null;
   }
 
   void reset() {
-    if (isBusy) return;
+    if (_isBusy) return;
     state = null;
   }
 
@@ -66,7 +82,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
   }
 
   AsyncAppResult<FlashStatus> startFlash() async {
-    if (isBusy) {
+    if (_isBusy) {
       return const Failure(
         FlashError('A flash operation is already in progress.'),
       );
@@ -92,7 +108,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
   Future<void> cancelFlash({
     Duration timeout = const Duration(seconds: 60),
   }) async {
-    if (!isBusy) return;
+    if (!_isBusy) return;
     final active = _active;
     if (active == null) return;
     if (!active.cancelRequested) {
@@ -132,7 +148,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
   }) async {
     final active = _ActiveFlash();
     _active = active;
-    state = null;
+    state = const FlashStatus(phase: FlashPhase.preparing, message: '');
 
     final Stream<AppResult<FlashStatus>> stream;
     try {
@@ -155,6 +171,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
       if (!_isCurrent(active)) return;
       event.fold(
         (status) {
+          active.hasReceivedEvent = true;
           state = switch (status.phase) {
             FlashPhase.cancelled => _statusWithPhase(
               FlashPhase.cancelled,
@@ -180,7 +197,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
     final last = state;
     final wasCancelRequested = active.cancelRequested;
 
-    if (last == null) {
+    if (!active.hasReceivedEvent) {
       if (wasCancelRequested) {
         const cancelled = FlashStatus(phase: FlashPhase.cancelled, message: '');
         state = cancelled;
@@ -190,6 +207,13 @@ class FlashNotifier extends Notifier<FlashStatus?> {
         state = const FlashStatus(phase: FlashPhase.failed, message: msg);
         active.completer.complete(const Failure(FlashError(msg)));
       }
+      return;
+    }
+
+    if (last == null) {
+      const msg = 'Flash operation ended without reporting a status.';
+      state = const FlashStatus(phase: FlashPhase.failed, message: msg);
+      active.completer.complete(const Failure(FlashError(msg)));
       return;
     }
 
@@ -211,7 +235,3 @@ class FlashNotifier extends Notifier<FlashStatus?> {
     }
   }
 }
-
-final flashProvider = NotifierProvider<FlashNotifier, FlashStatus?>(
-  FlashNotifier.new,
-);

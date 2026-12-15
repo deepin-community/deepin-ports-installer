@@ -1,5 +1,5 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:result_dart/result_dart.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../error/app_error.dart';
 import '../logging/app_logging.dart';
@@ -7,33 +7,31 @@ import '../models/cache.dart';
 import '../repository/rust_installer_core.dart';
 import 'catalog_providers.dart';
 
-class CacheInfoNotifier extends AsyncNotifier<AppResult<CacheInfoDto>> {
-  @override
-  Future<AppResult<CacheInfoDto>> build() => _run(
-    (core) => core.getCacheInfo(),
-    watchCore: true,
-  );
+part 'cache_provider.g.dart';
 
-  AsyncAppResult<T> _run<T extends Object>(
-    AsyncAppResult<T> Function(RustInstallerCore core) action, {
-    bool watchCore = false,
-  }) {
-    final core = watchCore
-        ? ref.watch(installerCoreProvider)
-        : ref.read(installerCoreProvider);
-    return guardAsyncResult(() => action(core)).onFailure(logAppError);
+@riverpod
+class CacheInfoNotifier extends _$CacheInfoNotifier {
+  @override
+  Future<CacheInfoDto> build() async {
+    final core = ref.watch(installerCoreProvider);
+    return (await core.getCacheInfo()).getOrThrow();
   }
 
   AsyncAppResult<CacheInfoDto> _updateInfo(
     AsyncAppResult<CacheInfoDto> Function(RustInstallerCore core) action,
   ) async {
-    final result = await _run(action);
-    result.onSuccess((info) => state = AsyncData(Success(info)));
-    return result;
-  }
-
-  Future<void> refresh() async {
-    state = AsyncData(await _run((core) => core.getCacheInfo()));
+    final link = ref.keepAlive();
+    try {
+      final core = ref.read(installerCoreProvider);
+      final result = await guardAsyncResult(
+        () => action(core),
+      ).onFailure(logAppError);
+      if (!ref.mounted) return result;
+      result.onSuccess((info) => state = AsyncData(info));
+      return result;
+    } finally {
+      link.close();
+    }
   }
 
   AsyncAppResult<CacheInfoDto> setCacheDir(String path) =>
@@ -43,15 +41,24 @@ class CacheInfoNotifier extends AsyncNotifier<AppResult<CacheInfoDto>> {
       _updateInfo((core) => core.resetCacheDir());
 
   AsyncAppResult<CacheClearResultDto> clearCache() async {
-    final result = await _run((core) => core.clearCache());
-    if (result.isSuccess()) {
-      await refresh();
+    final link = ref.keepAlive();
+    try {
+      final core = ref.read(installerCoreProvider);
+      final result = await guardAsyncResult(
+        () => core.clearCache(),
+      ).onFailure(logAppError);
+      if (!ref.mounted) return result;
+      if (result.isSuccess()) {
+        ref.invalidateSelf();
+        try {
+          await future;
+        } catch (_) {
+          // Refreshed state transitions to AsyncError and logs via AppProviderObserver.
+        }
+      }
+      return result;
+    } finally {
+      link.close();
     }
-    return result;
   }
 }
-
-final cacheInfoProvider =
-    AsyncNotifierProvider.autoDispose<CacheInfoNotifier, AppResult<CacheInfoDto>>(
-      CacheInfoNotifier.new,
-    );

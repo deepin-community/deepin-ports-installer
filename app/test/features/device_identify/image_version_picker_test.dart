@@ -78,8 +78,10 @@ void main() {
       )).getOrThrow();
       final olderImage = images.last;
       SelectedDevice? confirmed;
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       container.read(selectionProvider.notifier).selectDevice(
             SelectedDevice(
               group: jh7110,

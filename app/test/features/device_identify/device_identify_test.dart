@@ -23,7 +23,7 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      ProviderScope(
+      testProviderScope(
         child: DeepinPortsInstallerApp(),
       ),
     );
@@ -399,8 +399,10 @@ void main() {
         localImagePath: '/tmp/th1520.tar.xz',
         extraFiles: const {'uboot': '/tmp/custom-uboot.bin'},
       );
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       container.read(selectionProvider.notifier).selectDevice(restored);
 
       await pumpDeviceIdentifyContent(

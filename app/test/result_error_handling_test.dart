@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 
 import 'helpers/mock_rust_api.dart';
+import 'helpers/widget_test_helpers.dart';
 
 void main() {
   setUp(() => initMockRustApi());
@@ -119,8 +120,10 @@ void main() {
         late Stream<FlashEventDto> nextFlashStream;
         initMockRustApi(onFlash: (_) => nextFlashStream);
 
-        final container = ProviderContainer();
-        addTearDown(container.dispose);
+        final container = ProviderContainer.test(
+          retry: noProviderRetry,
+          observers: const [AppProviderObserver()],
+        );
 
         final selection = container.read(selectionProvider.notifier);
         final flash = container.read(flashProvider.notifier);
@@ -221,8 +224,10 @@ void main() {
         Logger.root.level = previousLevel;
       });
 
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       final selection = container.read(selectionProvider.notifier);
       final flash = container.read(flashProvider.notifier);
 
@@ -303,8 +308,10 @@ void main() {
         Logger.root.level = previousLevel;
       });
 
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       final selection = container.read(selectionProvider.notifier);
       final flash = container.read(flashProvider.notifier);
 
@@ -366,8 +373,10 @@ void main() {
         Logger.root.level = previousLevel;
       });
 
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       final selection = container.read(selectionProvider.notifier);
       final flash = container.read(flashProvider.notifier);
 
@@ -392,7 +401,7 @@ void main() {
       final firstResult = await firstFuture;
 
       expect(api.cancelFlashCalls, 1);
-      expect(flash.isBusy, isFalse);
+      expect(container.read(flashProvider)?.phase.isActive ?? false, isFalse);
       expect(stalledController.hasListener, isFalse);
       expect(container.read(flashProvider)?.phase, FlashPhase.failed);
       expect(firstResult.isError(), isTrue);
@@ -434,7 +443,7 @@ void main() {
         );
 
         await tester.pumpWidget(
-          ProviderScope(
+          testProviderScope(
             child: MaterialApp(
               theme: buildAppTheme(),
               localizationsDelegates: appLocalizationsDelegates,
@@ -474,7 +483,7 @@ void main() {
         ];
 
         await tester.pumpWidget(
-          ProviderScope(
+          testProviderScope(
             overrides: [
               filePickerProvider.overrideWithValue(({
                 String? dialogTitle,
@@ -543,7 +552,9 @@ void main() {
         ]),
       );
 
-      await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Select device'));

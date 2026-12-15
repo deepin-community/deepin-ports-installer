@@ -22,7 +22,7 @@ void main() {
       setDesktopWindowSize(tester);
 
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           child: DeepinPortsInstallerApp(),
         ),
       );
@@ -141,8 +141,10 @@ void main() {
 
       // Fastboot mode with only block drives connected -> shows Fastboot prompt.
       initMockRustApi(onListTargets: () async => blockOnlyTargets);
-      final fastbootContainer = ProviderContainer();
-      addTearDown(fastbootContainer.dispose);
+      final fastbootContainer = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       fastbootContainer
           .read(selectionProvider.notifier)
           .selectDevice(
@@ -170,8 +172,10 @@ void main() {
 
       // RockUSB mode in Chinese locale -> shows localized RockUSB prompt.
       initMockRustApi(onListTargets: () async => blockOnlyTargets);
-      final rockusbContainer = ProviderContainer();
-      addTearDown(rockusbContainer.dispose);
+      final rockusbContainer = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       rockusbContainer
           .read(selectionProvider.notifier)
           .selectDevice(
@@ -196,8 +200,10 @@ void main() {
 
       // Block mode with empty target list -> shows removable storage prompt.
       initMockRustApi(onListTargets: () async => const []);
-      final blockContainer = ProviderContainer();
-      addTearDown(blockContainer.dispose);
+      final blockContainer = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
       blockContainer
           .read(selectionProvider.notifier)
           .selectDevice(
@@ -386,7 +392,7 @@ void main() {
       setDesktopWindowSize(tester);
 
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           child: DeepinPortsInstallerApp(),
         ),
       );

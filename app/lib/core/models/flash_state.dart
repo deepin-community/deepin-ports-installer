@@ -46,4 +46,19 @@ class FlashStatus {
   final int? stepIndex;
   final int? totalSteps;
   final String message;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlashStatus &&
+          runtimeType == other.runtimeType &&
+          phase == other.phase &&
+          progress == other.progress &&
+          stepIndex == other.stepIndex &&
+          totalSteps == other.totalSteps &&
+          message == other.message;
+
+  @override
+  int get hashCode =>
+      Object.hash(phase, progress, stepIndex, totalSteps, message);
 }

@@ -10,7 +10,6 @@ import 'package:deepin_ports_installer/rust/api/cache.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:deepin_ports_installer/widgets/path_picker_field.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +27,7 @@ void main() {
       setDesktopWindowSize(tester);
 
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           child: DeepinPortsInstallerApp(),
         ),
       );
@@ -137,7 +136,7 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      ProviderScope(
+      testProviderScope(
         child: DeepinPortsInstallerApp(locale: const Locale('zh')),
       ),
     );
@@ -239,7 +238,7 @@ void main() {
     }) async {
       setDesktopWindowSize(tester);
       await tester.pumpWidget(
-        ProviderScope(
+        testProviderScope(
           overrides: [
             if (directoryPicker != null)
               directoryPickerProvider.overrideWithValue(directoryPicker),

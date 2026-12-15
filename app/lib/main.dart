@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
 import 'core/logging/app_logging.dart';
+import 'core/state/app_provider_observer.dart';
 import 'rust/rust_bridge.dart';
 
 Future<void> main() async {
@@ -15,6 +16,8 @@ Future<void> main() async {
   _configureDesktopWindow();
   runApp(
     ProviderScope(
+      observers: const [AppProviderObserver()],
+      retry: noProviderRetry,
       child: DeepinPortsInstallerApp(),
     ),
   );

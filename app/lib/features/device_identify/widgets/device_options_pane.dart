@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/error/app_error.dart';
 import '../../../core/models/device.dart';
 import '../../../core/models/target.dart';
 import '../../../l10n/app_localizations.dart';
@@ -58,7 +57,7 @@ class DeviceOptionsPane extends StatelessWidget {
   final List<FlashMethodDto> methods;
   final FlashMethodDto? activeMethod;
   final bool useLocalImage;
-  final AsyncValue<AppResult<List<ImageDto>>> asyncImages;
+  final AsyncValue<List<ImageDto>>? asyncImages;
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
   final int sectorSize;
@@ -212,7 +211,7 @@ class _DeviceOptionsBody extends StatelessWidget {
   final List<FlashMethodDto> methods;
   final FlashMethodDto? activeMethod;
   final bool useLocalImage;
-  final AsyncValue<AppResult<List<ImageDto>>> asyncImages;
+  final AsyncValue<List<ImageDto>>? asyncImages;
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
   final int sectorSize;
@@ -271,7 +270,8 @@ class _DeviceOptionsBody extends StatelessWidget {
                         ),
                       ] else if (showOnlineVersionPicker) ...[
                         ImageVersionPicker(
-                          asyncImages: asyncImages,
+                          asyncImages:
+                              asyncImages ?? const AsyncLoading<List<ImageDto>>(),
                           selectedImage: selectedOnlineImage,
                           onSelect: onSelectOnlineImage,
                           onRetry: onRetryImages,
