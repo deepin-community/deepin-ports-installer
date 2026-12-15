@@ -1,0 +1,31 @@
+name: Setup Rust, Flutter, and FRB codegen
+description: Install Rust toolchain, Cargo cache, Flutter SDK, and flutter_rust_bridge_codegen.
+
+inputs:
+  cache-key:
+    description: Prefix key for Swatinem/rust-cache
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy, rustfmt
+
+    - name: Cache Cargo
+      uses: Swatinem/rust-cache@v2
+      with:
+        prefix-key: ${{ inputs.cache-key }}
+
+    - name: Install Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        cache: true
+
+    - name: Install flutter_rust_bridge_codegen
+      uses: taiki-e/install-action@v2
+      with:
+        tool: flutter_rust_bridge_codegen@2.13.0

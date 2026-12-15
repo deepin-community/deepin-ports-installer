@@ -1,26 +1,47 @@
-name: Build Linux
+name: Linux
 
 on:
-  workflow_call: {}
-  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      skip_tests:
+        description: "Skip tests and build directly"
+        required: false
+        default: false
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Skip tests and build directly"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
-  build-rust:
-    name: Rust
+  package-deb:
+    name: Ubuntu (.deb)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Setup environment
+        uses: ./.github/actions/setup
         with:
-          prefix-key: linux-release
+          cache-key: linux
+
+      - name: Generate code
+        uses: ./.github/actions/codegen
+
+      - name: Run tests
+        if: ${{ !inputs.skip_tests }}
+        uses: ./.github/actions/test
 
       - name: Build bridge, sidecar, and cli (release)
         run: cargo build --release -p bridge -p sidecar -p cli
@@ -35,50 +56,11 @@ jobs:
             readelf -d "$bin" | grep NEEDED || true
           done
 
-      - name: Upload Linux Rust artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rust-linux-x64
-          retention-days: 1
-          path: |
-            target/release/libbridge.so
-            target/release/deepin-ports-installer-helper
-            target/release/deepin-ports-installer-cli
-
-  package-deb:
-    name: Ubuntu (.deb)
-    runs-on: ubuntu-22.04
-    needs: [build-rust]
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux desktop build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev
-
-      - name: Install Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Download prebuilt Rust artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: rust-linux-x64
-          path: target/release
-
-      - name: Restore executable permissions
-        run: chmod +x target/release/libbridge.so target/release/deepin-ports-installer-helper target/release/deepin-ports-installer-cli
-
       - name: Build Flutter Linux bundle (reusing Rust artifacts)
         working-directory: app
         env:
           SKIP_RUST_BUILD: "1"
-        run: |
-          flutter pub get
-          flutter build linux --release
+        run: flutter build linux --release
 
       - name: Build .deb package
         run: |

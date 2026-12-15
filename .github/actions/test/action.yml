@@ -1,0 +1,27 @@
+name: Run Rust and Flutter tests
+description: Run Rust and Flutter lint and test suites.
+
+runs:
+  using: composite
+  steps:
+    - name: Run Clippy
+      shell: bash
+      run: cargo clippy --workspace --all-targets -- -D warnings
+
+    - name: Run Rust tests
+      shell: bash
+      run: cargo test --workspace
+
+    - name: Build bridge library for FFI tests
+      shell: bash
+      run: cargo build -p bridge
+
+    - name: Run Flutter analyze
+      working-directory: app
+      shell: bash
+      run: flutter analyze
+
+    - name: Run Flutter tests
+      working-directory: app
+      shell: bash
+      run: flutter test

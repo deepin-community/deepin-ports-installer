@@ -13,24 +13,14 @@ permissions:
   contents: read
 
 jobs:
-  test-linux:
-    name: Test Linux
-    if: ${{ !inputs.skip_tests }}
-    uses: ./.github/workflows/test-linux.yml
+  linux:
+    name: Linux
+    uses: ./.github/workflows/linux.yml
+    with:
+      skip_tests: ${{ inputs.skip_tests }}
 
-  build-linux:
-    name: Build Linux
-    needs: [test-linux]
-    if: ${{ !cancelled() && (needs.test-linux.result == 'success' || (inputs.skip_tests && needs.test-linux.result == 'skipped')) }}
-    uses: ./.github/workflows/build-linux.yml
-
-  test-windows:
-    name: Test Windows
-    if: ${{ !inputs.skip_tests }}
-    uses: ./.github/workflows/test-windows.yml
-
-  build-windows:
-    name: Build Windows
-    needs: [test-windows]
-    if: ${{ !cancelled() && (needs.test-windows.result == 'success' || (inputs.skip_tests && needs.test-windows.result == 'skipped')) }}
-    uses: ./.github/workflows/build-windows.yml
+  windows:
+    name: Windows
+    uses: ./.github/workflows/windows.yml
+    with:
+      skip_tests: ${{ inputs.skip_tests }}
