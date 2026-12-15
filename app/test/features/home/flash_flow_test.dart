@@ -334,6 +334,78 @@ void main() {
     },
   );
 
+  testWidgets(
+    'cancelFlash timeout recovers from Cancelling... to failed and re-enables Flash button',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final controller = StreamController<FlashEventDto>();
+      initMockRustApi(
+        onFlash: (_) => controller.stream,
+        onCancelFlash: () => true,
+      );
+      addTearDown(() {
+        if (!controller.isClosed) {
+          unawaited(controller.close());
+        }
+      });
+
+      await tester.pumpWidget(ProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpAndSettle();
+
+      await selectDefaultDeviceAndTarget(tester);
+
+      await tester.tap(find.text('Flash!'));
+      await tester.pump();
+
+      controller.add(
+        FlashEventDto(
+          phase: FlashPhaseDto.writing,
+          doneBytes: BigInt.from(40),
+          totalBytes: BigInt.from(100),
+          stepIndex: 2,
+          totalSteps: 3,
+        ),
+      );
+      await tester.pump();
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Flashing...')));
+      await tester.pump();
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Stop flashing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Cancelling...'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 60));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancelling...'), findsNothing);
+      expect(find.text('Flash!'), findsOneWidget);
+      final flashBtnFinder = find.ancestor(
+        of: find.text('Flash!'),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      );
+      expect(
+        tester.widget<ButtonStyleButton>(flashBtnFinder).onPressed,
+        isNotNull,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.textContaining('timed out'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   for (final (
         locale,
         flashLabel,

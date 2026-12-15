@@ -334,6 +334,87 @@ void main() {
       expect(container.read(flashProvider)?.phase, FlashPhase.cancelled);
       expect(records, isEmpty);
     });
+
+    test('cancelFlash timeout transitions to failed, detaches stream, and allows retrying', () async {
+      const groups = MockRustLibApi.defaultGroups;
+      final targets = MockRustLibApi.defaultTargets;
+      final stalledController = StreamController<FlashEventDto>();
+      final retryController = StreamController<FlashEventDto>();
+      var flashCalls = 0;
+      final api = initMockRustApi(
+        onFlash: (_) {
+          flashCalls++;
+          return flashCalls == 1 ? stalledController.stream : retryController.stream;
+        },
+        onCancelFlash: () => true,
+      );
+      addTearDown(() {
+        if (!stalledController.isClosed) {
+          unawaited(stalledController.close());
+        }
+        if (!retryController.isClosed) {
+          unawaited(retryController.close());
+        }
+      });
+
+      final previousLevel = Logger.root.level;
+      Logger.root.level = Level.WARNING;
+      final records = <LogRecord>[];
+      final sub = Logger.root.onRecord.listen(records.add);
+      addTearDown(() async {
+        await sub.cancel();
+        Logger.root.level = previousLevel;
+      });
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final selection = container.read(selectionProvider.notifier);
+      final flash = container.read(flashProvider.notifier);
+
+      selection.selectDevice(
+        SelectedDevice(group: groups.first, model: groups.first.devices.first),
+      );
+      selection.selectTarget(targets.first);
+
+      final firstFuture = flash.startFlash();
+      stalledController.add(
+        FlashEventDto(
+          phase: FlashPhaseDto.writing,
+          doneBytes: BigInt.from(25),
+          totalBytes: BigInt.from(100),
+          stepIndex: 2,
+          totalSteps: 3,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      await flash.cancelFlash(timeout: const Duration(milliseconds: 20));
+      final firstResult = await firstFuture;
+
+      expect(api.cancelFlashCalls, 1);
+      expect(flash.isBusy, isFalse);
+      expect(stalledController.hasListener, isFalse);
+      expect(container.read(flashProvider)?.phase, FlashPhase.failed);
+      expect(firstResult.isError(), isTrue);
+      expect(records, hasLength(1));
+      expect(records.single.message, contains('timed out'));
+
+      final retryFuture = flash.startFlash();
+      retryController.add(
+        FlashEventDto(
+          phase: FlashPhaseDto.completed,
+          doneBytes: BigInt.from(1),
+          totalBytes: BigInt.from(1),
+          stepIndex: 1,
+          totalSteps: 1,
+        ),
+      );
+      await retryController.close();
+      final retryResult = await retryFuture;
+
+      expect(retryResult.isSuccess(), isTrue);
+      expect(retryResult.getOrThrow().phase, FlashPhase.completed);
+    });
   });
 
   group('UI Result error handling', () {

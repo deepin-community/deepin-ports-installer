@@ -23,11 +23,15 @@ class FlashNotifier extends Notifier<FlashStatus?> {
 
   bool get isBusy => _active != null || (state?.phase.isActive ?? false);
 
+  bool _isCurrent(_ActiveFlash active) =>
+      ref.mounted && _active == active && !active.completer.isCompleted;
+
   @override
   FlashStatus? build() {
     final core = ref.read(installerCoreProvider);
     ref.onDispose(() {
       final active = _active;
+      _active = null;
       if (active == null) return;
       if (!active.cancelRequested) {
         active.cancelRequested = true;
@@ -86,22 +90,39 @@ class FlashNotifier extends Notifier<FlashStatus?> {
   }
 
   Future<void> cancelFlash({
-    Duration timeout = const Duration(seconds: 10),
+    Duration timeout = const Duration(seconds: 60),
   }) async {
     if (!isBusy) return;
     final active = _active;
-    if (active != null && !active.cancelRequested) {
+    if (active == null) return;
+    if (!active.cancelRequested) {
       active.cancelRequested = true;
       state = _statusWithPhase(FlashPhase.cancelling);
       ref.read(installerCoreProvider).cancelFlash();
     }
-    if (active != null && !active.completer.isCompleted) {
+    if (!active.completer.isCompleted) {
       try {
         await active.completer.future.timeout(timeout);
       } on TimeoutException {
-        // Proceed even if the backend takes longer than the timeout to wind down.
+        _fail(
+          active,
+          const FlashError(
+            'Cancellation timed out; the background flash operation did not stop in time.',
+          ),
+        );
       }
     }
+  }
+
+  void _fail(_ActiveFlash active, AppError error) {
+    if (!_isCurrent(active)) return;
+    _active = null;
+    final sub = active.subscription;
+    if (sub != null) {
+      unawaited(sub.cancel());
+    }
+    state = _statusWithPhase(FlashPhase.failed, message: error.message);
+    active.completer.complete(Failure(error));
   }
 
   AsyncAppResult<FlashStatus> _runFlash(
@@ -131,7 +152,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
 
     late final StreamSubscription<AppResult<FlashStatus>> subscription;
     subscription = stream.listen((event) {
-      if (active.completer.isCompleted) return;
+      if (!_isCurrent(active)) return;
       event.fold(
         (status) {
           state = switch (status.phase) {
@@ -145,12 +166,7 @@ class FlashNotifier extends Notifier<FlashStatus?> {
             _ => status,
           };
         },
-        (error) {
-          _active = null;
-          state = _statusWithPhase(FlashPhase.failed, message: error.message);
-          active.completer.complete(Failure(error));
-          unawaited(subscription.cancel());
-        },
+        (error) => _fail(active, error),
       );
     }, onDone: () => _finishOnDone(active));
     active.subscription = subscription;
@@ -158,8 +174,8 @@ class FlashNotifier extends Notifier<FlashStatus?> {
   }
 
   void _finishOnDone(_ActiveFlash active) {
+    if (!_isCurrent(active)) return;
     _active = null;
-    if (active.completer.isCompleted) return;
 
     final last = state;
     final wasCancelRequested = active.cancelRequested;
