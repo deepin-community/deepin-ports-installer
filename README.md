@@ -2,7 +2,7 @@
 
 **deepin Ports 安装器**是由 deepin 社区开发的图形化镜像刷写工具，支持目前 deepin-ports 适配的绝大部分设备。
 
-![主页](./doc/screenshots/homepage.png)
+![主页](./docs/screenshots/homepage.png)
 
 ## 快速上手
 
@@ -10,13 +10,13 @@
 
 1. **选择目标机型**：首先，选择您要运行 deepin 操作系统的设备型号：
 
-![型号选择](./doc/screenshots/devices.png)
+![型号选择](./docs/screenshots/devices.png)
 
 > 在此弹窗中，您也可以按需配置安装方式及高级选项。
 
 2. **选择目标设备**：完成机型确认后，选择需要写入镜像的存储设备或目标硬件：
 
-![目标选择](./doc/screenshots/targets.png)
+![目标选择](./docs/screenshots/targets.png)
 
 3. **开始刷写**：最后，点击“开始刷写”即可启动烧录流程。
 
