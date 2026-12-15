@@ -208,36 +208,42 @@ void main() {
     }
   });
 
-  test('getCacheInfo returns active cache metadata via FFI without mutating disk', () async {
-    final info = (await core.getCacheInfo()).getOrThrow();
+  test(
+    'getCacheInfo returns active cache metadata via FFI without mutating disk',
+    () async {
+      final info = (await core.getCacheInfo()).getOrThrow();
 
-    expect(info.cacheDir, isNotEmpty);
-    expect(info.defaultCacheDir, isNotEmpty);
-    expect(info.configPath, endsWith('config.toml'));
-  });
+      expect(info.cacheDir, isNotEmpty);
+      expect(info.defaultCacheDir, isNotEmpty);
+      expect(info.configPath, endsWith('config.toml'));
+    },
+  );
 
-  test('every catalog platform and model has EN and ZH localizations', () async {
-    final groups = (await core.listDeviceGroups()).getOrThrow();
-    final en = await AppLocalizations.delegate.load(const Locale('en'));
-    final zh = await AppLocalizations.delegate.load(const Locale('zh'));
+  test(
+    'every catalog platform and model has EN and ZH localizations',
+    () async {
+      final groups = (await core.listDeviceGroups()).getOrThrow();
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      final zh = await AppLocalizations.delegate.load(const Locale('zh'));
 
-    for (final group in groups) {
-      expect(en.devicePlatformLabel(group.soc), isNot(group.soc));
-      expect(zh.devicePlatformLabel(group.soc), isNot(group.soc));
-      for (final model in group.devices) {
-        expect(en.deviceModelLabel(model), isNot(model));
-        expect(zh.deviceModelLabel(model), isNot(model));
+      for (final group in groups) {
+        expect(en.devicePlatformLabel(group.soc), isNot(group.soc));
+        expect(zh.devicePlatformLabel(group.soc), isNot(group.soc));
+        for (final model in group.devices) {
+          expect(en.deviceModelLabel(model), isNot(model));
+          expect(zh.deviceModelLabel(model), isNot(model));
+        }
       }
-    }
 
-    expect(en.devicePlatformLabel('rockchip'), 'Rockchip');
-    expect(zh.devicePlatformLabel('rockchip'), '瑞芯微');
-    expect(
-      en.deviceModelLabel('other-rockchip-devices'),
-      'Other Rockchip Devices',
-    );
-    expect(zh.deviceModelLabel('other-rockchip-devices'), '其他瑞芯微设备');
-  });
+      expect(en.devicePlatformLabel('rockchip'), 'Rockchip');
+      expect(zh.devicePlatformLabel('rockchip'), '瑞芯微');
+      expect(
+        en.deviceModelLabel('other-rockchip-devices'),
+        'Other Rockchip Devices',
+      );
+      expect(zh.deviceModelLabel('other-rockchip-devices'), '其他瑞芯微设备');
+    },
+  );
 
   group('flash over real FFI', () {
     const dummyBlockTarget = TargetDeviceDto(
@@ -274,119 +280,107 @@ void main() {
       expect(events.single.exceptionOrNull(), isA<FlashError>());
     });
 
-    test(
-      'streams preparing, extracting, and verifying over FFI before failing on checksum mismatch',
-      () async {
-        final tempDir = Directory.systemTemp.createTempSync(
-          'deepin-ports-frb-flash-',
-        );
-        addTearDown(() {
-          if (tempDir.existsSync()) {
-            tempDir.deleteSync(recursive: true);
-          }
-        });
-
-        final tarPath = '${tempDir.path}/image.tar';
-        File(tarPath).writeAsBytesSync(
-          _buildTar({
-            'disk.img': utf8.encode('corrupted-payload'),
-            'disk.sha256sum': utf8.encode('${'0' * 64}  disk.img\n'),
-          }),
-        );
-
-        final events = await core
-            .flash(
-              device: await _localJh7110Device(core, tarPath),
-              target: dummyBlockTarget,
-            )
-            .toList();
-
-        expect(events.length, greaterThanOrEqualTo(3));
-        expect(events.last.isError(), isTrue);
-        final err = events.last.exceptionOrNull();
-        expect(err, isA<FlashError>());
-        expect(err!.message, contains('sha256'));
-
-        final statuses = events
-            .take(events.length - 1)
-            .map((e) => e.getOrThrow())
-            .toList();
-        final phases = statuses.map((s) => s.phase).toList();
-        expect(phases, contains(FlashPhase.preparing));
-        expect(phases, contains(FlashPhase.extracting));
-        expect(phases, contains(FlashPhase.verifying));
-        for (final status in statuses) {
-          expect(status.totalSteps, 5);
+    test('streams preparing, extracting, and verifying over FFI before failing on checksum mismatch', () async {
+      final tempDir = Directory.systemTemp.createTempSync(
+        'deepin-ports-frb-flash-',
+      );
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
         }
-      },
-    );
+      });
 
-    test(
-      'fails with FlashError when extras-only method is missing required extra file',
-      () async {
-        final groups = (await core.listDeviceGroups()).getOrThrow();
-        final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
-        final selected = SelectedDevice(
-          group: rockchip,
-          model: rockchip.devices.first,
-          flashVia: 'rk-loader',
-        );
+      final tarPath = '${tempDir.path}/image.tar';
+      File(tarPath).writeAsBytesSync(
+        _buildTar({
+          'disk.img': utf8.encode('corrupted-payload'),
+          'disk.sha256sum': utf8.encode('${'0' * 64}  disk.img\n'),
+        }),
+      );
 
-        final events = await core
-            .flash(
-              device: selected,
-              target: dummyRockusbTarget,
-            )
-            .toList();
+      final events = await core
+          .flash(
+            device: await _localJh7110Device(core, tarPath),
+            target: dummyBlockTarget,
+          )
+          .toList();
 
-        expect(events.last.isError(), isTrue);
-        final err = events.last.exceptionOrNull();
-        expect(err, isA<FlashError>());
-        expect(err!.message, contains('loader'));
-      },
-    );
+      expect(events.length, greaterThanOrEqualTo(3));
+      expect(events.last.isError(), isTrue);
+      final err = events.last.exceptionOrNull();
+      expect(err, isA<FlashError>());
+      expect(err!.message, contains('sha256'));
 
-    test(
-      'cancelFlash stops an active Rust bridge operation cleanly',
-      () async {
-        final tempDir = Directory.systemTemp.createTempSync(
-          'deepin-ports-frb-cancel-',
-        );
-        addTearDown(() {
-          if (tempDir.existsSync()) {
-            tempDir.deleteSync(recursive: true);
-          }
-        });
+      final statuses = events
+          .take(events.length - 1)
+          .map((e) => e.getOrThrow())
+          .toList();
+      final phases = statuses.map((s) => s.phase).toList();
+      expect(phases, contains(FlashPhase.preparing));
+      expect(phases, contains(FlashPhase.extracting));
+      expect(phases, contains(FlashPhase.verifying));
+      for (final status in statuses) {
+        expect(status.totalSteps, 5);
+      }
+    });
 
-        // Large enough payload so extraction/verification is still active when cancelled.
-        final tarPath = '${tempDir.path}/image.tar';
-        final payload = List<int>.filled(32 * 1024 * 1024, 0x2A);
-        File(tarPath).writeAsBytesSync(
-          _buildTar({
-            'disk.img': payload,
-            'disk.sha256sum': utf8.encode('${'0' * 64}  disk.img\n'),
-          }),
-        );
+    test('fails with FlashError when extras-only method is missing required extra file', () async {
+      final groups = (await core.listDeviceGroups()).getOrThrow();
+      final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
+      final selected = SelectedDevice(
+        group: rockchip,
+        model: rockchip.devices.first,
+        flashVia: 'rk-loader',
+      );
 
-        final events = <AppResult<FlashStatus>>[];
-        var cancelCalled = false;
-        var cancelReturned = false;
-        await for (final event in core.flash(
-          device: await _localJh7110Device(core, tarPath),
-          target: dummyBlockTarget,
-        )) {
-          events.add(event);
-          if (!cancelCalled) {
-            cancelCalled = true;
-            cancelReturned = core.cancelFlash();
-          }
+      final events = await core
+          .flash(device: selected, target: dummyRockusbTarget)
+          .toList();
+
+      expect(events.last.isError(), isTrue);
+      final err = events.last.exceptionOrNull();
+      expect(err, isA<FlashError>());
+      expect(err!.message, contains('loader'));
+    });
+
+    test('cancelFlash stops an active Rust bridge operation cleanly', () async {
+      final tempDir = Directory.systemTemp.createTempSync(
+        'deepin-ports-frb-cancel-',
+      );
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
         }
+      });
 
-        expect(cancelReturned, isTrue);
-        expect(events, isNotEmpty);
-        expect(events.every((e) => e.isSuccess()), isTrue);
-        expect(events.last.getOrThrow().phase, FlashPhase.cancelled);
-      },
-    );
+      // Large enough payload so extraction/verification is still active when cancelled.
+      final tarPath = '${tempDir.path}/image.tar';
+      final payload = List<int>.filled(32 * 1024 * 1024, 0x2A);
+      File(tarPath).writeAsBytesSync(
+        _buildTar({
+          'disk.img': payload,
+          'disk.sha256sum': utf8.encode('${'0' * 64}  disk.img\n'),
+        }),
+      );
+
+      final events = <AppResult<FlashStatus>>[];
+      var cancelCalled = false;
+      var cancelReturned = false;
+      await for (final event in core.flash(
+        device: await _localJh7110Device(core, tarPath),
+        target: dummyBlockTarget,
+      )) {
+        events.add(event);
+        if (!cancelCalled) {
+          cancelCalled = true;
+          cancelReturned = core.cancelFlash();
+        }
+      }
+
+      expect(cancelReturned, isTrue);
+      expect(events, isNotEmpty);
+      expect(events.every((e) => e.isSuccess()), isTrue);
+      expect(events.last.getOrThrow().phase, FlashPhase.cancelled);
+    });
   });
 }

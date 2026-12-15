@@ -31,11 +31,7 @@ class AppDialog extends StatelessWidget {
         borderRadius: BorderRadius.zero,
         side: BorderSide(color: palette.border),
       ),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: child,
-      ),
+      child: SizedBox(width: width, height: height, child: child),
     );
   }
 }
@@ -71,10 +67,7 @@ Future<T?> showAppDialog<T>({
 }
 
 class _AppDialogTransition extends StatefulWidget {
-  const _AppDialogTransition({
-    required this.animation,
-    required this.child,
-  });
+  const _AppDialogTransition({required this.animation, required this.child});
 
   final Animation<double> animation;
   final Widget child;

@@ -21,9 +21,7 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      testProviderScope(
-        child: DeepinPortsInstallerApp(),
-      ),
+      testProviderScope(child: DeepinPortsInstallerApp()),
     );
     await tester.pumpAndSettle();
 
@@ -132,9 +130,7 @@ void main() {
     final fakeWindow = FakeWindow();
 
     await tester.pumpWidget(
-      testProviderScope(
-        child: DeepinPortsInstallerApp(window: fakeWindow),
-      ),
+      testProviderScope(child: DeepinPortsInstallerApp(window: fakeWindow)),
     );
     await tester.pumpAndSettle();
 
@@ -153,9 +149,7 @@ void main() {
       final fakeWindow = FakeWindow();
 
       await tester.pumpWidget(
-        testProviderScope(
-          child: DeepinPortsInstallerApp(window: fakeWindow),
-        ),
+        testProviderScope(child: DeepinPortsInstallerApp(window: fakeWindow)),
       );
       await tester.pumpAndSettle();
 
@@ -200,9 +194,7 @@ void main() {
       });
 
       await tester.pumpWidget(
-        testProviderScope(
-          child: DeepinPortsInstallerApp(window: fakeWindow),
-        ),
+        testProviderScope(child: DeepinPortsInstallerApp(window: fakeWindow)),
       );
       await tester.pumpAndSettle();
 
@@ -265,10 +257,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(DeepinPortsInstallerApp)),
       );
-      expect(
-        container.read(flashProvider)?.phase,
-        FlashPhase.cancelled,
-      );
+      expect(container.read(flashProvider)?.phase, FlashPhase.cancelled);
     },
   );
 }

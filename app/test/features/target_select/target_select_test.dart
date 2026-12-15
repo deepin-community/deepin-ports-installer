@@ -22,9 +22,7 @@ void main() {
       setDesktopWindowSize(tester);
 
       await tester.pumpWidget(
-        testProviderScope(
-          child: DeepinPortsInstallerApp(),
-        ),
+        testProviderScope(child: DeepinPortsInstallerApp()),
       );
       await tester.pumpAndSettle();
 
@@ -154,10 +152,7 @@ void main() {
               flashVia: 'fastboot-th1520',
             ),
           );
-      await pumpTargetSelectContent(
-        tester,
-        container: fastbootContainer,
-      );
+      await pumpTargetSelectContent(tester, container: fastbootContainer);
       await tester.pumpAndSettle();
 
       expect(find.text('USB Drive'), findsNothing);
@@ -213,10 +208,7 @@ void main() {
               flashVia: 'dd-whole',
             ),
           );
-      await pumpTargetSelectContent(
-        tester,
-        container: blockContainer,
-      );
+      await pumpTargetSelectContent(tester, container: blockContainer);
       await tester.pumpAndSettle();
 
       expect(
@@ -392,9 +384,7 @@ void main() {
       setDesktopWindowSize(tester);
 
       await tester.pumpWidget(
-        testProviderScope(
-          child: DeepinPortsInstallerApp(),
-        ),
+        testProviderScope(child: DeepinPortsInstallerApp()),
       );
       await tester.pumpAndSettle();
 

@@ -9,10 +9,7 @@ export 'widgets/about_pane.dart'
     show ExternalUrlOpener, openExternalUrl, sourceRepositoryUrl;
 
 /// Sections displayed in the two-pane Settings & About dialog.
-enum SettingsSection {
-  settings,
-  about,
-}
+enum SettingsSection { settings, about }
 
 /// Split-pane content for the Settings & About dialog.
 class SettingsContent extends StatefulWidget {
@@ -50,17 +47,15 @@ class _SettingsContentState extends State<SettingsContent> {
                   icon: Icons.settings_outlined,
                   label: l10n.settingsTabLabel,
                   isSelected: _activeSection == SettingsSection.settings,
-                  onTap: () => setState(
-                    () => _activeSection = SettingsSection.settings,
-                  ),
+                  onTap: () =>
+                      setState(() => _activeSection = SettingsSection.settings),
                 ),
                 _SettingsNavTile(
                   icon: Icons.info_outline_rounded,
                   label: l10n.aboutTabLabel,
                   isSelected: _activeSection == SettingsSection.about,
-                  onTap: () => setState(
-                    () => _activeSection = SettingsSection.about,
-                  ),
+                  onTap: () =>
+                      setState(() => _activeSection = SettingsSection.about),
                 ),
               ],
             ),

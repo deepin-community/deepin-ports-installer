@@ -56,11 +56,7 @@ class PathPickerField extends StatelessWidget {
         child: SizedBox(
           width: 26,
           height: double.infinity,
-          child: Icon(
-            Icons.close,
-            size: 14,
-            color: palette.textSoft,
-          ),
+          child: Icon(Icons.close, size: 14, color: palette.textSoft),
         ),
       ),
     );
@@ -92,7 +88,9 @@ class PathPickerField extends StatelessWidget {
                       Icon(
                         icon,
                         size: 14,
-                        color: hasValue ? palette.primaryText : palette.textFaint,
+                        color: hasValue
+                            ? palette.primaryText
+                            : palette.textFaint,
                       ),
                       const SizedBox(width: 6),
                       Expanded(

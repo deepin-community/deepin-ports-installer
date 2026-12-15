@@ -12,7 +12,8 @@ Future<bool?> showClearCacheDialog(
     context: context,
     width: 440,
     barrierLabel: context.l10n.closeClearCacheDialogLabel,
-    contentBuilder: (_) => ClearCacheDialogContent(formattedSize: formattedSize),
+    contentBuilder: (_) =>
+        ClearCacheDialogContent(formattedSize: formattedSize),
   );
 }
 
@@ -26,7 +27,10 @@ class ClearCacheDialogContent extends StatelessWidget {
     final palette = context.palette;
     final l10n = context.l10n;
     const buttonPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 10);
-    const buttonTextStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w500);
+    const buttonTextStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),

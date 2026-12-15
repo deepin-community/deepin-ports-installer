@@ -20,7 +20,10 @@ Future<bool> openExternalUrl(Uri url) async {
   try {
     final (executable, args) = switch (Platform.operatingSystem) {
       'linux' => ('xdg-open', [url.toString()]),
-      'windows' => ('rundll32', ['url.dll,FileProtocolHandler', url.toString()]),
+      'windows' => (
+        'rundll32',
+        ['url.dll,FileProtocolHandler', url.toString()],
+      ),
       'macos' => ('open', [url.toString()]),
       _ => (null, const <String>[]),
     };
@@ -116,10 +119,7 @@ class AboutPane extends StatelessWidget {
 }
 
 class _SourceUrlLink extends StatefulWidget {
-  const _SourceUrlLink({
-    required this.url,
-    required this.onTap,
-  });
+  const _SourceUrlLink({required this.url, required this.onTap});
 
   final String url;
   final VoidCallback onTap;

@@ -29,9 +29,7 @@ void main() {
 
       expect(
         formatted,
-        startsWith(
-          '${record.time.toIso8601String()} [SEVERE ] root: failed',
-        ),
+        startsWith('${record.time.toIso8601String()} [SEVERE ] root: failed'),
       );
       expect(formatted, contains('\n  error: Bad state: boom'));
       expect(formatted, contains('\n#0 main (main.dart:1)'));
@@ -39,66 +37,76 @@ void main() {
   });
 
   group('logAppError', () {
-    test('logs AppError at SEVERE on app.error with type, cause, and stack', () async {
-      final previousLevel = Logger.root.level;
-      addTearDown(() {
-        Logger.root.level = previousLevel;
-      });
+    test(
+      'logs AppError at SEVERE on app.error with type, cause, and stack',
+      () async {
+        final previousLevel = Logger.root.level;
+        addTearDown(() {
+          Logger.root.level = previousLevel;
+        });
 
-      final records = <LogRecord>[];
-      final sub = Logger.root.onRecord.listen(records.add);
-      addTearDown(sub.cancel);
-      Logger.root.level = Level.WARNING;
+        final records = <LogRecord>[];
+        final sub = Logger.root.onRecord.listen(records.add);
+        addTearDown(sub.cancel);
+        Logger.root.level = Level.WARNING;
 
-      final cause = StateError('disk full');
-      final stack = StackTrace.fromString('#0 writeImage');
-      logAppError(FlashError('write failed', cause: cause, stackTrace: stack));
+        final cause = StateError('disk full');
+        final stack = StackTrace.fromString('#0 writeImage');
+        logAppError(
+          FlashError('write failed', cause: cause, stackTrace: stack),
+        );
 
-      await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(records, hasLength(1));
-      final record = records.single;
-      expect(record.level, Level.SEVERE);
-      expect(record.loggerName, 'app.error');
-      expect(record.message, '[FlashError] write failed');
-      expect(record.error, same(cause));
-      expect(record.stackTrace, same(stack));
-    });
+        expect(records, hasLength(1));
+        final record = records.single;
+        expect(record.level, Level.SEVERE);
+        expect(record.loggerName, 'app.error');
+        expect(record.message, '[FlashError] write failed');
+        expect(record.error, same(cause));
+        expect(record.stackTrace, same(stack));
+      },
+    );
   });
 
   group('setupAppLogging', () {
-    test('defaults to WARNING, suppressing INFO/FINE while keeping WARN/SEVERE', () async {
-      final previousLevel = Logger.root.level;
-      final previousDebugPrint = debugPrint;
-      final lines = <String>[];
-      debugPrint = (String? line, {int? wrapWidth}) {
-        if (line != null) lines.add(line);
-      };
-      final sub = setupAppLogging();
-      addTearDown(() async {
-        await sub.cancel();
-        debugPrint = previousDebugPrint;
-        Logger.root.level = previousLevel;
-      });
+    test(
+      'defaults to WARNING, suppressing INFO/FINE while keeping WARN/SEVERE',
+      () async {
+        final previousLevel = Logger.root.level;
+        final previousDebugPrint = debugPrint;
+        final lines = <String>[];
+        debugPrint = (String? line, {int? wrapWidth}) {
+          if (line != null) lines.add(line);
+        };
+        final sub = setupAppLogging();
+        addTearDown(() async {
+          await sub.cancel();
+          debugPrint = previousDebugPrint;
+          Logger.root.level = previousLevel;
+        });
 
-      expect(Logger.root.level, Level.WARNING);
+        expect(Logger.root.level, Level.WARNING);
 
-      Logger('app.core').fine('suppressed debug');
-      Logger('app.core').info('suppressed info');
-      Logger('bridge::flash').warning('silent fallback warning');
-      Logger('app.core').severe('critical failure');
+        Logger('app.core').fine('suppressed debug');
+        Logger('app.core').info('suppressed info');
+        Logger('bridge::flash').warning('silent fallback warning');
+        Logger('app.core').severe('critical failure');
 
-      await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(lines, hasLength(2));
-      expect(
-        lines.any((l) => l.contains('bridge::flash: silent fallback warning')),
-        isTrue,
-      );
-      expect(
-        lines.any((l) => l.contains('app.core: critical failure')),
-        isTrue,
-      );
-    });
+        expect(lines, hasLength(2));
+        expect(
+          lines.any(
+            (l) => l.contains('bridge::flash: silent fallback warning'),
+          ),
+          isTrue,
+        );
+        expect(
+          lines.any((l) => l.contains('app.core: critical failure')),
+          isTrue,
+        );
+      },
+    );
   });
 }

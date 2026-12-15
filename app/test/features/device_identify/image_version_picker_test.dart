@@ -82,7 +82,9 @@ void main() {
         retry: noProviderRetry,
         observers: const [AppProviderObserver()],
       );
-      container.read(selectionProvider.notifier).selectDevice(
+      container
+          .read(selectionProvider.notifier)
+          .selectDevice(
             SelectedDevice(
               group: jh7110,
               model: 'visionfive-2',
@@ -293,10 +295,7 @@ void main() {
   ) async {
     setDesktopWindowSize(tester);
 
-    await pumpDeviceIdentifyContent(
-      tester,
-      locale: const Locale('zh'),
-    );
+    await pumpDeviceIdentifyContent(tester, locale: const Locale('zh'));
     await tester.pumpAndSettle();
 
     expect(find.text('赛昉 JH7110'), findsOneWidget);

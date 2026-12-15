@@ -94,8 +94,11 @@ class RustInstallerCore {
 
     final requestResult = guardSync(
       () => _buildFlashRequest(device: device, target: target),
-      onError: (error, stackTrace) =>
-          FlashError(_formatRustError(error), cause: error, stackTrace: stackTrace),
+      onError: (error, stackTrace) => FlashError(
+        _formatRustError(error),
+        cause: error,
+        stackTrace: stackTrace,
+      ),
     );
     final requestError = requestResult.exceptionOrNull();
     if (requestError != null) {

@@ -23,9 +23,7 @@ void main() {
     setDesktopWindowSize(tester);
 
     await tester.pumpWidget(
-      testProviderScope(
-        child: DeepinPortsInstallerApp(),
-      ),
+      testProviderScope(child: DeepinPortsInstallerApp()),
     );
     await tester.pumpAndSettle();
 
@@ -405,10 +403,7 @@ void main() {
       );
       container.read(selectionProvider.notifier).selectDevice(restored);
 
-      await pumpDeviceIdentifyContent(
-        tester,
-        container: container,
-      );
+      await pumpDeviceIdentifyContent(tester, container: container);
       await tester.pumpAndSettle();
 
       expect(find.text('Fastboot'), findsOneWidget);
@@ -429,10 +424,7 @@ void main() {
     (tester) async {
       setDesktopWindowSize(tester);
 
-      await pumpDeviceIdentifyContent(
-        tester,
-        locale: const Locale('zh'),
-      );
+      await pumpDeviceIdentifyContent(tester, locale: const Locale('zh'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'radxa-rock-5');

@@ -147,9 +147,7 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
             child: SizedBox(
               width: 48,
               height: 32,
-              child: Center(
-                child: widget.child,
-              ),
+              child: Center(child: widget.child),
             ),
           ),
         ),

@@ -27,9 +27,7 @@ void main() {
       setDesktopWindowSize(tester);
 
       await tester.pumpWidget(
-        testProviderScope(
-          child: DeepinPortsInstallerApp(),
-        ),
+        testProviderScope(child: DeepinPortsInstallerApp()),
       );
       await tester.pumpAndSettle();
 
@@ -70,10 +68,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: inDialog,
-          matching: find.text('No cached files.'),
-        ),
+        find.descendant(of: inDialog, matching: find.text('No cached files.')),
         findsOneWidget,
       );
 
@@ -108,10 +103,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: inDialog,
-          matching: find.text(sourceRepositoryUrl),
-        ),
+        find.descendant(of: inDialog, matching: find.text(sourceRepositoryUrl)),
         findsOneWidget,
       );
 
@@ -164,16 +156,11 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(
-      find.descendant(of: inDialog, matching: find.text('关于')),
-    );
+    await tester.tap(find.descendant(of: inDialog, matching: find.text('关于')));
     await tester.pumpAndSettle();
 
     expect(
-      find.descendant(
-        of: inDialog,
-        matching: find.text('deepin Ports 安装器'),
-      ),
+      find.descendant(of: inDialog, matching: find.text('deepin Ports 安装器')),
       findsOneWidget,
     );
     expect(
@@ -188,10 +175,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: inDialog,
-        matching: find.text(sourceRepositoryUrl),
-      ),
+      find.descendant(of: inDialog, matching: find.text(sourceRepositoryUrl)),
       findsOneWidget,
     );
   });
@@ -302,8 +286,9 @@ void main() {
           },
         );
 
-        AppResult<FilePickOutcome> nextPickOutcome =
-            const Success(FilePicked(customDir));
+        AppResult<FilePickOutcome> nextPickOutcome = const Success(
+          FilePicked(customDir),
+        );
         await openSettings(
           tester,
           directoryPicker: ({dialogTitle, initialDirectory}) async =>
@@ -418,42 +403,41 @@ void main() {
       },
     );
 
-    testWidgets(
-      'disables cache controls while a flash operation is active',
-      (tester) async {
-        initMockRustApi(
-          onGetCacheInfo: () async => CacheInfoDto(
-            cacheDir: '/tmp/custom-cache',
-            defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
-            configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
-            isCustom: true,
-            sizeBytes: BigInt.from(1024),
-            fileCount: BigInt.one,
-          ),
-        );
+    testWidgets('disables cache controls while a flash operation is active', (
+      tester,
+    ) async {
+      initMockRustApi(
+        onGetCacheInfo: () async => CacheInfoDto(
+          cacheDir: '/tmp/custom-cache',
+          defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
+          configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
+          isCustom: true,
+          sizeBytes: BigInt.from(1024),
+          fileCount: BigInt.one,
+        ),
+      );
 
-        await openSettings(tester, activeFlash: true);
+      await openSettings(tester, activeFlash: true);
 
-        expect(
-          find.text(
-            'Cache settings cannot be changed while flashing is in progress.',
-          ),
-          findsOneWidget,
-        );
-        expect(
-          tester.widget<PathPickerField>(find.byType(PathPickerField)).disabled,
-          isTrue,
-        );
-        expect(
-          tester
-              .widget<IconButton>(
-                find.widgetWithIcon(IconButton, Icons.delete_outline_rounded),
-              )
-              .onPressed,
-          isNull,
-        );
-      },
-    );
+      expect(
+        find.text(
+          'Cache settings cannot be changed while flashing is in progress.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<PathPickerField>(find.byType(PathPickerField)).disabled,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.delete_outline_rounded),
+            )
+            .onPressed,
+        isNull,
+      );
+    });
 
     testWidgets('shows error state and retries loading cache info', (
       tester,

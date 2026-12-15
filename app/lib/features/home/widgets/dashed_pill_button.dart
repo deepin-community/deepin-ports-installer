@@ -21,10 +21,7 @@ class DashedPillButton extends StatelessWidget {
     return GestureDetector(
       onTap: onPressed,
       child: CustomPaint(
-        painter: _DashedStadiumPainter(
-          color: palette.border,
-          strokeWidth: 1.2,
-        ),
+        painter: _DashedStadiumPainter(color: palette.border, strokeWidth: 1.2),
         child: Container(
           width: 172,
           height: 40,
@@ -52,10 +49,7 @@ class DashedPillButton extends StatelessWidget {
 }
 
 class _DashedStadiumPainter extends CustomPainter {
-  const _DashedStadiumPainter({
-    required this.color,
-    required this.strokeWidth,
-  });
+  const _DashedStadiumPainter({required this.color, required this.strokeWidth});
 
   final Color color;
   final double strokeWidth;
@@ -88,7 +82,6 @@ class _DashedStadiumPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DashedStadiumPainter oldDelegate) {
-    return oldDelegate.color != color ||
-        oldDelegate.strokeWidth != strokeWidth;
+    return oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
   }
 }

@@ -43,9 +43,7 @@ class CancelFlashDialogContent extends StatelessWidget {
 
     final title = exitApp ? l10n.exitConfirmTitle : l10n.cancelConfirmTitle;
     final message = exitApp
-        ? (isWriting
-              ? l10n.exitConfirmWritingMessage
-              : l10n.exitConfirmMessage)
+        ? (isWriting ? l10n.exitConfirmWritingMessage : l10n.exitConfirmMessage)
         : (isWriting
               ? l10n.cancelConfirmWritingMessage
               : l10n.cancelConfirmMessage);

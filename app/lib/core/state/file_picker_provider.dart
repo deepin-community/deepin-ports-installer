@@ -29,30 +29,33 @@ final class FilePickCancelled extends FilePickOutcome {
 }
 
 /// Injectable native file picker callback; overridden in widget tests.
-typedef FilePickerFn =
-    AsyncAppResult<FilePickOutcome> Function({String? dialogTitle});
+typedef FilePickerFn = AsyncAppResult<FilePickOutcome> Function({
+  String? dialogTitle,
+});
 
 /// Injectable native directory picker callback; overridden in widget tests.
-typedef DirectoryPickerFn =
-    AsyncAppResult<FilePickOutcome> Function({
-      String? dialogTitle,
-      String? initialDirectory,
-    });
+typedef DirectoryPickerFn = AsyncAppResult<FilePickOutcome> Function({
+  String? dialogTitle,
+  String? initialDirectory,
+});
 
 AsyncAppResult<FilePickOutcome> _pickPath(
   Future<String?> Function() pick,
   String errorPrefix,
 ) {
-  return guardAsync(() async {
-    final path = await pick();
-    return path == null || path.isEmpty
-        ? const FilePickCancelled()
-        : FilePicked(path);
-  }, onError: (error, stackTrace) => FilePickError(
-    '$errorPrefix: $error',
-    cause: error,
-    stackTrace: stackTrace,
-  )).onFailure(logAppError);
+  return guardAsync(
+    () async {
+      final path = await pick();
+      return path == null || path.isEmpty
+          ? const FilePickCancelled()
+          : FilePicked(path);
+    },
+    onError: (error, stackTrace) => FilePickError(
+      '$errorPrefix: $error',
+      cause: error,
+      stackTrace: stackTrace,
+    ),
+  ).onFailure(logAppError);
 }
 
 AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {

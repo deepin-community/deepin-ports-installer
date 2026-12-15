@@ -31,8 +31,9 @@ class _MinLoadingAsyncBuilderState<T extends Object>
   Timer? _timer;
   bool _holdingLoading = false;
 
-  bool _isEffectivelyLoading(AsyncValue<T> v) =>
-      widget.skipLoadingOnRefresh ? (v.isLoading && !v.hasValue && !v.hasError) : v.isLoading;
+  bool _isEffectivelyLoading(AsyncValue<T> v) => widget.skipLoadingOnRefresh
+      ? (v.isLoading && !v.hasValue && !v.hasError)
+      : v.isLoading;
 
   void _startHoldTimer() {
     _timer?.cancel();

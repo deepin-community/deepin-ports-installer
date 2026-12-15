@@ -6,10 +6,7 @@ import '../theme/app_theme.dart';
 
 /// Small question-mark icon that reveals a speech-bubble annotation on hover.
 class HelpBubbleIcon extends StatefulWidget {
-  const HelpBubbleIcon({
-    super.key,
-    required this.message,
-  });
+  const HelpBubbleIcon({super.key, required this.message});
 
   final String message;
 
@@ -136,18 +133,17 @@ class _HelpBubbleLayoutDelegate extends MultiChildLayoutDelegate {
       _BubbleSlot.bubble,
       BoxConstraints.loose(size),
     );
-    final tailSize = layoutChild(
-      _BubbleSlot.tail,
-      BoxConstraints.loose(size),
-    );
+    final tailSize = layoutChild(_BubbleSlot.tail, BoxConstraints.loose(size));
 
     final showBelow = anchorRect.top < 64;
     const margin = 8.0;
     const gap = 4.0;
 
     final maxBubbleX = math.max(margin, size.width - bubbleSize.width - margin);
-    final bubbleX =
-        (anchorRect.center.dx - bubbleSize.width / 2).clamp(margin, maxBubbleX);
+    final bubbleX = (anchorRect.center.dx - bubbleSize.width / 2).clamp(
+      margin,
+      maxBubbleX,
+    );
 
     final double bubbleY;
     final double tailY;
@@ -160,10 +156,14 @@ class _HelpBubbleLayoutDelegate extends MultiChildLayoutDelegate {
     }
 
     final minTailX = bubbleX + 8.0;
-    final maxTailX =
-        math.max(minTailX, bubbleX + bubbleSize.width - tailSize.width - 8.0);
-    final tailX =
-        (anchorRect.center.dx - tailSize.width / 2).clamp(minTailX, maxTailX);
+    final maxTailX = math.max(
+      minTailX,
+      bubbleX + bubbleSize.width - tailSize.width - 8.0,
+    );
+    final tailX = (anchorRect.center.dx - tailSize.width / 2).clamp(
+      minTailX,
+      maxTailX,
+    );
 
     positionChild(_BubbleSlot.bubble, Offset(bubbleX, bubbleY));
     positionChild(_BubbleSlot.tail, Offset(tailX, tailY));
@@ -176,10 +176,7 @@ class _HelpBubbleLayoutDelegate extends MultiChildLayoutDelegate {
 }
 
 class _BubbleTailPainter extends CustomPainter {
-  const _BubbleTailPainter({
-    required this.color,
-    required this.pointUp,
-  });
+  const _BubbleTailPainter({required this.color, required this.pointUp});
 
   final Color color;
   final bool pointUp;

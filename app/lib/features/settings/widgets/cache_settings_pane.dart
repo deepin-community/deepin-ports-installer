@@ -98,20 +98,17 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
       final result = await ref.read(cacheInfoProvider.notifier).clearCache();
       if (!mounted) return null;
       final l10n = context.l10n;
-      return result.fold(
-        (cleared) {
-          final isEmpty =
-              cleared.freedBytes == BigInt.zero &&
-              cleared.removedFiles == BigInt.zero;
-          return (
-            message: isEmpty
-                ? l10n.cacheAlreadyEmptyMessage
-                : l10n.cacheClearedMessage(cleared.formattedFreedSize),
-            isError: false,
-          );
-        },
-        (err) => (message: err.message, isError: true),
-      );
+      return result.fold((cleared) {
+        final isEmpty =
+            cleared.freedBytes == BigInt.zero &&
+            cleared.removedFiles == BigInt.zero;
+        return (
+          message: isEmpty
+              ? l10n.cacheAlreadyEmptyMessage
+              : l10n.cacheClearedMessage(cleared.formattedFreedSize),
+          isError: false,
+        );
+      }, (err) => (message: err.message, isError: true));
     });
   }
 
@@ -158,10 +155,7 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
         final canClear = canMutate && !info.isEmpty;
         final usageText = info.isEmpty
             ? l10n.cacheEmptyStatus
-            : l10n.cacheSizeSummary(
-                info.formattedSize,
-                info.fileCount.toInt(),
-              );
+            : l10n.cacheSizeSummary(info.formattedSize, info.fileCount.toInt());
 
         return LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
@@ -295,11 +289,7 @@ class _InlineStatusNote extends StatelessWidget {
         Expanded(
           child: Text(
             message,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: color,
-            ),
+            style: TextStyle(fontSize: 12, height: 1.4, color: color),
           ),
         ),
       ],

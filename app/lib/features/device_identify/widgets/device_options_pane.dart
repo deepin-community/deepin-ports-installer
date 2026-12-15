@@ -271,7 +271,8 @@ class _DeviceOptionsBody extends StatelessWidget {
                       ] else if (showOnlineVersionPicker) ...[
                         ImageVersionPicker(
                           asyncImages:
-                              asyncImages ?? const AsyncLoading<List<ImageDto>>(),
+                              asyncImages ??
+                              const AsyncLoading<List<ImageDto>>(),
                           selectedImage: selectedOnlineImage,
                           onSelect: onSelectOnlineImage,
                           onRetry: onRetryImages,

@@ -53,7 +53,9 @@ class FlashNotifier extends _$FlashNotifier {
       if (!active.completer.isCompleted) {
         active.completer.complete(
           const Failure(
-            FlashError('Flash operation cancelled because provider was disposed.'),
+            FlashError(
+              'Flash operation cancelled because provider was disposed.',
+            ),
           ),
         );
       }
@@ -168,22 +170,19 @@ class FlashNotifier extends _$FlashNotifier {
     late final StreamSubscription<AppResult<FlashStatus>> subscription;
     subscription = stream.listen((event) {
       if (!_isCurrent(active)) return;
-      event.fold(
-        (status) {
-          active.hasReceivedEvent = true;
-          state = switch (status.phase) {
-            FlashPhase.cancelled => _statusWithPhase(
-              FlashPhase.cancelled,
-              incoming: status,
-              message: status.message,
-            ),
-            _ when active.cancelRequested && status.phase.isActive =>
-              _statusWithPhase(FlashPhase.cancelling, incoming: status),
-            _ => status,
-          };
-        },
-        (error) => _fail(active, error),
-      );
+      event.fold((status) {
+        active.hasReceivedEvent = true;
+        state = switch (status.phase) {
+          FlashPhase.cancelled => _statusWithPhase(
+            FlashPhase.cancelled,
+            incoming: status,
+            message: status.message,
+          ),
+          _ when active.cancelRequested && status.phase.isActive =>
+            _statusWithPhase(FlashPhase.cancelling, incoming: status),
+          _ => status,
+        };
+      }, (error) => _fail(active, error));
     }, onDone: () => _finishOnDone(active));
     active.subscription = subscription;
     return active.completer.future;

@@ -67,49 +67,48 @@ void main() {
     },
   );
 
-  testWidgets(
-    'device dialog places 4K alignment option below required files',
-    (tester) async {
-      setDesktopWindowSize(tester);
+  testWidgets('device dialog places 4K alignment option below required files', (
+    tester,
+  ) async {
+    setDesktopWindowSize(tester);
 
-      await pumpDeviceIdentifyContent(tester);
-      await tester.pumpAndSettle();
+    await pumpDeviceIdentifyContent(tester);
+    await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.descendant(
-          of: find.byType(CustomScrollView),
-          matching: find.text('Radxa Cubie A7A'),
-        ),
-        120,
-        scrollable: find.descendant(
-          of: find.byType(CustomScrollView),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.tap(
-        find.descendant(
-          of: find.byType(CustomScrollView),
-          matching: find.text('Radxa Cubie A7A'),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('Radxa Cubie A7A'),
+      ),
+      120,
+      scrollable: find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.text('Radxa Cubie A7A'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final requiredFilesFinder = find.text('Required files');
-      final align4kFinder = find.text('4K sector alignment');
-      final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+    final requiredFilesFinder = find.text('Required files');
+    final align4kFinder = find.text('4K sector alignment');
+    final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
 
-      expect(requiredFilesFinder, findsOneWidget);
-      expect(align4kFinder, findsOneWidget);
-      expect(
-        tester.getTopLeft(align4kFinder).dy,
-        greaterThan(tester.getBottomLeft(requiredFilesFinder).dy),
-      );
-      expect(
-        tester.getTopLeft(confirmFinder).dy,
-        greaterThan(tester.getBottomLeft(align4kFinder).dy),
-      );
-    },
-  );
+    expect(requiredFilesFinder, findsOneWidget);
+    expect(align4kFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(align4kFinder).dy,
+      greaterThan(tester.getBottomLeft(requiredFilesFinder).dy),
+    );
+    expect(
+      tester.getTopLeft(confirmFinder).dy,
+      greaterThan(tester.getBottomLeft(align4kFinder).dy),
+    );
+  });
 
   testWidgets(
     'device dialog shows verify files option only in Online mode and tracks toggle',
@@ -214,7 +213,9 @@ void main() {
         retry: noProviderRetry,
         observers: const [AppProviderObserver()],
       );
-      container.read(selectionProvider.notifier).selectDevice(
+      container
+          .read(selectionProvider.notifier)
+          .selectDevice(
             SelectedDevice(
               group: jh7110,
               model: 'visionfive-2',

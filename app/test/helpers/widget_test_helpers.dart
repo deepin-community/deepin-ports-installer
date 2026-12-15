@@ -115,9 +115,7 @@ Future<void> pumpDeviceIdentifyContent(
       body: SizedBox(
         width: 672,
         height: 384,
-        child: DeviceIdentifyContent(
-          onConfirm: onConfirm ?? (_) {},
-        ),
+        child: DeviceIdentifyContent(onConfirm: onConfirm ?? (_) {}),
       ),
     ),
   );
@@ -150,9 +148,7 @@ Future<void> pumpTargetSelectContent(
       body: SizedBox(
         width: 480,
         height: 320,
-        child: TargetSelectContent(
-          onConfirm: onConfirm ?? (_) {},
-        ),
+        child: TargetSelectContent(onConfirm: onConfirm ?? (_) {}),
       ),
     ),
   );

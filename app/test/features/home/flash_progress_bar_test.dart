@@ -29,7 +29,9 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);

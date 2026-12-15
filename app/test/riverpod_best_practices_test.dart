@@ -64,44 +64,47 @@ void main() {
     ]);
   });
 
-  test('deviceGroupsProvider auto-disposes on failure and keeps alive on success', () async {
-    var calls = 0;
-    initMockRustApi(
-      onListDeviceGroups: () async {
-        calls++;
-        if (calls == 1) {
-          throw AnyhowException('temporary error');
-        }
-        return MockRustLibApi.defaultGroups;
-      },
-    );
+  test(
+    'deviceGroupsProvider auto-disposes on failure and keeps alive on success',
+    () async {
+      var calls = 0;
+      initMockRustApi(
+        onListDeviceGroups: () async {
+          calls++;
+          if (calls == 1) {
+            throw AnyhowException('temporary error');
+          }
+          return MockRustLibApi.defaultGroups;
+        },
+      );
 
-    final container = ProviderContainer.test(
-      retry: noProviderRetry,
-      observers: const [AppProviderObserver()],
-    );
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
 
-    // First listen fails -> auto-disposes once listener closes.
-    final firstSub = container.listen(deviceGroupsProvider, (_, _) {});
-    await expectLater(
-      container.read(deviceGroupsProvider.future),
-      throwsA(isA<CatalogError>()),
-    );
-    firstSub.close();
-    await container.pump();
+      // First listen fails -> auto-disposes once listener closes.
+      final firstSub = container.listen(deviceGroupsProvider, (_, _) {});
+      await expectLater(
+        container.read(deviceGroupsProvider.future),
+        throwsA(isA<CatalogError>()),
+      );
+      firstSub.close();
+      await container.pump();
 
-    // Second listen retries automatically and succeeds, then stays alive.
-    final secondSub = container.listen(deviceGroupsProvider, (_, _) {});
-    final groups = await container.read(deviceGroupsProvider.future);
-    expect(groups, hasLength(MockRustLibApi.defaultGroups.length));
-    secondSub.close();
-    await container.pump();
+      // Second listen retries automatically and succeeds, then stays alive.
+      final secondSub = container.listen(deviceGroupsProvider, (_, _) {});
+      final groups = await container.read(deviceGroupsProvider.future);
+      expect(groups, hasLength(MockRustLibApi.defaultGroups.length));
+      secondSub.close();
+      await container.pump();
 
-    // Third read after all listeners closed reuses cached value without refetching.
-    final cachedGroups = await container.read(deviceGroupsProvider.future);
-    expect(cachedGroups, hasLength(MockRustLibApi.defaultGroups.length));
-    expect(calls, 2);
-  });
+      // Third read after all listeners closed reuses cached value without refetching.
+      final cachedGroups = await container.read(deviceGroupsProvider.future);
+      expect(cachedGroups, hasLength(MockRustLibApi.defaultGroups.length));
+      expect(calls, 2);
+    },
+  );
 
   test('deviceImagesProvider auto-disposes when listeners leave', () async {
     var calls = 0;
@@ -174,7 +177,9 @@ void main() {
       observers: const [AppProviderObserver()],
     );
     await container2.read(cacheInfoProvider.future);
-    final clearFuture = container2.read(cacheInfoProvider.notifier).clearCache();
+    final clearFuture = container2
+        .read(cacheInfoProvider.notifier)
+        .clearCache();
     container2.dispose();
     clearCompleter.complete(
       CacheClearResultDto(
@@ -223,26 +228,29 @@ void main() {
     expect(result.exceptionOrNull(), isA<FlashError>());
   });
 
-  test('FlashNotifier reactively resets terminal status when selection changes', () async {
-    final container = ProviderContainer.test(
-      retry: noProviderRetry,
-      observers: const [AppProviderObserver()],
-    );
-    final group = MockRustLibApi.defaultGroups.first;
-    final selection = container.read(selectionProvider.notifier);
+  test(
+    'FlashNotifier reactively resets terminal status when selection changes',
+    () async {
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
+      final group = MockRustLibApi.defaultGroups.first;
+      final selection = container.read(selectionProvider.notifier);
 
-    selection.selectDevice(
-      SelectedDevice(group: group, model: group.devices.first),
-    );
-    selection.selectTarget(MockRustLibApi.defaultTargets.first);
+      selection.selectDevice(
+        SelectedDevice(group: group, model: group.devices.first),
+      );
+      selection.selectTarget(MockRustLibApi.defaultTargets.first);
 
-    final result = await container.read(flashProvider.notifier).startFlash();
-    expect(result.isSuccess(), isTrue);
-    expect(container.read(flashProvider)?.phase, FlashPhase.completed);
+      final result = await container.read(flashProvider.notifier).startFlash();
+      expect(result.isSuccess(), isTrue);
+      expect(container.read(flashProvider)?.phase, FlashPhase.completed);
 
-    selection.selectTarget(MockRustLibApi.defaultTargets[1]);
-    expect(container.read(flashProvider), isNull);
-  });
+      selection.selectTarget(MockRustLibApi.defaultTargets[1]);
+      expect(container.read(flashProvider), isNull);
+    },
+  );
 
   test('SelectionState and FlashStatus implement value equality', () {
     final group = MockRustLibApi.defaultGroups.first;
@@ -280,132 +288,142 @@ void main() {
     expect(f1, isNot(equals(f3)));
   });
 
-  testWidgets('DeviceIdentifyContent skips listImages when Local mode or needsImage is false', (tester) async {
-    setDesktopWindowSize(tester);
-    final requestedImages = <(DeviceArchDto, String)>[];
-    initMockRustApi(
-      onListImages: (arch, soc) async {
-        requestedImages.add((arch, soc));
-        return [
-          mockImage(
-            variant: '25-crimson-preview',
-            sizeBytes: 1024,
-            date: '20250603-113217',
-          ),
-        ];
-      },
-    );
+  testWidgets(
+    'DeviceIdentifyContent skips listImages when Local mode or needsImage is false',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final requestedImages = <(DeviceArchDto, String)>[];
+      initMockRustApi(
+        onListImages: (arch, soc) async {
+          requestedImages.add((arch, soc));
+          return [
+            mockImage(
+              variant: '25-crimson-preview',
+              sizeBytes: 1024,
+              date: '20250603-113217',
+            ),
+          ];
+        },
+      );
 
-    await pumpDeviceIdentifyContent(
-      tester,
-      filePicker: ({String? dialogTitle}) async =>
-          const Success(FilePicked('/tmp/local.img')),
-    );
-    await tester.pumpAndSettle();
+      await pumpDeviceIdentifyContent(
+        tester,
+        filePicker: ({String? dialogTitle}) async =>
+            const Success(FilePicked('/tmp/local.img')),
+      );
+      await tester.pumpAndSettle();
 
-    // Selecting rockchip first calls listImages once for (arm64, rockchip).
-    await tester.enterText(find.byType(TextField), 'radxa-rock-5');
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(CustomScrollView),
-        matching: find.text('Radxa ROCK 5'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
+      // Selecting rockchip first calls listImages once for (arm64, rockchip).
+      await tester.enterText(find.byType(TextField), 'radxa-rock-5');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('Radxa ROCK 5'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
 
-    // Switch to rk-loader (needsImage = false) and pick another device? Instead,
-    // verify toggling Local and switching to another SoC while Local is selected
-    // or choosing rk-loader before switching back does not trigger extra calls.
-    await tester.tap(find.text('Local'));
-    await tester.pumpAndSettle();
-    expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
+      // Switch to rk-loader (needsImage = false) and pick another device? Instead,
+      // verify toggling Local and switching to another SoC while Local is selected
+      // or choosing rk-loader before switching back does not trigger extra calls.
+      await tester.tap(find.text('Local'));
+      await tester.pumpAndSettle();
+      expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
 
-    // Switch to rk-loader (needsImage = false) -> no additional listImages calls.
-    await tester.ensureVisible(find.text('RockUSB SPL Loader'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('RockUSB SPL Loader'));
-    await tester.pumpAndSettle();
-    expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
-  });
+      // Switch to rk-loader (needsImage = false) -> no additional listImages calls.
+      await tester.ensureVisible(find.text('RockUSB SPL Loader'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('RockUSB SPL Loader'));
+      await tester.pumpAndSettle();
+      expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
+    },
+  );
 
-  testWidgets('CacheSettingsPane does not rebuild on flash progress ticks while active', (tester) async {
-    setDesktopWindowSize(tester);
-    final controller = StreamController<FlashEventDto>();
-    initMockRustApi(onFlash: (_) => controller.stream);
-    addTearDown(() {
-      if (!controller.isClosed) {
-        unawaited(controller.close());
-      }
-    });
+  testWidgets(
+    'CacheSettingsPane does not rebuild on flash progress ticks while active',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final controller = StreamController<FlashEventDto>();
+      initMockRustApi(onFlash: (_) => controller.stream);
+      addTearDown(() {
+        if (!controller.isClosed) {
+          unawaited(controller.close());
+        }
+      });
 
-    var cacheConsumerBuilds = 0;
-    final container = ProviderContainer.test(
-      retry: noProviderRetry,
-      observers: const [AppProviderObserver()],
-    );
+      var cacheConsumerBuilds = 0;
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
 
-    final group = MockRustLibApi.defaultGroups.first;
-    container
-        .read(selectionProvider.notifier)
-        .selectDevice(SelectedDevice(group: group, model: group.devices.first));
-    container
-        .read(selectionProvider.notifier)
-        .selectTarget(MockRustLibApi.defaultTargets.first);
+      final group = MockRustLibApi.defaultGroups.first;
+      container
+          .read(selectionProvider.notifier)
+          .selectDevice(
+            SelectedDevice(group: group, model: group.devices.first),
+          );
+      container
+          .read(selectionProvider.notifier)
+          .selectTarget(MockRustLibApi.defaultTargets.first);
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: buildAppTheme(),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Consumer(
-              builder: (context, ref, _) {
-                ref.watch(flashProvider.select((s) => s?.phase.isActive ?? false));
-                cacheConsumerBuilds++;
-                return const CacheSettingsPane();
-              },
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  ref.watch(
+                    flashProvider.select((s) => s?.phase.isActive ?? false),
+                  );
+                  cacheConsumerBuilds++;
+                  return const CacheSettingsPane();
+                },
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final buildsBeforeFlash = cacheConsumerBuilds;
+      );
+      await tester.pumpAndSettle();
+      final buildsBeforeFlash = cacheConsumerBuilds;
 
-    unawaited(container.read(flashProvider.notifier).startFlash());
-    await tester.pump();
-    expect(cacheConsumerBuilds, buildsBeforeFlash + 1);
+      unawaited(container.read(flashProvider.notifier).startFlash());
+      await tester.pump();
+      expect(cacheConsumerBuilds, buildsBeforeFlash + 1);
 
-    // Emit multiple active progress ticks -> isActive stays true, so no rebuild!
-    for (var i = 1; i <= 5; i++) {
+      // Emit multiple active progress ticks -> isActive stays true, so no rebuild!
+      for (var i = 1; i <= 5; i++) {
+        controller.add(
+          FlashEventDto(
+            phase: FlashPhaseDto.writing,
+            doneBytes: BigInt.from(i * 10),
+            totalBytes: BigInt.from(100),
+            stepIndex: 2,
+            totalSteps: 3,
+          ),
+        );
+        await tester.pump();
+      }
+      expect(cacheConsumerBuilds, buildsBeforeFlash + 1);
+
       controller.add(
         FlashEventDto(
-          phase: FlashPhaseDto.writing,
-          doneBytes: BigInt.from(i * 10),
-          totalBytes: BigInt.from(100),
-          stepIndex: 2,
+          phase: FlashPhaseDto.completed,
+          doneBytes: BigInt.one,
+          totalBytes: BigInt.one,
+          stepIndex: 3,
           totalSteps: 3,
         ),
       );
-      await tester.pump();
-    }
-    expect(cacheConsumerBuilds, buildsBeforeFlash + 1);
-
-    controller.add(
-      FlashEventDto(
-        phase: FlashPhaseDto.completed,
-        doneBytes: BigInt.one,
-        totalBytes: BigInt.one,
-        stepIndex: 3,
-        totalSteps: 3,
-      ),
-    );
-    await controller.close();
-    await tester.pumpAndSettle();
-    expect(cacheConsumerBuilds, buildsBeforeFlash + 2);
-  });
+      await controller.close();
+      await tester.pumpAndSettle();
+      expect(cacheConsumerBuilds, buildsBeforeFlash + 2);
+    },
+  );
 }

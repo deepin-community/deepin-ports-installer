@@ -164,7 +164,10 @@ class _DeviceBrowserPaneState extends ConsumerState<DeviceBrowserPane> {
                   ? Center(
                       child: Text(
                         l10n.noMatchingDevices,
-                        style: TextStyle(fontSize: 12, color: palette.textFaint),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.textFaint,
+                        ),
                       ),
                     )
                   : CustomScrollView(

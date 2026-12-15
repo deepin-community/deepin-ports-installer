@@ -23,9 +23,8 @@ class CacheInfoNotifier extends _$CacheInfoNotifier {
     final link = ref.keepAlive();
     try {
       final core = ref.read(installerCoreProvider);
-      final result = await guardAsyncResult(
-        () => action(core),
-      ).onFailure(logAppError);
+      final result = await guardAsyncResult(() => action(core))
+          .onFailure(logAppError);
       if (!ref.mounted) return result;
       result.onSuccess((info) => state = AsyncData(info));
       return result;
@@ -44,9 +43,8 @@ class CacheInfoNotifier extends _$CacheInfoNotifier {
     final link = ref.keepAlive();
     try {
       final core = ref.read(installerCoreProvider);
-      final result = await guardAsyncResult(
-        () => core.clearCache(),
-      ).onFailure(logAppError);
+      final result = await guardAsyncResult(() => core.clearCache())
+          .onFailure(logAppError);
       if (!ref.mounted || !result.isSuccess()) return result;
       ref.invalidateSelf();
       try {

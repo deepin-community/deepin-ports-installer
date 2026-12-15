@@ -11,10 +11,7 @@ import 'widgets/device_options_pane.dart';
 /// Split-pane device identification view, decoupled from the dialog shell so it
 /// can be embedded either inside [AppDialog] or as a standalone surface.
 class DeviceIdentifyContent extends ConsumerStatefulWidget {
-  const DeviceIdentifyContent({
-    super.key,
-    required this.onConfirm,
-  });
+  const DeviceIdentifyContent({super.key, required this.onConfirm});
 
   final ValueChanged<SelectedDevice> onConfirm;
 
@@ -51,8 +48,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     _selectedOnlineImage = initial.onlineImage;
     _sectorSize = initial.sectorSize;
     _verifyFiles = initial.verifyFiles;
-    if (initial.localImagePath != null &&
-        initial.localImagePath!.isNotEmpty) {
+    if (initial.localImagePath != null && initial.localImagePath!.isNotEmpty) {
       _useLocalImage = true;
       _localImagePath = initial.localImagePath;
     }

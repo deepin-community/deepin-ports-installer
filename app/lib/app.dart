@@ -9,11 +9,7 @@ import 'theme/app_theme.dart';
 class DeepinPortsInstallerApp extends StatelessWidget {
   // Non-const: holds an optional `ffi.Finalizable` Window override.
   // ignore: prefer_const_constructors_in_immutables
-  DeepinPortsInstallerApp({
-    super.key,
-    this.window,
-    this.locale,
-  });
+  DeepinPortsInstallerApp({super.key, this.window, this.locale});
 
   final Window? window;
   final Locale? locale;

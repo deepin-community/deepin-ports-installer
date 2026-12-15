@@ -10,10 +10,7 @@ import '../../widgets/async_state_switcher.dart';
 /// Target drive selection view, decoupled from the dialog shell so it can be
 /// embedded inside [AppDialog] or hosted independently.
 class TargetSelectContent extends ConsumerWidget {
-  const TargetSelectContent({
-    super.key,
-    required this.onConfirm,
-  });
+  const TargetSelectContent({super.key, required this.onConfirm});
 
   final ValueChanged<TargetDeviceDto> onConfirm;
 

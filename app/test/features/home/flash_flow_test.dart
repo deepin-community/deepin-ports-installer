@@ -27,7 +27,9 @@ void main() {
     setDesktopWindowSize(tester);
     final api = initMockRustApi();
 
-    await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
+    await tester.pumpWidget(
+      testProviderScope(child: DeepinPortsInstallerApp()),
+    );
     await tester.pumpAndSettle();
 
     // Tapping Select target before selecting a device prompts user without opening dialog.
@@ -97,7 +99,9 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);
@@ -140,7 +144,9 @@ void main() {
       }
     });
 
-    await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
+    await tester.pumpWidget(
+      testProviderScope(child: DeepinPortsInstallerApp()),
+    );
     await tester.pumpAndSettle();
 
     await selectDefaultDeviceAndTarget(tester);
@@ -252,7 +258,9 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);
@@ -348,7 +356,9 @@ void main() {
         }
       });
 
-      await tester.pumpWidget(testProviderScope(child: DeepinPortsInstallerApp()));
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
       await tester.pumpAndSettle();
 
       await selectDefaultDeviceAndTarget(tester);

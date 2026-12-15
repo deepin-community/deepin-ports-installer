@@ -15,11 +15,7 @@ typedef AsyncAppResult<T extends Object> = AsyncResultDart<T, AppError>;
 /// `result_dart`'s [Result]/[AsyncResult] typedefs as well as [AppResult].
 @immutable
 sealed class AppError implements Exception {
-  const AppError(
-    this.message, {
-    this.cause,
-    this.stackTrace,
-  });
+  const AppError(this.message, {this.cause, this.stackTrace});
 
   final String message;
   final Object? cause;
@@ -148,12 +144,11 @@ Stream<AppResult<T>> guardResultStream<T extends Object>(
 extension ResultStreamExtension<T extends Object> on Stream<T> {
   Stream<AppResult<T>> toResultStream({
     AppError Function(Object error, StackTrace stackTrace)? onError,
-  }) =>
-      transform(
-        StreamTransformer<T, AppResult<T>>.fromHandlers(
-          handleData: (data, sink) => sink.add(Success(data)),
-          handleError: (error, stackTrace, sink) =>
-              sink.add(_toFailure(error, stackTrace, onError)),
-        ),
-      );
+  }) => transform(
+    StreamTransformer<T, AppResult<T>>.fromHandlers(
+      handleData: (data, sink) => sink.add(Success(data)),
+      handleError: (error, stackTrace, sink) =>
+          sink.add(_toFailure(error, stackTrace, onError)),
+    ),
+  );
 }

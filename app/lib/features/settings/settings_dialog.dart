@@ -18,9 +18,7 @@ Future<void> showSettingsDialog(
     width: _settingsDialogWidth,
     height: _settingsDialogHeight,
     barrierLabel: context.l10n.closeSettingsDialogLabel,
-    contentBuilder: (_) => SettingsContent(
-      initialSection: initialSection,
-      onOpenUrl: onOpenUrl,
-    ),
+    contentBuilder: (_) =>
+        SettingsContent(initialSection: initialSection, onOpenUrl: onOpenUrl),
   );
 }

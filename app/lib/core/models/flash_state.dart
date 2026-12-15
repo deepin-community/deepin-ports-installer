@@ -15,19 +15,15 @@ enum FlashPhase {
 
   /// Whether a flash operation is currently in progress.
   bool get isActive => switch (this) {
-        FlashPhase.preparing ||
-        FlashPhase.downloading ||
-        FlashPhase.extracting ||
-        FlashPhase.verifying ||
-        FlashPhase.writing ||
-        FlashPhase.syncing ||
-        FlashPhase.cancelling =>
-          true,
-        FlashPhase.cancelled ||
-        FlashPhase.completed ||
-        FlashPhase.failed =>
-          false,
-      };
+    FlashPhase.preparing ||
+    FlashPhase.downloading ||
+    FlashPhase.extracting ||
+    FlashPhase.verifying ||
+    FlashPhase.writing ||
+    FlashPhase.syncing ||
+    FlashPhase.cancelling => true,
+    FlashPhase.cancelled || FlashPhase.completed || FlashPhase.failed => false,
+  };
 }
 
 /// Progress update emitted during flashing.

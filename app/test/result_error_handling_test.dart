@@ -351,7 +351,9 @@ void main() {
       final api = initMockRustApi(
         onFlash: (_) {
           flashCalls++;
-          return flashCalls == 1 ? stalledController.stream : retryController.stream;
+          return flashCalls == 1
+              ? stalledController.stream
+              : retryController.stream;
         },
         onCancelFlash: () => true,
       );

@@ -162,7 +162,8 @@ class ShakeBox extends StatefulWidget {
   State<ShakeBox> createState() => ShakeBoxState();
 }
 
-class ShakeBoxState extends State<ShakeBox> with SingleTickerProviderStateMixin {
+class ShakeBoxState extends State<ShakeBox>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _offset;
 
