@@ -18,12 +18,5 @@ ref/
 
 dist/
 
-# Flutter App
-app/.dart_tool/
-app/.packages
-app/.flutter-plugins
-app/.flutter-plugins-dependencies
-app/build/
-app/linux/flutter/ephemeral/
-app/.pub-cache/
-app/.pub/
+# Generated Rust FFI bindings (flutter_rust_bridge)
+crates/bridge/src/frb_generated.rs
