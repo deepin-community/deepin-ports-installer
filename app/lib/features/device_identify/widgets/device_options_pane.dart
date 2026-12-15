@@ -93,10 +93,10 @@ class DeviceOptionsPane extends StatelessWidget {
     final palette = context.palette;
     final l10n = context.l10n;
 
-    return ClipRect(
-      child: Stack(
-        children: [
-          if (!hasDevice)
+    if (!hasDevice) {
+      return ClipRect(
+        child: Stack(
+          children: [
             Positioned(
               right: -16,
               top: -24,
@@ -111,75 +111,75 @@ class DeviceOptionsPane extends StatelessWidget {
                 ),
               ),
             ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (hasDevice && activeMethod != null && activeMethod!.needsImage)
-                UnderlineTabBar<_ImageSourceTab>(
-                  tabs: [
-                    for (final tab in _ImageSourceTab.values)
-                      (value: tab, label: tab.label(l10n)),
-                  ],
-                  activeTab: useLocalImage
-                      ? _ImageSourceTab.local
-                      : _ImageSourceTab.online,
-                  onSelect: (tab) =>
-                      onToggleLocalImage(tab == _ImageSourceTab.local),
-                ),
-              Expanded(
-                child: !hasDevice
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: Center(
-                                child: Text(
-                                  l10n.selectDeviceToContinue,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: palette.textFaint,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Align(
-                              alignment: Alignment.bottomRight,
-                              child: _buildConfirmButton(l10n),
-                            ),
-                          ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        l10n.selectDeviceToContinue,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: palette.textFaint,
                         ),
-                      )
-                    : _DeviceOptionsBody(
-                        methods: methods,
-                        activeMethod: activeMethod,
-                        useLocalImage: useLocalImage,
-                        asyncImages: asyncImages,
-                        selectedOnlineImage: selectedOnlineImage,
-                        localImagePath: localImagePath,
-                        sectorSize: sectorSize,
-                        verifyFiles: verifyFiles,
-                        extraFiles: extraFiles,
-                        isPickingFile: isPickingFile,
-                        onSelectOnlineImage: onSelectOnlineImage,
-                        onRetryImages: onRetryImages,
-                        onSelectMethod: onSelectMethod,
-                        onSelectSectorSize: onSelectSectorSize,
-                        onToggleVerifyFiles: onToggleVerifyFiles,
-                        onPickLocalImage: onPickLocalImage,
-                        onClearLocalImage: onClearLocalImage,
-                        onPickExtraFile: onPickExtraFile,
-                        onClearExtraFile: onClearExtraFile,
-                        confirmButton: _buildConfirmButton(l10n),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.bottomRight,
+                    child: _buildConfirmButton(l10n),
+                  ),
+                ],
               ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (activeMethod != null && activeMethod!.needsImage)
+          UnderlineTabBar<_ImageSourceTab>(
+            tabs: [
+              for (final tab in _ImageSourceTab.values)
+                (value: tab, label: tab.label(l10n)),
             ],
+            activeTab: useLocalImage
+                ? _ImageSourceTab.local
+                : _ImageSourceTab.online,
+            onSelect: (tab) => onToggleLocalImage(tab == _ImageSourceTab.local),
           ),
-        ],
-      ),
+        Expanded(
+          child: _DeviceOptionsBody(
+            methods: methods,
+            activeMethod: activeMethod,
+            useLocalImage: useLocalImage,
+            asyncImages: asyncImages,
+            selectedOnlineImage: selectedOnlineImage,
+            localImagePath: localImagePath,
+            sectorSize: sectorSize,
+            verifyFiles: verifyFiles,
+            extraFiles: extraFiles,
+            isPickingFile: isPickingFile,
+            onSelectOnlineImage: onSelectOnlineImage,
+            onRetryImages: onRetryImages,
+            onSelectMethod: onSelectMethod,
+            onSelectSectorSize: onSelectSectorSize,
+            onToggleVerifyFiles: onToggleVerifyFiles,
+            onPickLocalImage: onPickLocalImage,
+            onClearLocalImage: onClearLocalImage,
+            onPickExtraFile: onPickExtraFile,
+            onClearExtraFile: onClearExtraFile,
+            confirmButton: _buildConfirmButton(l10n),
+          ),
+        ),
+      ],
     );
   }
 }

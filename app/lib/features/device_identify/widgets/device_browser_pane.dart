@@ -88,16 +88,15 @@ class _DeviceBrowserPaneState extends ConsumerState<DeviceBrowserPane> {
                 )
                 .toList();
 
-      if (matchingDevices.isNotEmpty) {
-        result.add(
-          DeviceGroupDto(
-            arch: group.arch,
-            soc: group.soc,
-            devices: matchingDevices,
-            flashMethods: group.flashMethods,
-          ),
-        );
-      }
+      if (matchingDevices.isEmpty) continue;
+      result.add(
+        DeviceGroupDto(
+          arch: group.arch,
+          soc: group.soc,
+          devices: matchingDevices,
+          flashMethods: group.flashMethods,
+        ),
+      );
     }
 
     return result;

@@ -76,21 +76,21 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
   @override
   void didUpdateWidget(covariant ImageVersionPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_isOpen && !_controller.isShowing) return;
+
     final oldList = oldWidget.asyncImages.asData?.value;
     final newList = widget.asyncImages.asData?.value;
     final listChanged = !listEquals(oldList, newList);
-    if ((_isOpen || _controller.isShowing) &&
-        (listChanged || newList == null || newList.length <= 1)) {
-      _isOpen = false;
-      _menuController.reset();
-      if (_controller.isShowing) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !_isOpen && _controller.isShowing) {
-            _controller.hide();
-          }
-        });
-      }
-    }
+    if (!listChanged && newList != null && newList.length > 1) return;
+
+    _isOpen = false;
+    _menuController.reset();
+    if (!_controller.isShowing) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isOpen || !_controller.isShowing) return;
+      _controller.hide();
+    });
   }
 
   void _toggleMenu(List<ImageDto> images) {

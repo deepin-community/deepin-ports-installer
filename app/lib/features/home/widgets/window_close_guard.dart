@@ -44,10 +44,9 @@ class _FlashWindowCloseGuardState extends ConsumerState<FlashWindowCloseGuard> {
   @override
   void didUpdateWidget(covariant FlashWindowCloseGuard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.window != widget.window) {
-      _detachWindowListener();
-      _attachWindowListener();
-    }
+    if (oldWidget.window == widget.window) return;
+    _detachWindowListener();
+    _attachWindowListener();
   }
 
   Window? _resolveWindow() {
@@ -66,10 +65,9 @@ class _FlashWindowCloseGuardState extends ConsumerState<FlashWindowCloseGuard> {
 
   void _detachWindowListener() {
     final listenerId = _windowListenerId;
-    if (listenerId != null) {
-      _window?.removeListener(listenerId);
-      _windowListenerId = null;
-    }
+    if (listenerId == null) return;
+    _window?.removeListener(listenerId);
+    _windowListenerId = null;
   }
 
   Future<void> _handleWindowEvent(WindowEvent event) async {

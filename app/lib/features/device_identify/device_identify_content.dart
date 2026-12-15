@@ -39,25 +39,25 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   void initState() {
     super.initState();
     final initial = ref.read(selectionProvider).selectedDevice;
-    if (initial != null) {
-      _selectedGroup = initial.group;
-      _selectedModel = initial.model;
-      final defaultVia = initial.group.flashMethods.isNotEmpty
-          ? initial.group.flashMethods.first.id
-          : null;
-      final via = initial.flashVia ?? defaultVia;
-      _selectedFlashVia = via;
-      _selectedOnlineImage = initial.onlineImage;
-      _sectorSize = initial.sectorSize;
-      _verifyFiles = initial.verifyFiles;
-      if (initial.localImagePath != null &&
-          initial.localImagePath!.isNotEmpty) {
-        _useLocalImage = true;
-        _localImagePath = initial.localImagePath;
-      }
-      if (via != null && initial.extraFiles.isNotEmpty) {
-        _extraFilesByVia[via] = Map<String, String>.from(initial.extraFiles);
-      }
+    if (initial == null) return;
+
+    _selectedGroup = initial.group;
+    _selectedModel = initial.model;
+    final defaultVia = initial.group.flashMethods.isNotEmpty
+        ? initial.group.flashMethods.first.id
+        : null;
+    final via = initial.flashVia ?? defaultVia;
+    _selectedFlashVia = via;
+    _selectedOnlineImage = initial.onlineImage;
+    _sectorSize = initial.sectorSize;
+    _verifyFiles = initial.verifyFiles;
+    if (initial.localImagePath != null &&
+        initial.localImagePath!.isNotEmpty) {
+      _useLocalImage = true;
+      _localImagePath = initial.localImagePath;
+    }
+    if (via != null && initial.extraFiles.isNotEmpty) {
+      _extraFilesByVia[via] = Map<String, String>.from(initial.extraFiles);
     }
   }
 
@@ -119,17 +119,17 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     setState(() {
       _selectedGroup = group;
       _selectedModel = model;
-      if (!sameGroup) {
-        _selectedFlashVia = group.flashMethods.isNotEmpty
-            ? group.flashMethods.first.id
-            : null;
-        _useLocalImage = false;
-        _selectedOnlineImage = null;
-        _localImagePath = null;
-        _sectorSize = defaultSectorSize;
-        _verifyFiles = true;
-        _extraFilesByVia.clear();
-      }
+      if (sameGroup) return;
+
+      _selectedFlashVia = group.flashMethods.isNotEmpty
+          ? group.flashMethods.first.id
+          : null;
+      _useLocalImage = false;
+      _selectedOnlineImage = null;
+      _localImagePath = null;
+      _sectorSize = defaultSectorSize;
+      _verifyFiles = true;
+      _extraFilesByVia.clear();
     });
   }
 

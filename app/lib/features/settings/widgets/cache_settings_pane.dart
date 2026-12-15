@@ -61,17 +61,17 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
       if (error != null) {
         return (message: error.message, isError: true);
       }
-      if (pickResult.getOrNull() case FilePicked(:final path)) {
-        final updateResult = await ref
-            .read(cacheInfoProvider.notifier)
-            .setCacheDir(path);
-        if (!mounted) return null;
-        return updateResult.fold(
-          (_) => (message: context.l10n.cacheDirUpdatedMessage, isError: false),
-          (err) => (message: err.message, isError: true),
-        );
-      }
-      return null;
+      final picked = pickResult.getOrNull();
+      if (picked is! FilePicked) return null;
+
+      final updateResult = await ref
+          .read(cacheInfoProvider.notifier)
+          .setCacheDir(picked.path);
+      if (!mounted) return null;
+      return updateResult.fold(
+        (_) => (message: context.l10n.cacheDirUpdatedMessage, isError: false),
+        (err) => (message: err.message, isError: true),
+      );
     });
   }
 

@@ -47,14 +47,12 @@ class CacheInfoNotifier extends _$CacheInfoNotifier {
       final result = await guardAsyncResult(
         () => core.clearCache(),
       ).onFailure(logAppError);
-      if (!ref.mounted) return result;
-      if (result.isSuccess()) {
-        ref.invalidateSelf();
-        try {
-          await future;
-        } catch (_) {
-          // Refreshed state transitions to AsyncError and logs via AppProviderObserver.
-        }
+      if (!ref.mounted || !result.isSuccess()) return result;
+      ref.invalidateSelf();
+      try {
+        await future;
+      } catch (_) {
+        // Refreshed state transitions to AsyncError and logs via AppProviderObserver.
       }
       return result;
     } finally {

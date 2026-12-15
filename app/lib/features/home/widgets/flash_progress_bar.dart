@@ -43,15 +43,13 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
       _anchorRect = null;
       _pointerX = null;
     }
-    if ((!visible || widget.suppressBubble) && _controller.isShowing) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            (!_isVisible(widget.status) || widget.suppressBubble) &&
-            _controller.isShowing) {
-          _controller.hide();
-        }
-      });
-    }
+    if ((visible && !widget.suppressBubble) || !_controller.isShowing) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.isShowing) return;
+      if (_isVisible(widget.status) && !widget.suppressBubble) return;
+      _controller.hide();
+    });
   }
 
   void _updateHoverGeometry(Offset globalPosition) {

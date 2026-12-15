@@ -35,17 +35,14 @@ AsyncAppResult<Unit> ensureRustBridgeInitialized() {
 AsyncAppResult<Unit> _doInit() {
   return guardAsync<Unit>(
     () async {
-      if (!kIsWeb && (Platform.isLinux || Platform.isWindows)) {
-        final resolved = _findDesktopBridgeLibrary();
-        if (resolved != null) {
-          await RustLib.init(
-            externalLibrary: ExternalLibrary.open(resolved.path),
-          );
-          return unit;
-        }
-      }
-
-      await RustLib.init();
+      final resolved = (!kIsWeb && (Platform.isLinux || Platform.isWindows))
+          ? _findDesktopBridgeLibrary()
+          : null;
+      await RustLib.init(
+        externalLibrary: resolved != null
+            ? ExternalLibrary.open(resolved.path)
+            : null,
+      );
       return unit;
     },
     onError: (err, st) => BridgeInitError(

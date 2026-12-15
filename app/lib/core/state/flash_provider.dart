@@ -116,17 +116,16 @@ class FlashNotifier extends _$FlashNotifier {
       state = _statusWithPhase(FlashPhase.cancelling);
       ref.read(installerCoreProvider).cancelFlash();
     }
-    if (!active.completer.isCompleted) {
-      try {
-        await active.completer.future.timeout(timeout);
-      } on TimeoutException {
-        _fail(
-          active,
-          const FlashError(
-            'Cancellation timed out; the background flash operation did not stop in time.',
-          ),
-        );
-      }
+    if (active.completer.isCompleted) return;
+    try {
+      await active.completer.future.timeout(timeout);
+    } on TimeoutException {
+      _fail(
+        active,
+        const FlashError(
+          'Cancellation timed out; the background flash operation did not stop in time.',
+        ),
+      );
     }
   }
 
@@ -197,20 +196,13 @@ class FlashNotifier extends _$FlashNotifier {
     final last = state;
     final wasCancelRequested = active.cancelRequested;
 
-    if (!active.hasReceivedEvent) {
+    if (!active.hasReceivedEvent || last == null) {
       if (wasCancelRequested) {
         const cancelled = FlashStatus(phase: FlashPhase.cancelled, message: '');
         state = cancelled;
         active.completer.complete(const Success(cancelled));
-      } else {
-        const msg = 'Flash operation ended without reporting a status.';
-        state = const FlashStatus(phase: FlashPhase.failed, message: msg);
-        active.completer.complete(const Failure(FlashError(msg)));
+        return;
       }
-      return;
-    }
-
-    if (last == null) {
       const msg = 'Flash operation ended without reporting a status.';
       state = const FlashStatus(phase: FlashPhase.failed, message: msg);
       active.completer.complete(const Failure(FlashError(msg)));
