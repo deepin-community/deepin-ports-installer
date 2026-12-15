@@ -25,7 +25,7 @@ runs:
         channel: stable
         cache: true
 
-    - name: Install flutter_rust_bridge_codegen
+    - name: Install codegen tools
       uses: taiki-e/install-action@v2
       with:
-        tool: flutter_rust_bridge_codegen@2.13.0
+        tool: cargo-expand, flutter_rust_bridge_codegen@2.13.0
