@@ -12,11 +12,51 @@ pub enum Error {
     #[error(transparent)]
     Io(#[from] crate::fsx::Error),
 
+    #[error("archive `{path}` is corrupted")]
+    Corrupt {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
     #[error("archive member `{path}` escapes the extraction directory")]
     UnsafeMember { path: PathBuf },
 
     #[error("operation cancelled")]
     Cancelled,
+}
+
+impl Error {
+    fn from_read(archive: &Path, source: std::io::Error) -> Self {
+        if is_corrupt_io(&source) || source.raw_os_error().is_none() {
+            Self::Corrupt {
+                path: archive.to_path_buf(),
+                source,
+            }
+        } else {
+            Self::Io(crate::fsx::Error::read(archive, source))
+        }
+    }
+
+    fn from_unpack(archive: &Path, member: &Path, source: std::io::Error) -> Self {
+        if is_corrupt_io(&source) {
+            Self::Corrupt {
+                path: archive.to_path_buf(),
+                source,
+            }
+        } else {
+            Self::Io(crate::fsx::Error::write(member, source))
+        }
+    }
+}
+
+fn is_corrupt_io(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::InvalidData
+            | std::io::ErrorKind::InvalidInput
+            | std::io::ErrorKind::UnexpectedEof
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,23 +186,23 @@ impl<'a> Archive<'a> {
         let mut unpacker = tar::Archive::new(CancelReader::new(source, cancel));
         let entries = unpacker
             .entries()
-            .map_err(|source| crate::fsx::Error::read(self.path, source))?;
+            .map_err(|source| Error::from_read(self.path, source))?;
 
         for entry in entries {
             if cancel.load(Ordering::Acquire) {
                 return Err(Error::Cancelled);
             }
 
-            let mut entry = entry.map_err(|source| crate::fsx::Error::read(self.path, source))?;
+            let mut entry = entry.map_err(|source| Error::from_read(self.path, source))?;
 
             let path = entry
                 .path()
-                .map_err(|source| crate::fsx::Error::read(self.path, source))?
+                .map_err(|source| Error::from_read(self.path, source))?
                 .into_owned();
 
             if !entry
                 .unpack_in(destination)
-                .map_err(|source| crate::fsx::Error::write(&path, source))?
+                .map_err(|source| Error::from_unpack(self.path, &path, source))?
             {
                 return Err(Error::UnsafeMember { path });
             }
@@ -353,6 +393,23 @@ mod tests {
             std::fs::read(destination.join("existing")).unwrap(),
             b"keep"
         );
+        assert!(!root.join(".unpacked.part").exists());
+    }
+
+    #[test]
+    fn reports_corrupt_for_truncated_archive() {
+        let root = Workspace::new("deepin-ports-archive", "truncated");
+        let payload: Vec<u8> = (0..64 * 1024usize)
+            .map(|i| ((i.wrapping_mul(31) ^ (i >> 3)) & 0xff) as u8)
+            .collect();
+        let path = crate::testutils::tar_xz(&root, &[("image.root.ext4", &payload)]);
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+
+        let destination = root.join("unpacked");
+        let err = extract_unblocked(&Archive::new(&path).unwrap(), &destination).unwrap_err();
+        assert!(matches!(err, Error::Corrupt { .. }));
+        assert!(!destination.exists());
         assert!(!root.join(".unpacked.part").exists());
     }
 }

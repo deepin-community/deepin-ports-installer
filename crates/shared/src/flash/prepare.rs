@@ -52,8 +52,15 @@ where
         let mut emit = |report| {
             let _ = tx.send(report);
         };
-        Inputs::load(&image, &options, &cancel, &mut emit)?
-            .into_prepared(&image, &options, &cancel, emit)
+        let result = Inputs::load(&image, &options, &cancel, &mut emit)
+            .and_then(|inputs| inputs.into_prepared(&image, &options, &cancel, emit));
+        if let Err(ref err) = result
+            && err.is_corrupted()
+            && let Some(archive) = Archive::new(&image)
+        {
+            let _ = std::fs::remove_dir_all(archive.extraction_dir());
+        }
+        result
     });
 
     while let Some(report) = rx.recv().await {
@@ -334,6 +341,7 @@ mod tests {
             prepare(&archive, &options, |_| {}).await,
             Err(Error::Checksum(crate::checksum::Error::Mismatch { .. }))
         ));
+        assert!(!root.join("image").exists());
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -345,6 +353,7 @@ mod tests {
             prepare(&archive, &PrepareOptions::default(), |_| {}).await,
             Err(Error::Unverified { .. })
         ));
+        assert!(root.join("image").is_dir());
 
         let skipped = PrepareOptions {
             skip_verify: true,
@@ -384,6 +393,7 @@ mod tests {
             prepare(&archive, &PrepareOptions::default(), |_| {}).await,
             Err(Error::Missing { name }) if name == "image.root.ext4"
         ));
+        assert!(!root.join("image").exists());
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -442,5 +452,37 @@ mod tests {
         }
         assert!(!root.join("image").exists());
         assert!(!root.join(".image.part").exists());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn removes_corrupted_extraction_dir_so_next_prepare_can_reextract() {
+        let root = Workspace::new("deepin-ports-flash", "cleanup-corrupt-dir");
+        let image = b"the root filesystem";
+        let manifest = manifest(&[("image.root.ext4", image)]);
+        let archive = tar_xz(
+            &root,
+            &[("image.root.ext4", image), ("image.sha256sum", &manifest)],
+        );
+
+        prepare(&archive, &PrepareOptions::default(), |_| {})
+            .await
+            .unwrap();
+        let extracted = root.join("image/image.root.ext4");
+        std::fs::write(&extracted, b"corrupted").unwrap();
+
+        let err = prepare(&archive, &PrepareOptions::default(), |_| {})
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            Error::Checksum(crate::checksum::Error::Mismatch { .. })
+        ));
+        assert!(!root.join("image").exists());
+
+        let prepared = prepare(&archive, &PrepareOptions::default(), |_| {})
+            .await
+            .unwrap();
+        assert!(prepared.verified);
+        assert_eq!(std::fs::read(&extracted).unwrap(), image);
     }
 }

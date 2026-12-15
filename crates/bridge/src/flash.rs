@@ -250,7 +250,26 @@ async fn prepare_image<F: FnMut(FlashEventDto)>(
             "`{}` is not covered by any checksum manifest; disable file checksum verification to continue",
             path.display()
         ))),
+        Err(e) if !local && e.is_corrupted() => {
+            log::warn!(
+                "evicting corrupted cached image {} after preparation failure: {e}",
+                image.display()
+            );
+            evict_remote_cache(image);
+            Err(RunError::Failed(shared::format_error_chain(&e)))
+        }
         Err(e) => Err(RunError::Failed(shared::format_error_chain(&e))),
+    }
+}
+
+fn evict_remote_cache(image: &Path) {
+    if let Err(err) = std::fs::remove_file(image)
+        && err.kind() != std::io::ErrorKind::NotFound
+    {
+        log::warn!(
+            "failed to remove corrupted cached image {}: {err}",
+            image.display()
+        );
     }
 }
 
@@ -281,12 +300,20 @@ mod tests {
         assert!(
             matches!(online_err, RunError::Failed(msg) if msg.contains("not covered by any checksum manifest"))
         );
+        assert!(img.is_file());
 
         std::fs::write(dir.join("disk.img.sha256sum"), format!("{}\n", "0".repeat(64))).unwrap();
-        let mismatch_err = runtime
+        let local_mismatch = runtime
             .block_on(prepare_image(&img, true, false, &mut reporter))
             .unwrap_err();
-        assert!(matches!(mismatch_err, RunError::Failed(msg) if msg.contains("sha256")));
+        assert!(matches!(local_mismatch, RunError::Failed(msg) if msg.contains("sha256")));
+        assert!(img.is_file());
+
+        let remote_mismatch = runtime
+            .block_on(prepare_image(&img, false, false, &mut reporter))
+            .unwrap_err();
+        assert!(matches!(remote_mismatch, RunError::Failed(msg) if msg.contains("sha256")));
+        assert!(!img.exists());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -325,6 +352,39 @@ mod tests {
             vec![FlashPhaseDto::Preparing, FlashPhaseDto::Cancelled]
         );
         assert!(!cancel());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn prepare_image_evicts_corrupted_remote_archive_but_keeps_local_archive() {
+        let dir = std::env::temp_dir().join(format!("bridge-flash-archive-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut reporter = Reporter::new(vec![FlashPhaseDto::Preparing], |_| {});
+
+        let corrupt_archive = dir.join("corrupt.tar.xz");
+        std::fs::write(&corrupt_archive, b"not a valid xz archive").unwrap();
+        assert!(prepare_image(&corrupt_archive, true, false, &mut reporter).await.is_err());
+        assert!(corrupt_archive.is_file());
+        assert!(prepare_image(&corrupt_archive, false, false, &mut reporter).await.is_err());
+        assert!(!corrupt_archive.exists());
+
+        let local_archive = dir.join("local.tar.xz");
+        let local_dir = dir.join("local");
+        std::fs::write(&local_archive, b"placeholder").unwrap();
+        std::fs::create_dir_all(&local_dir).unwrap();
+        assert!(prepare_image(&local_archive, true, false, &mut reporter).await.is_err());
+        assert!(local_archive.is_file());
+        assert!(!local_dir.exists());
+
+        let remote_archive = dir.join("remote.tar.xz");
+        let remote_dir = dir.join("remote");
+        std::fs::write(&remote_archive, b"placeholder").unwrap();
+        std::fs::create_dir_all(&remote_dir).unwrap();
+        assert!(prepare_image(&remote_archive, false, false, &mut reporter).await.is_err());
+        assert!(!remote_archive.exists());
+        assert!(!remote_dir.exists());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

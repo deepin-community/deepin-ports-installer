@@ -85,6 +85,21 @@ pub enum Error {
     Sidecar(#[from] crate::sidecar_client::Error),
 }
 
+impl Error {
+    pub fn is_corrupted(&self) -> bool {
+        matches!(
+            self,
+            Self::Checksum(crate::checksum::Error::Mismatch { .. })
+                | Self::Missing { .. }
+                | Self::NoArtifacts { .. }
+                | Self::Archive(
+                    crate::archive::Error::Corrupt { .. }
+                        | crate::archive::Error::UnsafeMember { .. }
+                )
+        )
+    }
+}
+
 /// Stage of [`prepare`] or [`FlashPlan::execute`] a [`Progress`] report belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
