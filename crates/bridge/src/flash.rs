@@ -13,75 +13,124 @@ use tokio::sync::Notify;
 use crate::api::flash::{FlashEventDto, FlashPhaseDto, FlashRequestDto};
 use reporter::{Reporter, build_steps};
 
-const IDLE: u8 = 0;
-const RUNNING: u8 = 1;
-const CANCELLING: u8 = 2;
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FlashState {
+    Idle = 0,
+    Running = 1,
+    Cancelling = 2,
+}
 
-static FLASH_STATE: AtomicU8 = AtomicU8::new(IDLE);
-static CANCEL_NOTIFY: Notify = Notify::const_new();
+impl FlashState {
+    fn from_u8(raw: u8) -> Self {
+        match raw {
+            0 => Self::Idle,
+            1 => Self::Running,
+            2 => Self::Cancelling,
+            _ => unreachable!("invalid FlashState: {raw}"),
+        }
+    }
+}
 
-struct ActiveFlashGuard;
+struct FlashControl {
+    state: AtomicU8,
+    cancel_notify: Notify,
+}
 
-impl ActiveFlashGuard {
-    fn try_acquire() -> Result<Self, RunError> {
-        FLASH_STATE
-            .compare_exchange(IDLE, RUNNING, Ordering::AcqRel, Ordering::Acquire)
-            .map(|_| Self)
+static CONTROL: FlashControl = FlashControl::new();
+
+impl FlashControl {
+    const fn new() -> Self {
+        Self {
+            state: AtomicU8::new(FlashState::Idle as u8),
+            cancel_notify: Notify::const_new(),
+        }
+    }
+
+    fn load(&self) -> FlashState {
+        FlashState::from_u8(self.state.load(Ordering::Acquire))
+    }
+
+    fn try_acquire(&self) -> Result<ActiveFlashGuard<'_>, RunError> {
+        self.state
+            .compare_exchange(
+                FlashState::Idle as u8,
+                FlashState::Running as u8,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| ActiveFlashGuard(self))
             .map_err(|_| {
                 RunError::Failed("another flash operation is already in progress".to_owned())
             })
     }
+
+    fn is_active(&self) -> bool {
+        self.load() != FlashState::Idle
+    }
+
+    fn is_cancelling(&self) -> bool {
+        self.load() == FlashState::Cancelling
+    }
+
+    fn cancel(&self) -> bool {
+        match self.state.compare_exchange(
+            FlashState::Running as u8,
+            FlashState::Cancelling as u8,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => {
+                self.cancel_notify.notify_waiters();
+                true
+            }
+            Err(raw) => FlashState::from_u8(raw) == FlashState::Cancelling,
+        }
+    }
+
+    async fn wait_cancel(&self) {
+        loop {
+            let notified = self.cancel_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.is_cancelling() {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    async fn run_cancellable<T>(&self, fut: impl Future<Output = T>) -> Result<T, RunError> {
+        tokio::select! {
+            biased;
+            () = self.wait_cancel() => Err(RunError::Cancelled),
+            res = fut => {
+                if self.is_cancelling() {
+                    Err(RunError::Cancelled)
+                } else {
+                    Ok(res)
+                }
+            }
+        }
+    }
 }
 
-impl Drop for ActiveFlashGuard {
+struct ActiveFlashGuard<'a>(&'a FlashControl);
+
+impl Drop for ActiveFlashGuard<'_> {
     fn drop(&mut self) {
-        FLASH_STATE.store(IDLE, Ordering::Release);
+        self.0
+            .state
+            .store(FlashState::Idle as u8, Ordering::Release);
     }
 }
 
 pub(crate) fn is_active() -> bool {
-    FLASH_STATE.load(Ordering::Acquire) != IDLE
-}
-
-fn is_cancelling() -> bool {
-    FLASH_STATE.load(Ordering::Acquire) == CANCELLING
+    CONTROL.is_active()
 }
 
 pub(crate) fn cancel() -> bool {
-    match FLASH_STATE.compare_exchange(RUNNING, CANCELLING, Ordering::AcqRel, Ordering::Acquire) {
-        Ok(_) => {
-            CANCEL_NOTIFY.notify_waiters();
-            true
-        }
-        Err(CANCELLING) => true,
-        Err(_) => false,
-    }
-}
-
-async fn wait_cancel() {
-    loop {
-        let notified = CANCEL_NOTIFY.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        if is_cancelling() {
-            return;
-        }
-        notified.await;
-    }
-}
-
-async fn run_cancellable<T>(fut: impl Future<Output = T>) -> Result<T, RunError> {
-    tokio::select! {
-        biased;
-        () = wait_cancel() => Err(RunError::Cancelled),
-        res = fut => {
-            if is_cancelling() {
-                Err(RunError::Cancelled)
-            } else {
-                Ok(res)
-            }
-        }
-    }
+    CONTROL.cancel()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -260,10 +309,11 @@ impl FlashJob {
 
     async fn execute<F: FnMut(FlashEventDto)>(
         &self,
+        control: &FlashControl,
         reporter: &mut Reporter<F>,
     ) -> Result<(), RunError> {
         reporter.emit(FlashPhaseDto::Preparing, Amount::default());
-        run_cancellable(tokio::task::yield_now()).await?;
+        control.run_cancellable(tokio::task::yield_now()).await?;
 
         if let Some((remote, cache_path, true)) = self.input.remote() {
             let expected_size = (remote.image.size > 0).then_some(remote.image.size);
@@ -272,15 +322,16 @@ impl FlashJob {
                 expected_size,
                 force: false,
             };
-            match run_cancellable(fetch::download(
-                &remote.image.link,
-                cache_path,
-                options,
-                |amount| {
-                    reporter.emit(FlashPhaseDto::Downloading, amount);
-                },
-            ))
-            .await?
+            match control
+                .run_cancellable(fetch::download(
+                    &remote.image.link,
+                    cache_path,
+                    options,
+                    |amount| {
+                        reporter.emit(FlashPhaseDto::Downloading, amount);
+                    },
+                ))
+                .await?
             {
                 Ok(()) | Err(fetch::Error::AlreadyExists { .. }) => {}
                 Err(e) => return Err(fail(&e)),
@@ -290,10 +341,10 @@ impl FlashJob {
         let prepared = match &self.input {
             ImageInput::None => Prepared::default(),
             ImageInput::Local { path, .. } => {
-                prepare_image(path, true, self.skip_verify, reporter).await?
+                prepare_image(control, path, true, self.skip_verify, reporter).await?
             }
             ImageInput::Remote { cache_path, .. } => {
-                prepare_image(cache_path, false, self.skip_verify, reporter).await?
+                prepare_image(control, cache_path, false, self.skip_verify, reporter).await?
             }
         };
 
@@ -312,7 +363,10 @@ impl FlashJob {
         .build()
         .map_err(|e| fail(&e))?;
 
-        match run_cancellable(plan.execute(|progress| reporter.flash_progress(progress))).await? {
+        match control
+            .run_cancellable(plan.execute(|progress| reporter.flash_progress(progress)))
+            .await?
+        {
             Ok(()) => {
                 reporter.emit(FlashPhaseDto::Completed, Amount::new(1, Some(1)));
                 Ok(())
@@ -324,18 +378,26 @@ impl FlashJob {
 
 pub(crate) async fn run<F: FnMut(FlashEventDto) -> bool>(
     request: FlashRequestDto,
+    emit: F,
+) -> Result<(), RunError> {
+    run_with_control(&CONTROL, request, emit).await
+}
+
+async fn run_with_control<F: FnMut(FlashEventDto) -> bool>(
+    control: &FlashControl,
+    request: FlashRequestDto,
     mut emit: F,
 ) -> Result<(), RunError> {
-    let _guard = ActiveFlashGuard::try_acquire()?;
+    let _guard = control.try_acquire()?;
 
     let job = FlashJob::from_request(request)?;
     let mut reporter = Reporter::new(job.initial_steps(), |event| {
         if !emit(event) {
-            cancel();
+            control.cancel();
         }
     });
 
-    let outcome = job.execute(&mut reporter).await;
+    let outcome = job.execute(control, &mut reporter).await;
     if matches!(outcome, Err(RunError::Cancelled)) {
         reporter.emit_cancelled();
     }
@@ -343,21 +405,23 @@ pub(crate) async fn run<F: FnMut(FlashEventDto) -> bool>(
 }
 
 async fn run_prepare<F: FnMut(FlashEventDto)>(
+    control: &FlashControl,
     image: &Path,
     options: &PrepareOptions,
     reporter: &mut Reporter<F>,
 ) -> Result<Result<Prepared, Error>, RunError> {
-    let result = flash::prepare_until(image, options, wait_cancel(), |p| {
+    let result = flash::prepare_until(image, options, control.wait_cancel(), |p| {
         reporter.flash_progress(p);
     })
     .await;
-    if is_cancelling() || result.as_ref().is_err_and(Error::is_cancelled) {
+    if control.is_cancelling() || result.as_ref().is_err_and(Error::is_cancelled) {
         return Err(RunError::Cancelled);
     }
     Ok(result)
 }
 
 async fn prepare_image<F: FnMut(FlashEventDto)>(
+    control: &FlashControl,
     image: &Path,
     local: bool,
     skip_verify: bool,
@@ -367,7 +431,7 @@ async fn prepare_image<F: FnMut(FlashEventDto)>(
         force: false,
         skip_verify,
     };
-    match run_prepare(image, &options, reporter).await? {
+    match run_prepare(control, image, &options, reporter).await? {
         Ok(prepared) => Ok(prepared),
         Err(Error::Unverified { path }) if local => {
             log::warn!(
@@ -378,7 +442,7 @@ async fn prepare_image<F: FnMut(FlashEventDto)>(
                 force: false,
                 skip_verify: true,
             };
-            run_prepare(image, &fallback, reporter)
+            run_prepare(control, image, &fallback, reporter)
                 .await?
                 .map_err(|e| fail(&e))
         }
@@ -451,13 +515,14 @@ mod tests {
         let img = dir.join("disk.img");
         std::fs::write(&img, b"payload").unwrap();
 
+        let control = FlashControl::new();
         let mut reporter = Reporter::new(vec![FlashPhaseDto::Preparing], |_| {});
-        let local_ok = prepare_image(&img, true, false, &mut reporter)
+        let local_ok = prepare_image(&control, &img, true, false, &mut reporter)
             .await
             .unwrap();
         assert!(!local_ok.verified);
 
-        let online_err = prepare_image(&img, false, false, &mut reporter)
+        let online_err = prepare_image(&control, &img, false, false, &mut reporter)
             .await
             .unwrap_err();
         assert!(
@@ -470,13 +535,13 @@ mod tests {
             format!("{}\n", "0".repeat(64)),
         )
         .unwrap();
-        let local_mismatch = prepare_image(&img, true, false, &mut reporter)
+        let local_mismatch = prepare_image(&control, &img, true, false, &mut reporter)
             .await
             .unwrap_err();
         assert!(matches!(local_mismatch, RunError::Failed(msg) if msg.contains("sha256")));
         assert!(img.is_file());
 
-        let remote_mismatch = prepare_image(&img, false, false, &mut reporter)
+        let remote_mismatch = prepare_image(&control, &img, false, false, &mut reporter)
             .await
             .unwrap_err();
         assert!(matches!(remote_mismatch, RunError::Failed(msg) if msg.contains("sha256")));
@@ -501,10 +566,11 @@ mod tests {
             skip_verify: false,
         };
 
+        let control = FlashControl::new();
         let mut events = Vec::new();
-        let outcome = run(request, |ev| {
+        let outcome = run_with_control(&control, request, |ev| {
             if ev.phase == FlashPhaseDto::Preparing {
-                assert!(cancel());
+                assert!(control.cancel());
             }
             events.push(ev);
             true
@@ -516,24 +582,25 @@ mod tests {
             events.iter().map(|e| e.phase).collect::<Vec<_>>(),
             vec![FlashPhaseDto::Preparing, FlashPhaseDto::Cancelled]
         );
-        assert!(!cancel());
+        assert!(!control.cancel());
     }
 
     #[tokio::test(flavor = "current_thread")]
     async fn prepare_image_evicts_corrupted_remote_archive_but_keeps_local_archive() {
         let dir = TempDir::new("archive");
+        let control = FlashControl::new();
         let mut reporter = Reporter::new(vec![FlashPhaseDto::Preparing], |_| {});
 
         let corrupt_archive = dir.join("corrupt.tar.xz");
         std::fs::write(&corrupt_archive, b"not a valid xz archive").unwrap();
         assert!(
-            prepare_image(&corrupt_archive, true, false, &mut reporter)
+            prepare_image(&control, &corrupt_archive, true, false, &mut reporter)
                 .await
                 .is_err()
         );
         assert!(corrupt_archive.is_file());
         assert!(
-            prepare_image(&corrupt_archive, false, false, &mut reporter)
+            prepare_image(&control, &corrupt_archive, false, false, &mut reporter)
                 .await
                 .is_err()
         );
@@ -544,7 +611,7 @@ mod tests {
         std::fs::write(&local_archive, b"placeholder").unwrap();
         std::fs::create_dir_all(&local_dir).unwrap();
         assert!(
-            prepare_image(&local_archive, true, false, &mut reporter)
+            prepare_image(&control, &local_archive, true, false, &mut reporter)
                 .await
                 .is_err()
         );
@@ -556,7 +623,7 @@ mod tests {
         std::fs::write(&remote_archive, b"placeholder").unwrap();
         std::fs::create_dir_all(&remote_dir).unwrap();
         assert!(
-            prepare_image(&remote_archive, false, false, &mut reporter)
+            prepare_image(&control, &remote_archive, false, false, &mut reporter)
                 .await
                 .is_err()
         );
