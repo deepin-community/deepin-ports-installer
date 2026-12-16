@@ -20,9 +20,34 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: Test
+    if: ${{ !inputs.skip_tests }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux desktop test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang pkg-config libgtk-3-dev libx11-dev libxi-dev
+
+      - name: Setup environment
+        uses: ./.github/actions/setup
+        with:
+          cache-key: linux-test
+
+      - name: Generate code
+        uses: ./.github/actions/codegen
+
+      - name: Run tests
+        uses: ./.github/actions/test
+
   package-deb:
     name: Ubuntu (.deb)
     runs-on: ubuntu-22.04
+    needs: [test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,14 +59,10 @@ jobs:
       - name: Setup environment
         uses: ./.github/actions/setup
         with:
-          cache-key: linux
+          cache-key: linux-release
 
       - name: Generate code
         uses: ./.github/actions/codegen
-
-      - name: Run tests
-        if: ${{ !inputs.skip_tests }}
-        uses: ./.github/actions/test
 
       - name: Build bridge, sidecar, and cli (release)
         run: cargo build --release -p bridge -p sidecar -p cli
@@ -98,6 +119,8 @@ jobs:
   package-appimage:
     name: AppImage
     runs-on: ubuntu-22.04
+    needs: [test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -109,7 +132,7 @@ jobs:
       - name: Setup environment
         uses: ./.github/actions/setup
         with:
-          cache-key: linux
+          cache-key: linux-release
 
       - name: Generate code
         uses: ./.github/actions/codegen
@@ -203,6 +226,8 @@ jobs:
   package-cli:
     name: Static CLI
     runs-on: ubuntu-22.04
+    needs: [test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 

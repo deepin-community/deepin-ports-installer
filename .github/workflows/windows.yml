@@ -20,8 +20,9 @@ permissions:
   contents: read
 
 jobs:
-  package-zip:
-    name: Portable (.zip)
+  test:
+    name: Test
+    if: ${{ !inputs.skip_tests }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,14 +30,29 @@ jobs:
       - name: Setup environment
         uses: ./.github/actions/setup
         with:
-          cache-key: windows
+          cache-key: windows-test
 
       - name: Generate code
         uses: ./.github/actions/codegen
 
       - name: Run tests
-        if: ${{ !inputs.skip_tests }}
         uses: ./.github/actions/test
+
+  package-zip:
+    name: Portable (.zip)
+    runs-on: windows-latest
+    needs: [test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: ./.github/actions/setup
+        with:
+          cache-key: windows-release
+
+      - name: Generate code
+        uses: ./.github/actions/codegen
 
       - name: Build bridge and sidecar (release)
         run: cargo build --release -p bridge -p sidecar
