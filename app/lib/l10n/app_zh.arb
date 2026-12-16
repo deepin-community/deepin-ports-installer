@@ -83,7 +83,7 @@
   "flashMethodFastbootDesc": "通过 Fastboot 刷写 boot 与 root 分区",
   "flashMethodFastbootTh1520Desc": "通过 Fastboot 刷写 U-Boot、boot 与 root",
   "flashMethodFastbootSpacemitDesc": "通过 Fastboot 刷写原厂引导加载器、boot 与 root",
-  "flashMethodRkLoaderDesc": "通过 RockUSB 加载 MaskROM SPL 引导程序",
+  "flashMethodRkLoaderDesc": "通过 RockUSB 加载 MaskROM SPL 引导程序，通常这被称为刷写模式",
   "flashMethodRkRootDesc": "通过 RockUSB 写入根分区镜像",
   "flashMethodRkSpiDesc": "通过 RockUSB 写入 SPI 引导加载器",
   "flashMethodRkIdbloaderUbootDesc": "通过 RockUSB 写入 IDBLoader 与 U-Boot",

@@ -128,7 +128,7 @@
   "flashMethodFastbootDesc": "Flash boot and root partitions via Fastboot",
   "flashMethodFastbootTh1520Desc": "Flash U-Boot, boot, and root via Fastboot",
   "flashMethodFastbootSpacemitDesc": "Flash factory bootloader, boot, and root via Fastboot",
-  "flashMethodRkLoaderDesc": "Load MaskROM SPL loader over RockUSB",
+  "flashMethodRkLoaderDesc": "Load MaskROM SPL loader over RockUSB, usually called flashing mode",
   "flashMethodRkRootDesc": "Write root partition image over RockUSB",
   "flashMethodRkSpiDesc": "Write SPI bootloader over RockUSB",
   "flashMethodRkIdbloaderUbootDesc": "Write IDBLoader and U-Boot over RockUSB",
