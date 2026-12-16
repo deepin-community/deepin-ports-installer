@@ -210,13 +210,9 @@ impl Target {
         }
     }
 
-    /// Whether the target is a sensible default for flashing.
-    ///
-    /// System disks are excluded because writing to them usually destroys the
-    /// running system, read-only devices cannot be written at all, and
-    /// non-removable devices are internal drives rather than flash media.
+    /// Whether the target is safe and eligible for flashing by default.
     pub fn is_flashable(&self) -> bool {
-        !self.is_system && !self.is_read_only && self.is_removable
+        !self.is_system && !self.is_read_only && !self.is_virtual && self.is_removable
     }
 }
 
@@ -291,6 +287,10 @@ mod tests {
         assert!(!target.is_flashable());
 
         target.is_read_only = false;
+        target.is_virtual = true;
+        assert!(!target.is_flashable());
+
+        target.is_virtual = false;
         target.is_removable = false;
         assert!(!target.is_flashable());
     }

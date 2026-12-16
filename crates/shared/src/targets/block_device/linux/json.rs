@@ -4,14 +4,17 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-use super::{Device, is_virtual, partition_table, run_lsblk, text};
+use super::{Device, partition_table, run_lsblk, text};
 use crate::targets::{Enumerator, Error, Mountpoint, Target};
 
 pub(super) fn scan() -> Result<Vec<Target>, Error> {
     let output = run_lsblk(&["--bytes", "--all", "--json", "--paths", "--output-all"])?;
+    parse(&output)
+}
 
+fn parse(output: &str) -> Result<Vec<Target>, Error> {
     let parsed: LsblkOutput =
-        serde_json::from_str(&output).map_err(crate::targets::Error::LsblkJson)?;
+        serde_json::from_str(output).map_err(crate::targets::Error::LsblkJson)?;
     Ok(parsed
         .blockdevices
         .into_iter()
@@ -25,10 +28,6 @@ struct LsblkOutput {
     blockdevices: Vec<LsblkDevice>,
 }
 
-/// One `lsblk --json` block device.
-///
-/// Every column is optional: which ones `lsblk` emits depends on its version
-/// and on `--output-all` support.
 #[derive(Deserialize)]
 struct LsblkDevice {
     name: Option<String>,
@@ -41,6 +40,8 @@ struct LsblkDevice {
     mountpoints: Vec<Option<String>>,
     subsystems: Option<String>,
     tran: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
     pttype: Option<String>,
     size: Option<u64>,
     #[serde(rename = "phy-sec")]
@@ -55,19 +56,12 @@ struct LsblkDevice {
 }
 
 impl LsblkDevice {
-    /// Mount points of this device, looking through nested children (LVM,
-    /// LUKS, ...). Rows with children only report what their leaves carry.
     fn mountpoints(&self) -> Vec<Mountpoint> {
-        if !self.children.is_empty() {
-            return self.children.iter().flat_map(Self::mountpoints).collect();
-        }
-
         let label = text(&self.label)
             .or_else(|| text(&self.partlabel))
             .map(str::to_owned);
 
-        // Newer `lsblk` versions list every mount point in `mountpoints`;
-        // `mountpoint` only holds the first one and remains as a fallback.
+        // Prefer `mountpoints`, falling back to legacy `mountpoint`.
         let mut paths: Vec<&str> = self
             .mountpoints
             .iter()
@@ -78,22 +72,27 @@ impl LsblkDevice {
             paths.extend(self.mountpoint.iter().map(String::as_str));
         }
 
-        paths
+        let mut mountpoints: Vec<Mountpoint> = paths
             .into_iter()
             .filter(|path| !path.is_empty())
             .map(|path| Mountpoint {
                 path: PathBuf::from(path),
                 label: label.clone(),
             })
-            .collect()
+            .collect();
+        mountpoints.extend(self.children.iter().flat_map(Self::mountpoints));
+        mountpoints
     }
 
     fn into_target(self) -> Option<Target> {
-        let mut row = Device::new(self.name.as_deref()?)?;
+        let name = text(&self.name)?;
+        let mountpoints = self.mountpoints();
+        let mut row = Device::new(name);
 
-        row.mountpoints = self.mountpoints();
+        row.kind = self.kind;
+        row.subsystems = self.subsystems;
+        row.mountpoints = mountpoints;
         row.partition_table = partition_table(self.pttype.as_deref());
-        row.is_virtual = is_virtual(self.subsystems.as_deref());
         row.set_transport(self.tran.as_deref());
         row.set_flags(
             self.ro.unwrap_or(false),
@@ -107,7 +106,7 @@ impl LsblkDevice {
         row.block_size = self.physical_block_size;
         row.logical_block_size = self.logical_block_size;
 
-        Some(row.into_target(Enumerator::LsblkJson))
+        row.into_target(Enumerator::LsblkJson)
     }
 }
 
@@ -238,18 +237,13 @@ mod tests {
     }"#;
 
     fn targets() -> Vec<Target> {
-        let output: LsblkOutput = serde_json::from_str(JSON).unwrap();
-        output
-            .blockdevices
-            .into_iter()
-            .filter_map(LsblkDevice::into_target)
-            .collect()
+        parse(JSON).unwrap()
     }
 
     #[test]
     fn parses_json_devices_and_derived_flags() {
         let targets = targets();
-        assert_eq!(targets.len(), 3);
+        assert_eq!(targets.len(), 2);
 
         let usb = &targets[0];
         assert_eq!(usb.device, PathBuf::from("/dev/sda"));
@@ -262,6 +256,7 @@ mod tests {
         assert!(usb.is_removable);
         assert!(!usb.is_system);
         assert!(!usb.is_virtual);
+        assert!(usb.is_flashable());
         assert_eq!(usb.description, "SanDisk Ultra USB");
         assert_eq!(
             usb.mountpoints,
@@ -277,12 +272,14 @@ mod tests {
         let targets = targets();
         let system = &targets[1];
 
+        assert_eq!(system.device, PathBuf::from("/dev/nvme0n1"));
         assert_eq!(system.size, Some(1_024_209_543_168));
         assert_eq!(system.bus_type, BusType::Unknown("NVME".into()));
         assert_eq!(system.block_size, 4096);
         assert_eq!(system.logical_block_size, 512);
         assert!(!system.is_removable);
         assert!(system.is_system);
+        assert!(!system.is_flashable());
         assert_eq!(system.description, "SAMSUNG");
         assert_eq!(
             system.mountpoints,
@@ -300,24 +297,6 @@ mod tests {
                     label: None,
                 },
             ]
-        );
-    }
-
-    #[test]
-    fn marks_single_subsystem_devices_virtual() {
-        let targets = targets();
-        let lvm = targets.last().unwrap();
-
-        assert_eq!(lvm.device, PathBuf::from("/dev/dm-0"));
-        assert!(lvm.is_virtual);
-        assert!(lvm.is_removable);
-        assert!(!lvm.is_system);
-        assert_eq!(
-            lvm.mountpoints,
-            vec![Mountpoint {
-                path: PathBuf::from("/"),
-                label: Some("vg-root".into()),
-            }]
         );
     }
 }

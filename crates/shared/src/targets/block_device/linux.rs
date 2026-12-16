@@ -1,16 +1,4 @@
 //! Linux target enumeration via `lsblk`.
-//!
-//! This is a port of `drivelist`'s `lib/lsblk` helpers:
-//!
-//! * prefer `lsblk --bytes --all --json --paths --output-all`, falling back to
-//!   the older `--pairs` format when the installed `lsblk` does not know JSON
-//!   (or prints something unexpected);
-//! * expose the same derived flags (`is_virtual`, `is_removable`, `is_system`,
-//!   ...) that `drivelist` computes;
-//! * resolve `/dev/disk/by-path` links on a best-effort basis.
-//!
-//! Both readers normalize their rows into [`Device`], so the derived flags and
-//! the [`Target`] layout are written down exactly once.
 
 mod json;
 mod pairs;
@@ -58,8 +46,9 @@ fn run_lsblk(args: &[&str]) -> Result<String, Error> {
 
 #[derive(Debug, Default)]
 struct Device {
-    /// Device node, e.g. `/dev/sdb`, already resolved and filtered.
     name: PathBuf,
+    kind: Option<String>,
+    subsystems: Option<String>,
 
     label: Option<String>,
     vendor: Option<String>,
@@ -69,34 +58,57 @@ struct Device {
     logical_block_size: Option<u64>,
     mountpoints: Vec<Mountpoint>,
     transport: Option<BusType>,
-    is_virtual: bool,
-    is_read_only: bool,
-    is_removable: bool,
+    read_only: bool,
+    removable: bool,
+    hotplug: bool,
     partition_table: Option<PartitionTable>,
 }
 
 impl Device {
-    fn new(name: &str) -> Option<Self> {
-        let name = resolve_device(name);
-
-        (!is_ignored(&name)).then(|| Self {
-            name,
+    fn new(name: &str) -> Self {
+        Self {
+            name: resolve_device(name),
             ..Self::default()
-        })
+        }
     }
 
-    /// Record the flags `lsblk` reports; virtual devices always count as
-    /// removable, matching `drivelist`.
     fn set_flags(&mut self, read_only: bool, removable: bool, hotplug: bool) {
-        self.is_read_only = read_only;
-        self.is_removable = removable || hotplug || self.is_virtual;
+        self.read_only = read_only;
+        self.removable = removable;
+        self.hotplug = hotplug;
     }
 
     fn set_transport(&mut self, transport: Option<&str>) {
         self.transport = transport.map(BusType::from);
     }
 
-    fn into_target(self, enumerator: Enumerator) -> Target {
+    fn is_disk(&self) -> bool {
+        self.kind
+            .as_deref()
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("disk"))
+    }
+
+    fn is_excluded(&self) -> bool {
+        !self.is_disk() || is_ignored_device(&self.name)
+    }
+
+    // Subsystem "block" alone indicates a virtual device.
+    fn is_virtual_device(&self) -> bool {
+        self.subsystems
+            .as_deref()
+            .is_some_and(|subsystems| subsystems.eq_ignore_ascii_case("block"))
+    }
+
+    fn into_target(self, enumerator: Enumerator) -> Option<Target> {
+        if self.is_excluded() {
+            return None;
+        }
+
+        let is_virtual = self.is_virtual_device();
+        let is_removable = self.removable || self.hotplug;
+        let is_system =
+            (!is_removable && !is_virtual) || has_system_mountpoint(&self.mountpoints);
+
         let fallback = self.name.display().to_string();
         let description = join_words(
             &[
@@ -107,7 +119,7 @@ impl Device {
             &fallback,
         );
 
-        Target {
+        Some(Target {
             enumerator,
             bus_type: self.transport.unwrap_or_else(BusType::unreported),
             bus_version: None,
@@ -118,18 +130,69 @@ impl Device {
             block_size: self.block_size.unwrap_or(512),
             logical_block_size: self.logical_block_size.unwrap_or(512),
             mountpoints: self.mountpoints,
-            is_read_only: self.is_read_only,
-            is_system: !self.is_removable && !self.is_virtual,
-            is_virtual: self.is_virtual,
-            is_removable: self.is_removable,
+            is_read_only: self.read_only,
+            is_system,
+            is_virtual,
+            is_removable,
             partition_table: self.partition_table,
-        }
+        })
     }
 }
 
-/// `drivelist` treats devices whose only subsystem is `block` as virtual.
-fn is_virtual(subsystems: Option<&str>) -> bool {
-    subsystems.is_some_and(|subsystems| subsystems.eq_ignore_ascii_case("block"))
+const IGNORED_DEVICE_PREFIXES: &[&str] = &[
+    "/dev/loop",
+    "/dev/sr",
+    "/dev/ram",
+    "/dev/zram",
+    "/dev/nbd",
+    "/dev/dm-",
+    "/dev/mapper/",
+    "/dev/md",
+];
+
+// Exact match avoids matching /run/media/... or /home/<user>/...
+const EXACT_SYSTEM_MOUNTPOINTS: &[&str] = &["/", "/home", "/opt", "/root", "/run", "/srv", "/tmp"];
+
+const SYSTEM_MOUNTPOINT_PREFIXES: &[&str] = &[
+    "/bin",
+    "/boot",
+    "/cdrom",
+    "/etc",
+    "/isodevice",
+    "/lib",
+    "/lib64",
+    "/nix",
+    "/ostree",
+    "/rofs",
+    "/run/archiso",
+    "/run/initramfs",
+    "/run/live",
+    "/sbin",
+    "/sysroot",
+    "/usr",
+    "/var",
+];
+
+fn is_ignored_device(device: &Path) -> bool {
+    let device = device.to_string_lossy();
+    IGNORED_DEVICE_PREFIXES
+        .iter()
+        .any(|prefix| device.starts_with(prefix))
+}
+
+fn has_system_mountpoint(mountpoints: &[Mountpoint]) -> bool {
+    mountpoints
+        .iter()
+        .any(|mp| is_system_mountpoint(&mp.path))
+}
+
+fn is_system_mountpoint(path: &Path) -> bool {
+    EXACT_SYSTEM_MOUNTPOINTS
+        .iter()
+        .any(|exact| path == Path::new(exact))
+        || SYSTEM_MOUNTPOINT_PREFIXES
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
 }
 
 fn text(value: &Option<String>) -> Option<&str> {
@@ -150,14 +213,6 @@ fn resolve_device(name: &str) -> PathBuf {
     } else {
         Path::new("/dev").join(path)
     }
-}
-
-/// Whether the device is a loop device, optical drive, RAM disk or network block device.
-fn is_ignored(device: &Path) -> bool {
-    let device = device.to_string_lossy();
-    ["/dev/loop", "/dev/sr", "/dev/ram", "/dev/zram", "/dev/nbd"]
-        .iter()
-        .any(|prefix| device.starts_with(prefix))
 }
 
 fn partition_table(pttype: Option<&str>) -> Option<PartitionTable> {
@@ -215,6 +270,12 @@ mod tests {
         assert_eq!(join_words(&[None, Some(""), None], "/dev/sda"), "/dev/sda");
     }
 
+    fn disk_device(name: &str) -> Device {
+        let mut device = Device::new(name);
+        device.kind = Some("disk".into());
+        device
+    }
+
     #[test]
     fn ignores_virtual_non_target_devices() {
         for ignored in [
@@ -222,27 +283,107 @@ mod tests {
             "/dev/sr0",
             "/dev/ram0",
             "/dev/zram0",
-            "/dev/zram1",
             "/dev/nbd0",
+            "/dev/dm-0",
+            "/dev/mapper/vg-root",
+            "/dev/md0",
+            "zram0",
         ] {
             assert!(
-                is_ignored(Path::new(ignored)),
-                "{ignored} should be ignored"
+                disk_device(ignored)
+                    .into_target(Enumerator::LsblkJson)
+                    .is_none(),
+                "{ignored} should be excluded even when typed as disk"
             );
-            assert!(Device::new(ignored).is_none());
         }
 
-        assert!(Device::new("zram0").is_none());
+        for non_disk_kind in [None, Some("part"), Some("lvm"), Some("raid1")] {
+            let mut device = Device::new("/dev/sda");
+            device.kind = non_disk_kind.map(str::to_owned);
+            assert!(
+                device.into_target(Enumerator::LsblkJson).is_none(),
+                "non-disk type {non_disk_kind:?} should be excluded"
+            );
+        }
 
-        for kept in [
-            "/dev/sda",
-            "/dev/nvme0n1",
-            "/dev/mmcblk0",
-            "/dev/vda",
-            "/dev/dm-0",
+        for kept in ["/dev/sda", "/dev/nvme0n1", "/dev/mmcblk0", "/dev/vda"] {
+            assert!(
+                disk_device(kept)
+                    .into_target(Enumerator::LsblkJson)
+                    .is_some(),
+                "{kept} should be kept"
+            );
+        }
+    }
+
+    #[test]
+    fn identifies_system_mountpoints_without_false_positives() {
+        for system_path in [
+            "/",
+            "/home",
+            "/run",
+            "/boot",
+            "/boot/efi",
+            "/usr/local",
+            "/run/live/medium",
         ] {
-            assert!(!is_ignored(Path::new(kept)), "{kept} should not be ignored");
-            assert!(Device::new(kept).is_some());
+            assert!(
+                is_system_mountpoint(Path::new(system_path)),
+                "{system_path} should be treated as a system mountpoint"
+            );
         }
+
+        for user_path in [
+            "/media/deepin",
+            "/run/media/leo/DEEPIN",
+            "/mnt/usb",
+            "/home/leo/mnt/usb",
+            "/bootstrap",
+            "[SWAP]",
+        ] {
+            assert!(
+                !is_system_mountpoint(Path::new(user_path)),
+                "{user_path} should not be treated as a system mountpoint"
+            );
+        }
+    }
+
+    #[test]
+    fn classifies_virtual_and_removable_system_disks() {
+        let mut virtual_disk = disk_device("/dev/rbd0");
+        virtual_disk.subsystems = Some("block".into());
+        let virtual_target = virtual_disk.into_target(Enumerator::LsblkJson).unwrap();
+        assert!(virtual_target.is_virtual);
+        assert!(!virtual_target.is_removable);
+        assert!(!virtual_target.is_flashable());
+
+        let mut virtual_rm_disk = disk_device("/dev/rbd1");
+        virtual_rm_disk.subsystems = Some("block".into());
+        virtual_rm_disk.set_flags(false, true, true);
+        let virtual_rm_target = virtual_rm_disk.into_target(Enumerator::LsblkJson).unwrap();
+        assert!(virtual_rm_target.is_virtual);
+        assert!(!virtual_rm_target.is_flashable());
+
+        let mut usb_system = disk_device("/dev/sdb");
+        usb_system.subsystems = Some("block:scsi:usb:pci".into());
+        usb_system.set_flags(false, true, true);
+        usb_system.mountpoints = vec![Mountpoint {
+            path: PathBuf::from("/"),
+            label: None,
+        }];
+        let target = usb_system.into_target(Enumerator::LsblkJson).unwrap();
+        assert!(target.is_removable);
+        assert!(target.is_system);
+        assert!(!target.is_flashable());
+
+        let mut normal_usb = disk_device("/dev/sdc");
+        normal_usb.subsystems = Some("block:scsi:usb:pci".into());
+        normal_usb.set_flags(false, true, true);
+        normal_usb.mountpoints = vec![Mountpoint {
+            path: PathBuf::from("/run/media/leo/USB"),
+            label: Some("USB".into()),
+        }];
+        let target = normal_usb.into_target(Enumerator::LsblkJson).unwrap();
+        assert!(target.is_flashable());
     }
 }

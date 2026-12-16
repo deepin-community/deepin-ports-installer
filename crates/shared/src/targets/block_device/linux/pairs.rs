@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::{Device, is_virtual, partition_table, run_lsblk, text_is_true};
+use super::{Device, partition_table, run_lsblk, text_is_true};
 use crate::targets::{Enumerator, Error, Mountpoint, Target};
 
 struct Row(HashMap<String, String>);
@@ -23,11 +23,7 @@ fn parse(output: &str) -> Result<Vec<Target>, Error> {
         .map(Row::parse)
         .collect::<Result<Vec<_>, Error>>()?;
 
-    Ok(rows
-        .iter()
-        .filter(|row| row.value("type") == Some("disk"))
-        .filter_map(|row| row.to_target(&rows))
-        .collect())
+    Ok(rows.iter().filter_map(|row| row.to_target(&rows)).collect())
 }
 
 impl Row {
@@ -77,10 +73,9 @@ impl Row {
 
     fn to_target(&self, rows: &[Self]) -> Option<Target> {
         let name = self.value("name")?;
-        let mut device = Device::new(name)?;
+        let mut device = Device::new(name);
 
-        // `--pairs` prints disks and partitions as a flat list, so partitions are
-        // matched back to their disk by name prefix, like `drivelist` does.
+        // Match flat partition rows back to their disk by name prefix.
         device.mountpoints = rows
             .iter()
             .filter(|child| matches!(child.value("type"), Some("disk" | "part")))
@@ -92,6 +87,8 @@ impl Row {
             .filter_map(Self::mountpoint)
             .collect();
 
+        device.kind = self.value("type").map(str::to_owned);
+        device.subsystems = self.value("subsystems").map(str::to_owned);
         device.label = self.value("label").map(str::to_owned);
         device.vendor = self.value("vendor").map(str::to_owned);
         device.model = self.value("model").map(str::to_owned);
@@ -99,11 +96,10 @@ impl Row {
         device.block_size = self.number("phy-sec");
         device.logical_block_size = self.number("log-sec");
         device.partition_table = partition_table(self.value("pttype"));
-        device.is_virtual = is_virtual(self.value("subsystems"));
         device.set_transport(self.value("tran"));
         device.set_flags(self.flag("ro"), self.flag("rm"), self.flag("hotplug"));
 
-        Some(device.into_target(Enumerator::LsblkPairs))
+        device.into_target(Enumerator::LsblkPairs)
     }
 }
 
@@ -143,6 +139,7 @@ NAME="sdb1" MAJ:MIN="8:17" RM="1" SIZE="31457279000" RO="0" TYPE="part" MOUNTPOI
 NAME="sr0" MAJ:MIN="11:0" RM="1" SIZE="1048576" RO="0" TYPE="rom" MOUNTPOINT=""
 NAME="zram0" MAJ:MIN="253:0" RM="0" SIZE="16460021760" RO="0" TYPE="disk" MOUNTPOINT="[SWAP]" PTTYPE=""
 NAME="nbd0" MAJ:MIN="43:0" RM="0" SIZE="0" RO="0" TYPE="disk" MOUNTPOINT="" PTTYPE=""
+NAME="dm-0" MAJ:MIN="252:0" RM="0" SIZE="100000000" RO="0" TYPE="lvm" MOUNTPOINT="/" PTTYPE=""
 "#;
 
     #[test]
@@ -158,6 +155,7 @@ NAME="nbd0" MAJ:MIN="43:0" RM="0" SIZE="0" RO="0" TYPE="disk" MOUNTPOINT="" PTTY
         assert_eq!(system.partition_table, Some(PartitionTable::Gpt));
         assert!(system.is_system);
         assert!(!system.is_removable);
+        assert!(!system.is_flashable());
         assert_eq!(system.description, "/dev/sda");
         assert_eq!(system.mountpoints.len(), 1);
 
@@ -166,6 +164,7 @@ NAME="nbd0" MAJ:MIN="43:0" RM="0" SIZE="0" RO="0" TYPE="disk" MOUNTPOINT="" PTTY
         assert_eq!(usb.bus_type, BusType::Usb);
         assert!(usb.is_removable);
         assert!(!usb.is_system);
+        assert!(usb.is_flashable());
         assert_eq!(usb.description, "SanDisk Ultra USB");
         assert_eq!(usb.mountpoints[0].path, PathBuf::from("/media/card"));
     }
