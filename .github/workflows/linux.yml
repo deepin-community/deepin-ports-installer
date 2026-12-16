@@ -24,7 +24,7 @@ jobs:
     name: Ubuntu (.deb)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Linux desktop build dependencies
         run: |
@@ -90,7 +90,7 @@ jobs:
           deepin-ports-installer-cli devices >/dev/null
 
       - name: Upload Ubuntu .deb package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deepin-ports-installer-ubuntu-amd64-deb
           path: dist/deepin-ports-installer_*_amd64.deb
@@ -99,7 +99,7 @@ jobs:
     name: AppImage
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Linux desktop and AppImage build dependencies
         run: |
@@ -195,7 +195,7 @@ jobs:
           done
 
       - name: Upload Linux AppImage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deepin-ports-installer-linux-x86_64-appimage
           path: dist/deepin-ports-installer_*_x86_64.AppImage
@@ -204,7 +204,7 @@ jobs:
     name: Static CLI
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install musl toolchain
         run: |
@@ -258,7 +258,7 @@ jobs:
           tar -C "$stage_dir" -czf "dist/${pkg_name}.tar.gz" "${pkg_name}"
 
       - name: Upload Linux CLI tar.gz
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deepin-ports-installer-cli-linux-x86_64
           path: dist/deepin-ports-installer-cli-*-linux-x86_64.tar.gz
