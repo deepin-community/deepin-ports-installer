@@ -291,6 +291,7 @@ void main() {
         sizeBytes: null,
         busType: 'USB',
         kind: TargetKindDto.fastboot,
+        mountpoints: [],
       );
       expect(fastboot.subtitle, 'Fastboot · /dev/bus/usb/001/004');
 
@@ -413,4 +414,28 @@ void main() {
       expect(find.byType(AppDialog), findsNothing);
     },
   );
+
+  testWidgets('mounted targets display mountpoints inline in target list', (
+    tester,
+  ) async {
+    setDesktopWindowSize(tester);
+    initMockRustApi(
+      onListTargets: () async => [
+        mockTarget(
+          id: '/dev/sdb',
+          name: 'Mounted USB',
+          description: '/dev/sdb',
+          sizeBytes: 32000000000,
+          busType: 'USB',
+          mountpoints: const ['/media/leo/DEEPIN'],
+        ),
+      ],
+    );
+
+    await pumpTargetSelectContent(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mounted USB'), findsOneWidget);
+    expect(find.text('/dev/sdb · 32.0 GB · /media/leo/DEEPIN'), findsOneWidget);
+  });
 }

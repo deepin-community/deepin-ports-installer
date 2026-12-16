@@ -550,4 +550,51 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'flashing a mounted target requires confirmation before starting',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final api = initMockRustApi(
+        onListTargets: () async => [
+          mockTarget(
+            id: '/dev/sdb',
+            name: 'Mock USB Drive',
+            description: '/dev/sdb',
+            sizeBytes: 32000000000,
+            busType: 'USB',
+            mountpoints: const ['/media/leo/USB'],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
+      await tester.pumpAndSettle();
+
+      await selectDefaultDeviceAndTarget(tester);
+
+      // Cancel in confirmation dialog -> does not start flash.
+      await tester.tap(find.text('Flash!'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+      expect(find.text('Target drive is mounted'), findsOneWidget);
+      expect(find.textContaining('/media/leo/USB'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      expect(api.flashRequests, isEmpty);
+
+      // Confirm unmount & flash -> starts flash.
+      await tester.tap(find.text('Flash!'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unmount & flash'));
+      await tester.pumpAndSettle();
+
+      expect(api.flashRequests, hasLength(1));
+      expect(api.flashRequests.single.target, '/dev/sdb');
+    },
+  );
 }

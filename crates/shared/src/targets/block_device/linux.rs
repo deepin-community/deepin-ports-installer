@@ -106,8 +106,7 @@ impl Device {
 
         let is_virtual = self.is_virtual_device();
         let is_removable = self.removable || self.hotplug;
-        let is_system =
-            (!is_removable && !is_virtual) || has_system_mountpoint(&self.mountpoints);
+        let is_system = (!is_removable && !is_virtual) || has_system_mountpoint(&self.mountpoints);
 
         let fallback = self.name.display().to_string();
         let description = join_words(
@@ -181,9 +180,7 @@ fn is_ignored_device(device: &Path) -> bool {
 }
 
 fn has_system_mountpoint(mountpoints: &[Mountpoint]) -> bool {
-    mountpoints
-        .iter()
-        .any(|mp| is_system_mountpoint(&mp.path))
+    mountpoints.iter().any(|mp| is_system_mountpoint(&mp.path))
 }
 
 fn is_system_mountpoint(path: &Path) -> bool {

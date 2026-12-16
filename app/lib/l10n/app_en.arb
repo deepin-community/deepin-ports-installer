@@ -190,6 +190,20 @@
   "refreshingManifestLabel": "Refreshing...",
   "manifestUpdatedMessage": "Image list updated.",
   "retryLabel": "Retry",
+  "closeMountedTargetDialogLabel": "Close mounted target confirmation dialog",
+  "mountedTargetConfirmTitle": "Target drive is mounted",
+  "mountedTargetConfirmMessage": "{target} is currently mounted at {mountpoints}. Flashing will unmount it and erase all data on the drive.",
+  "@mountedTargetConfirmMessage": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "mountpoints": {
+        "type": "String"
+      }
+    }
+  },
+  "mountedTargetConfirmAction": "Unmount & flash",
   "noTargetsTitle": "No target drives detected.",
   "noTargetsHint": "Connect a supported device, then click Refresh.",
   "noBlockTargetsTitle": "No removable storage devices detected.",

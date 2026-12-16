@@ -1,7 +1,8 @@
-//! Unix block-device open and teardown helpers.
+//! macOS block-device stub.
 
 use std::fs::{File, OpenOptions};
 use std::io::SeekFrom;
+use std::os::unix::fs::FileTypeExt;
 use std::path::Path;
 
 use shared::fsx;
@@ -9,7 +10,8 @@ use shared::fsx;
 use super::RawIo;
 use crate::Error;
 
-pub(super) type Guard = ();
+#[derive(Default)]
+pub(super) struct Guard;
 
 pub(in crate::driver) struct Target {
     file: File,
@@ -17,6 +19,11 @@ pub(in crate::driver) struct Target {
 
 impl Target {
     pub(in crate::driver) fn open(path: &Path, read: bool) -> Result<Self, Error> {
+        let meta = std::fs::metadata(path).map_err(|source| fsx::Error::write(path, source))?;
+        if meta.file_type().is_block_device() {
+            todo!("unmount and open block devices on macOS via DiskArbitration");
+        }
+
         let file = OpenOptions::new()
             .read(read)
             .write(true)
@@ -42,7 +49,7 @@ impl Target {
     }
 
     pub(super) fn into_parts(self) -> (File, Option<u64>, Guard) {
-        (self.file, None, ())
+        (self.file, None, Guard)
     }
 }
 

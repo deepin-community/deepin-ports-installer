@@ -25,6 +25,7 @@ pub struct TargetDeviceDto {
     pub size_bytes: Option<u64>,
     pub bus_type: String,
     pub kind: TargetKindDto,
+    pub mountpoints: Vec<String>,
 }
 
 impl From<&Target> for TargetDeviceDto {
@@ -49,6 +50,12 @@ impl From<&Target> for TargetDeviceDto {
             }
         };
 
+        let mountpoints = target
+            .mountpoints
+            .iter()
+            .map(|mp| mp.path.display().to_string())
+            .collect();
+
         Self {
             id,
             name,
@@ -56,6 +63,7 @@ impl From<&Target> for TargetDeviceDto {
             size_bytes: target.size,
             bus_type,
             kind,
+            mountpoints,
         }
     }
 }
@@ -110,6 +118,7 @@ mod tests {
         assert_eq!(block_dto.size_bytes, Some(32_000_000_000));
         assert_eq!(block_dto.bus_type, "USB");
         assert_eq!(block_dto.kind, TargetKindDto::Block);
+        assert_eq!(block_dto.mountpoints, vec!["/media/usb"]);
 
         let block_no_desc = Target {
             description: "   ".into(),
@@ -140,6 +149,7 @@ mod tests {
         assert_eq!(fastboot_dto.kind, TargetKindDto::Fastboot);
         assert_eq!(fastboot_dto.size_bytes, None);
         assert_eq!(fastboot_dto.description, "Fastboot · /dev/bus/usb/001/004");
+        assert!(fastboot_dto.mountpoints.is_empty());
 
         let rockusb = Target {
             enumerator: Enumerator::UsbRockusb,

@@ -1,14 +1,19 @@
 //! Shared block-device target, copy, and sync abstractions for whole-disk and partitioned drivers.
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
+
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
 use windows as platform;
-
-#[cfg(not(target_os = "windows"))]
-mod unix;
-#[cfg(not(target_os = "windows"))]
-use unix as platform;
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -128,8 +133,6 @@ impl AsyncTarget {
             .map_err(|source| fsx::Error::write(path, source))?;
 
         let std_file = self.file.into_std().await;
-        // Guard is () on Unix and a volume lock handle on Windows.
-        #[allow(clippy::unit_arg)]
         platform::finish(std_file, self.guard);
         Ok(())
     }

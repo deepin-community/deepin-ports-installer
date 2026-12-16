@@ -249,10 +249,8 @@ fn lock_and_dismount_volume(file: &File) -> io::Result<()> {
         }
     }
 
-    if ioctl_empty(file, FSCTL_DISMOUNT_VOLUME).is_err()
-        && let Some(lock_err) = last_lock_err
-    {
-        return Err(lock_err);
+    if let Err(dismount_err) = ioctl_empty(file, FSCTL_DISMOUNT_VOLUME) {
+        return Err(last_lock_err.unwrap_or(dismount_err));
     }
     Ok(())
 }

@@ -92,6 +92,7 @@ void main() {
       sizeBytes: null,
       busType: 'USB',
       kind: TargetKindDto.block,
+      mountpoints: [],
     );
     final missingPath =
         '${Directory.systemTemp.path}/nonexistent-log-test-${DateTime.now().microsecondsSinceEpoch}.img';
@@ -218,6 +219,7 @@ void main() {
       sizeBytes: null,
       busType: 'USB',
       kind: TargetKindDto.block,
+      mountpoints: [],
     );
 
     const dummyRockusbTarget = TargetDeviceDto(
@@ -227,6 +229,7 @@ void main() {
       sizeBytes: null,
       busType: 'USB',
       kind: TargetKindDto.rockusb,
+      mountpoints: [],
     );
 
     test('fails with FlashError when local image file does not exist', () async {

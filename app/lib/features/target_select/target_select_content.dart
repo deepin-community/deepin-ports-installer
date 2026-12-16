@@ -221,9 +221,22 @@ class _TargetOptionTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      target.subtitle,
-                      style: TextStyle(fontSize: 12, color: palette.textSoft),
+                    Text.rich(
+                      TextSpan(
+                        style: TextStyle(fontSize: 12, color: palette.textSoft),
+                        children: [
+                          TextSpan(text: target.subtitle),
+                          if (target.isMounted) ...[
+                            const TextSpan(text: ' · '),
+                            TextSpan(
+                              text: target.formattedMountpoints,
+                              style: TextStyle(color: palette.warning),
+                            ),
+                          ],
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),

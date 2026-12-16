@@ -8,6 +8,10 @@ extension TargetKindDtoX on TargetKindDto {
 }
 
 extension TargetDeviceDtoX on TargetDeviceDto {
+  bool get isMounted => mountpoints.isNotEmpty;
+
+  String get formattedMountpoints => mountpoints.join(', ');
+
   String get formattedSize {
     final size = sizeBytes;
     if (size == null || size <= BigInt.zero) return 'Unknown size';

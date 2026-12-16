@@ -36,6 +36,7 @@ TargetDeviceDto mockTarget({
   required int? sizeBytes,
   required String busType,
   TargetKindDto kind = TargetKindDto.block,
+  List<String> mountpoints = const [],
 }) {
   return TargetDeviceDto(
     id: id,
@@ -44,6 +45,7 @@ TargetDeviceDto mockTarget({
     sizeBytes: sizeBytes == null ? null : BigInt.from(sizeBytes),
     busType: busType,
     kind: kind,
+    mountpoints: mountpoints,
   );
 }
 

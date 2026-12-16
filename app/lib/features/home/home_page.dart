@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/models/flash_state.dart';
+import '../../core/models/target.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/catalog_l10n.dart';
 import '../../l10n/flash_l10n.dart';
@@ -17,6 +18,7 @@ import 'widgets/flash_error_dialog.dart';
 import 'widgets/flash_progress_bar.dart';
 import 'widgets/flash_wizard.dart';
 import 'widgets/manifest_loading_view.dart';
+import 'widgets/mounted_target_dialog.dart';
 import 'widgets/window_close_guard.dart';
 
 /// Main three-step flashing wizard replicating `origin/legacy` Home.tsx.
@@ -37,6 +39,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   final _confetti = SuccessConfettiLauncher();
   bool _isExiting = false;
   bool _isCancelDialogOpen = false;
+  bool _isMountedDialogOpen = false;
   bool _isErrorDialogOpen = false;
   bool _isSettingsDialogOpen = false;
   bool _isSnackBarVisible = false;
@@ -82,6 +85,17 @@ class _HomePageState extends ConsumerState<HomePage> {
       _flashShakeKey.currentState?.shake();
       _showMessage(context.l10n.selectTargetFirstMessage);
       return;
+    }
+    if (target.isMounted) {
+      if (_isMountedDialogOpen || _isExiting) return;
+      _isMountedDialogOpen = true;
+      bool? confirmed;
+      try {
+        confirmed = await showMountedTargetDialog(context, target: target);
+      } finally {
+        _isMountedDialogOpen = false;
+      }
+      if (confirmed != true || !mounted || _isExiting) return;
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final result = await ref.read(flashProvider.notifier).startFlash();
