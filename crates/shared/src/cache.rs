@@ -132,8 +132,7 @@ fn clear_dir_contents(directory: &Path, report: &mut ClearReport) -> Result<(), 
                 .map_err(|source| crate::fsx::Error::write(&path, source))?;
         } else if file_type.is_dir() {
             clear_dir_contents(&path, report)?;
-            std::fs::remove_dir(&path)
-                .map_err(|source| crate::fsx::Error::write(&path, source))?;
+            std::fs::remove_dir(&path).map_err(|source| crate::fsx::Error::write(&path, source))?;
         } else {
             let meta = std::fs::symlink_metadata(&path)
                 .map_err(|source| crate::fsx::Error::read(&path, source))?;

@@ -14,10 +14,10 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_REMOVAL_POLICY_EXPECT_ORDERLY_REMOVAL, CM_REMOVAL_POLICY_EXPECT_SURPRISE_REMOVAL,
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA,
-    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA, SPDRP_ENUMERATOR_NAME,
-    SPDRP_FRIENDLYNAME, SPDRP_HARDWAREID, SPDRP_REMOVAL_POLICY, SetupDiDestroyDeviceInfoList,
-    SetupDiEnumDeviceInfo, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
-    SetupDiGetDeviceInterfaceDetailW, SetupDiGetDeviceRegistryPropertyW,
+    SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA, SPDRP_ENUMERATOR_NAME, SPDRP_FRIENDLYNAME,
+    SPDRP_HARDWAREID, SPDRP_REMOVAL_POLICY, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
+    SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiGetDeviceRegistryPropertyW,
 };
 use windows_sys::Win32::Foundation::{
     ERROR_INSUFFICIENT_BUFFER, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_WRITE_PROTECT,
@@ -146,17 +146,22 @@ pub(crate) fn scan() -> Result<Vec<Target>, Error> {
         )
         .ok();
         let block_size = alignment
-            .and_then(|d| (d.BytesPerPhysicalSector > 0).then_some(u64::from(d.BytesPerPhysicalSector)))
+            .and_then(|d| {
+                (d.BytesPerPhysicalSector > 0).then_some(u64::from(d.BytesPerPhysicalSector))
+            })
             .or((geom_sector > 0).then_some(geom_sector))
             .unwrap_or(DEFAULT_SECTOR_SIZE);
         let logical_block_size = alignment
-            .and_then(|d| (d.BytesPerLogicalSector > 0).then_some(u64::from(d.BytesPerLogicalSector)))
+            .and_then(|d| {
+                (d.BytesPerLogicalSector > 0).then_some(u64::from(d.BytesPerLogicalSector))
+            })
             .or((geom_sector > 0).then_some(geom_sector))
             .unwrap_or(DEFAULT_SECTOR_SIZE);
 
         let (bus_type, bus_version) = query_bus_info(&disk);
-        let is_virtual = has_vhd_hardware_id(&registry_multi_sz(dev_info.0, &dev_data, SPDRP_HARDWAREID))
-            || matches!(bus_type.as_str(), "VIRTUAL" | "FILEBACKEDVIRTUAL");
+        let is_virtual =
+            has_vhd_hardware_id(&registry_multi_sz(dev_info.0, &dev_data, SPDRP_HARDWAREID))
+                || matches!(bus_type.as_str(), "VIRTUAL" | "FILEBACKEDVIRTUAL");
         let is_removable = matches!(
             registry_u32(dev_info.0, &dev_data, SPDRP_REMOVAL_POLICY),
             Some(
@@ -248,8 +253,12 @@ fn ioctl<In, Out>(
     input: Option<&In>,
     output: Option<&mut Out>,
 ) -> io::Result<u32> {
-    let (in_ptr, in_len) = input.map_or((null(), 0), |v| ((&raw const *v).cast(), size_of::<In>() as u32));
-    let (out_ptr, out_len) = output.map_or((null_mut(), 0), |v| ((&raw mut *v).cast(), size_of::<Out>() as u32));
+    let (in_ptr, in_len) = input.map_or((null(), 0), |v| {
+        ((&raw const *v).cast(), size_of::<In>() as u32)
+    });
+    let (out_ptr, out_len) = output.map_or((null_mut(), 0), |v| {
+        ((&raw mut *v).cast(), size_of::<Out>() as u32)
+    });
     unsafe { ioctl_raw(file, code, in_ptr, in_len, out_ptr, out_len) }
 }
 
@@ -266,7 +275,12 @@ fn ioctl_query<Out>(file: &File, property_id: STORAGE_PROPERTY_ID) -> io::Result
         AdditionalParameters: [0],
     };
     let mut out: Out = unsafe { zeroed() };
-    ioctl(file, IOCTL_STORAGE_QUERY_PROPERTY, Some(&query), Some(&mut out))?;
+    ioctl(
+        file,
+        IOCTL_STORAGE_QUERY_PROPERTY,
+        Some(&query),
+        Some(&mut out),
+    )?;
     Ok(out)
 }
 
@@ -279,7 +293,9 @@ fn wide(s: &str) -> Vec<u16> {
 
 fn decode_utf16_nul(units: &[u16]) -> String {
     let end = units.iter().position(|&c| c == 0).unwrap_or(units.len());
-    OsString::from_wide(&units[..end]).to_string_lossy().into_owned()
+    OsString::from_wide(&units[..end])
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn decode_multi_sz(units: &[u16]) -> Vec<String> {
@@ -291,7 +307,13 @@ fn decode_multi_sz(units: &[u16]) -> Vec<String> {
 }
 
 fn bytes_to_u16_vec(bytes: &[u8]) -> Vec<u16> {
-    bytes.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes).collect()
+    bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_le_bytes)
+        .collect()
 }
 
 fn registry_property_bytes(
@@ -302,7 +324,13 @@ fn registry_property_bytes(
     let mut required = 0u32;
     let ok = unsafe {
         SetupDiGetDeviceRegistryPropertyW(
-            dev_info, dev_data, property, null_mut(), null_mut(), 0, &mut required,
+            dev_info,
+            dev_data,
+            property,
+            null_mut(),
+            null_mut(),
+            0,
+            &mut required,
         )
     };
     if (ok == 0 && unsafe { GetLastError() } != ERROR_INSUFFICIENT_BUFFER) || required == 0 {
@@ -312,7 +340,13 @@ fn registry_property_bytes(
     let mut buf = vec![0u8; required as usize];
     let ok = unsafe {
         SetupDiGetDeviceRegistryPropertyW(
-            dev_info, dev_data, property, null_mut(), buf.as_mut_ptr(), required, &mut required,
+            dev_info,
+            dev_data,
+            property,
+            null_mut(),
+            buf.as_mut_ptr(),
+            required,
+            &mut required,
         )
     };
     (ok != 0).then(|| {
@@ -322,7 +356,9 @@ fn registry_property_bytes(
 }
 
 fn registry_string(dev_info: HDEVINFO, dev_data: &SP_DEVINFO_DATA, prop: u32) -> Option<String> {
-    let s = decode_utf16_nul(&bytes_to_u16_vec(&registry_property_bytes(dev_info, dev_data, prop)?));
+    let s = decode_utf16_nul(&bytes_to_u16_vec(&registry_property_bytes(
+        dev_info, dev_data, prop,
+    )?));
     (!s.is_empty()).then_some(s)
 }
 
@@ -350,7 +386,14 @@ fn disk_interface_path(dev_info: HDEVINFO, dev_data: &SP_DEVINFO_DATA) -> Option
 
     let mut required = 0u32;
     unsafe {
-        SetupDiGetDeviceInterfaceDetailW(dev_info, &iface, null_mut(), 0, &mut required, null_mut());
+        SetupDiGetDeviceInterfaceDetailW(
+            dev_info,
+            &iface,
+            null_mut(),
+            0,
+            &mut required,
+            null_mut(),
+        );
     }
     if unsafe { GetLastError() } != ERROR_INSUFFICIENT_BUFFER
         || (required as usize) < size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>()
@@ -364,7 +407,12 @@ fn disk_interface_path(dev_info: HDEVINFO, dev_data: &SP_DEVINFO_DATA) -> Option
     unsafe {
         (*detail).cbSize = size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
         if SetupDiGetDeviceInterfaceDetailW(
-            dev_info, &iface, detail, required, &mut required, null_mut(),
+            dev_info,
+            &iface,
+            detail,
+            required,
+            &mut required,
+            null_mut(),
         ) == 0
         {
             return None;
@@ -373,7 +421,9 @@ fn disk_interface_path(dev_info: HDEVINFO, dev_data: &SP_DEVINFO_DATA) -> Option
 
     let offset = std::mem::offset_of!(SP_DEVICE_INTERFACE_DETAIL_DATA_W, DevicePath);
     let max_units = (required as usize).saturating_sub(offset) / size_of::<u16>();
-    let units = unsafe { std::slice::from_raw_parts(detail.cast::<u8>().add(offset).cast::<u16>(), max_units) };
+    let units = unsafe {
+        std::slice::from_raw_parts(detail.cast::<u8>().add(offset).cast::<u16>(), max_units)
+    };
     let path = decode_utf16_nul(units);
     (!path.is_empty()).then_some(path)
 }
@@ -416,7 +466,11 @@ fn query_volume_label(root_wide: &[u16]) -> Option<String> {
             root_wide.as_ptr(),
             name_buf.as_mut_ptr(),
             name_buf.len() as u32,
-            null_mut(), null_mut(), null_mut(), null_mut(), 0,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            0,
         )
     };
     if ok == 0 {
@@ -431,7 +485,9 @@ fn query_volume_disk_number(file: &File) -> Option<u32> {
     // Check extents first so spanned/RAID volumes are excluded rather than attributed to one disk.
     match ioctl_out::<VOLUME_DISK_EXTENTS>(file, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS) {
         Ok(extents) if extents.NumberOfDiskExtents >= 2 => return None,
-        Ok(extents) if extents.NumberOfDiskExtents == 1 => return Some(extents.Extents[0].DiskNumber),
+        Ok(extents) if extents.NumberOfDiskExtents == 1 => {
+            return Some(extents.Extents[0].DiskNumber);
+        }
         Err(err) if err.raw_os_error() == Some(ERROR_MORE_DATA as i32) => return None,
         _ => {}
     }
@@ -571,9 +627,18 @@ mod tests {
 
     #[test]
     fn parses_partition_table_styles() {
-        assert_eq!(parse_partition_table(PARTITION_STYLE_GPT as u32, 5), Some(PartitionTable::Gpt));
-        assert_eq!(parse_partition_table(PARTITION_STYLE_MBR as u32, 4), Some(PartitionTable::Mbr));
-        assert_eq!(parse_partition_table(PARTITION_STYLE_MBR as u32, 8), Some(PartitionTable::Mbr));
+        assert_eq!(
+            parse_partition_table(PARTITION_STYLE_GPT as u32, 5),
+            Some(PartitionTable::Gpt)
+        );
+        assert_eq!(
+            parse_partition_table(PARTITION_STYLE_MBR as u32, 4),
+            Some(PartitionTable::Mbr)
+        );
+        assert_eq!(
+            parse_partition_table(PARTITION_STYLE_MBR as u32, 8),
+            Some(PartitionTable::Mbr)
+        );
         assert_eq!(parse_partition_table(PARTITION_STYLE_MBR as u32, 1), None);
         assert_eq!(parse_partition_table(PARTITION_STYLE_MBR as u32, 0), None);
         assert_eq!(parse_partition_table(PARTITION_STYLE_RAW as u32, 0), None);

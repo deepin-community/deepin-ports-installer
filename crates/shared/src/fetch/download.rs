@@ -202,7 +202,11 @@ impl<F: FnMut(Amount)> Downloader<'_, F> {
         Ok(())
     }
 
-    async fn open_response(&self, temp: &Path, offset: u64) -> Result<(reqwest::Response, u64), Error> {
+    async fn open_response(
+        &self,
+        temp: &Path,
+        offset: u64,
+    ) -> Result<(reqwest::Response, u64), Error> {
         let response = response_from(self.url, offset).await?;
         self.reconcile(response, temp, offset).await
     }
@@ -563,7 +567,8 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn fails_immediately_on_non_retryable_http_status() {
         let (url, hits) = spawn_server(|_attempt, _range, mut stream| async move {
-            let response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let response =
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             stream.write_all(response.as_bytes()).await.unwrap();
         })
         .await;

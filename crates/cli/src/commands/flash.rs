@@ -5,10 +5,11 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::Args;
 use humansize::{BINARY, format_size};
 use shared::archive::Archive;
-use shared::catalog::{FlashVia, ImageFilter, Role, date};
+use shared::catalog::{FlashVia, ImageFilter, Role};
 use shared::flash::{self, FlashPlan, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
 
 use crate::cli::ImageFilterArgs;
+use crate::commands::manifest;
 use crate::{render, signal};
 
 #[derive(Debug, Args)]
@@ -50,6 +51,10 @@ pub struct FlashArgs {
     /// Skip checksum verification and take the image as it is (e.g. an ISO)
     #[arg(long)]
     pub skip_verify: bool,
+
+    /// Refresh the cached remote image manifest before resolving a device model
+    #[arg(long)]
+    pub refresh: bool,
 
     /// Print the resolved source, target and extraction directory without preparing anything
     #[arg(short = 'n', long)]
@@ -128,8 +133,17 @@ fn parse_extra(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
 
 pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     let filter = ImageFilter::from(&args.filters);
-    let source =
-        Source::resolve(&args.source, &filter).context("failed to resolve the flash source")?;
+    let source = if Source::is_local_path(&args.source) {
+        if args.refresh {
+            bail!("`--refresh` only applies when the source is a device model");
+        }
+        Source::resolve_local(PathBuf::from(&args.source), &filter)
+            .context("failed to resolve the flash source")?
+    } else {
+        let index = manifest::load(args.refresh)?;
+        Source::resolve(&index, &args.source, &filter)
+            .context("failed to resolve the flash source")?
+    };
     let downloaded = source
         .cache_path()
         .context("failed to resolve the download destination")?;
@@ -159,7 +173,7 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
         };
 
         let plan = match (PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &args.extras,
             via: args.via,
@@ -208,7 +222,7 @@ fn print_source(source: &Source, local_path: &Path) {
             println!(
                 "source: {} (built {}, {})",
                 remote.image.variant,
-                date::format(&remote.image.date),
+                remote.image.date.formatted(),
                 format_size(remote.image.size, BINARY.decimal_places(1))
             );
             println!("  link: {}", remote.image.link);

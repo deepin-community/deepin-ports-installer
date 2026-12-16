@@ -14,7 +14,7 @@ use crate::Amount;
 use crate::catalog::Role;
 
 pub use plan::PlanRequest;
-pub use prepare::{PrepareOptions, Prepared, prepare};
+pub use prepare::{PrepareOptions, Prepared, prepare, prepare_until};
 pub use source::{RemoteSource, Source};
 
 pub use crate::sidecar_protocol::{FlashPlan, SectorSize};
@@ -96,6 +96,14 @@ impl Error {
                     crate::archive::Error::Corrupt { .. }
                         | crate::archive::Error::UnsafeMember { .. }
                 )
+        )
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        matches!(
+            self,
+            Self::Archive(crate::archive::Error::Cancelled)
+                | Self::Checksum(crate::checksum::Error::Cancelled)
         )
     }
 }

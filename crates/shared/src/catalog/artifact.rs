@@ -4,127 +4,126 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Error, FlashVia};
+use crate::catalog::Error;
 
-macro_rules! define_roles {
-    ($(
-        $(#[$meta:meta])*
-        $variant:ident => { slug: $slug:literal, extra: $extra:expr, rank: $rank:expr },
-    )*) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
-        #[serde(rename_all = "lowercase")]
-        pub enum Role {
-            $(
-                $(#[$meta])*
-                $variant,
-            )*
-        }
-
-        impl Role {
-            pub const ALL: &'static [Self] = &[$(Self::$variant),*];
-
-            pub const fn as_str(self) -> &'static str {
-                match self {
-                    $(Self::$variant => $slug,)*
-                }
-            }
-
-            /// Whether this role represents a user-supplied extra file rather than an
-            /// image artifact unpacked from an archive.
-            pub const fn is_extra(self) -> bool {
-                match self {
-                    $(Self::$variant => $extra,)*
-                }
-            }
-
-            /// Write-order key: extra files come before whole-disk and partition artifacts.
-            pub const fn rank(self) -> u8 {
-                match self {
-                    $(Self::$variant => $rank,)*
-                }
-            }
-        }
-
-        impl FromStr for Role {
-            type Err = Error;
-
-            fn from_str(slug: &str) -> Result<Self, Self::Err> {
-                match slug.to_ascii_lowercase().as_str() {
-                    $($slug => Ok(Self::$variant),)*
-                    _ => Err(Error::UnknownRole(slug.to_owned())),
-                }
-            }
-        }
-    };
-}
-
-define_roles! {
-    /// Whole-disk image (`*.img`).
-    Disk => { slug: "disk", extra: false, rank: 7 },
-    /// Bootable ISO image (`*.iso`).
-    Iso => { slug: "iso", extra: false, rank: 7 },
-    /// Boot partition image (`*.boot.ext4`).
-    Boot => { slug: "boot", extra: false, rank: 8 },
-    /// EFI system partition image (`*.efi.fat32`).
-    Efi => { slug: "efi", extra: false, rank: 8 },
-    /// Root partition image (`*.root.ext4`).
-    Root => { slug: "root", extra: false, rank: 9 },
+/// Role of a file involved in flashing, ordered in canonical write order
+/// (extra bootloader files first, then disk/partition image artifacts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
     /// MaskROM loader binary (`rkdeveloptool db <loader>`).
-    Loader => { slug: "loader", extra: true, rank: 0 },
+    Loader,
     /// Bootinfo binary (`fastboot flash bootinfo <bootinfo>`).
-    Bootinfo => { slug: "bootinfo", extra: true, rank: 1 },
+    Bootinfo,
     /// First-stage bootloader (`fastboot flash fsbl <fsbl>`).
-    Fsbl => { slug: "fsbl", extra: true, rank: 2 },
+    Fsbl,
     /// U-Boot environment image (`fastboot flash env <env>`).
-    Env => { slug: "env", extra: true, rank: 3 },
+    Env,
     /// OpenSBI firmware image (`fastboot flash opensbi <opensbi>`).
-    Opensbi => { slug: "opensbi", extra: true, rank: 4 },
+    Opensbi,
     /// Allwinner stage-1 SPL bootloader (`boot0_sdcard.bin`).
-    Boot0 => { slug: "boot0", extra: true, rank: 5 },
+    Boot0,
     /// Rockchip stage-1 TPL/SPL bootloader (`idbloader.img`).
-    Idbloader => { slug: "idbloader", extra: true, rank: 5 },
+    Idbloader,
     /// U-Boot binary or FIT image (`u-boot-with-spl.bin`, `u-boot.itb`, `u-boot-rockchip-spi.bin`, etc.).
-    Uboot => { slug: "uboot", extra: true, rank: 6 },
+    Uboot,
+    /// Whole-disk image (`*.img`).
+    Disk,
+    /// Bootable ISO image (`*.iso`).
+    Iso,
+    /// Boot partition image (`*.boot.ext4`).
+    Boot,
+    /// EFI system partition image (`*.efi.fat32`).
+    Efi,
+    /// Root partition image (`*.root.ext4`).
+    Root,
 }
 
 impl Role {
+    pub const ALL: &'static [Self] = &[
+        Self::Loader,
+        Self::Bootinfo,
+        Self::Fsbl,
+        Self::Env,
+        Self::Opensbi,
+        Self::Boot0,
+        Self::Idbloader,
+        Self::Uboot,
+        Self::Disk,
+        Self::Iso,
+        Self::Boot,
+        Self::Efi,
+        Self::Root,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Loader => "loader",
+            Self::Bootinfo => "bootinfo",
+            Self::Fsbl => "fsbl",
+            Self::Env => "env",
+            Self::Opensbi => "opensbi",
+            Self::Boot0 => "boot0",
+            Self::Idbloader => "idbloader",
+            Self::Uboot => "uboot",
+            Self::Disk => "disk",
+            Self::Iso => "iso",
+            Self::Boot => "boot",
+            Self::Efi => "efi",
+            Self::Root => "root",
+        }
+    }
+
+    /// Whether this role represents a user-supplied extra file rather than an
+    /// image artifact unpacked from an archive.
+    pub const fn is_extra(self) -> bool {
+        matches!(
+            self,
+            Self::Loader
+                | Self::Bootinfo
+                | Self::Fsbl
+                | Self::Env
+                | Self::Opensbi
+                | Self::Boot0
+                | Self::Idbloader
+                | Self::Uboot
+        )
+    }
+
     /// All user-supplied extra roles, in write order.
     pub fn extras() -> impl Iterator<Item = Self> {
         Self::ALL.iter().copied().filter(|role| role.is_extra())
     }
 
-    /// Typical file name pattern for a user-supplied extra role under `via`.
-    pub const fn file_hint(self, via: FlashVia) -> Option<&'static str> {
-        match self {
-            Role::Loader => Some("rk35XX_spl_loader_*.bin"),
-            Role::Bootinfo => Some("bootinfo_spinor.bin"),
-            Role::Fsbl => Some("FSBL.bin"),
-            Role::Env => Some("env.bin"),
-            Role::Opensbi => Some("fw_dynamic.itb"),
-            Role::Boot0 => Some("boot0_sdcard.bin"),
-            Role::Idbloader => Some("idbloader.img"),
-            Role::Uboot => Some(match via {
-                FlashVia::FastbootTh1520 => "u-boot-with-spl.bin",
-                FlashVia::RkSpi => "u-boot-rockchip-spi.bin",
-                FlashVia::RkIdbloaderUboot | FlashVia::FastbootSpacemit => "u-boot.itb",
-                _ => "u-boot.bin",
-            }),
-            Role::Disk | Role::Iso | Role::Boot | Role::Efi | Role::Root => None,
+    pub fn from_file_name(file_name: &str) -> Option<Self> {
+        let (stem, extension) = file_name.rsplit_once('.')?;
+
+        if extension.eq_ignore_ascii_case("ext4") {
+            let is_boot = stem
+                .rsplit_once('.')
+                .is_some_and(|(_, tag)| tag.eq_ignore_ascii_case("boot"));
+            Some(if is_boot { Self::Boot } else { Self::Root })
+        } else if extension.eq_ignore_ascii_case("fat32") {
+            Some(Self::Efi)
+        } else if extension.eq_ignore_ascii_case("img") {
+            Some(Self::Disk)
+        } else if extension.eq_ignore_ascii_case("iso") {
+            Some(Self::Iso)
+        } else {
+            None
         }
     }
+}
 
-    pub fn from_file_name(file_name: &str) -> Option<Self> {
-        let name = file_name.to_ascii_lowercase();
-        let (stem, extension) = name.rsplit_once('.')?;
+impl FromStr for Role {
+    type Err = Error;
 
-        match extension {
-            "ext4" if stem.ends_with(".boot") => Some(Role::Boot),
-            "ext4" => Some(Role::Root),
-            "fat32" => Some(Role::Efi),
-            "img" => Some(Role::Disk),
-            "iso" => Some(Role::Iso),
-            _ => None,
-        }
+    fn from_str(slug: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|role| role.as_str().eq_ignore_ascii_case(slug))
+            .ok_or_else(|| Error::UnknownRole(slug.to_owned()))
     }
 }
 
@@ -183,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn slug_round_trips_and_extras_match_partition() {
+    fn slug_round_trips_and_extras_precede_image_roles() {
         let extras: Vec<Role> = Role::extras().collect();
         assert!(!extras.is_empty());
 
@@ -194,24 +193,12 @@ mod tests {
                 role
             );
             assert_eq!(extras.contains(&role), role.is_extra(), "{role}");
-            assert_eq!(
-                role.file_hint(FlashVia::DdA733).is_some(),
-                role.is_extra(),
-                "{role}"
-            );
         }
-        assert_eq!(
-            Role::Uboot.file_hint(FlashVia::FastbootTh1520),
-            Some("u-boot-with-spl.bin")
-        );
-        assert_eq!(
-            Role::Uboot.file_hint(FlashVia::RkSpi),
-            Some("u-boot-rockchip-spi.bin")
-        );
-        assert_eq!(
-            Role::Uboot.file_hint(FlashVia::RkIdbloaderUboot),
-            Some("u-boot.itb")
-        );
-        assert_eq!(Role::Uboot.file_hint(FlashVia::DdA733), Some("u-boot.bin"));
+
+        for extra in &extras {
+            for image in Role::ALL.iter().filter(|role| !role.is_extra()) {
+                assert!(extra < image, "{extra} should sort before {image}");
+            }
+        }
     }
 }

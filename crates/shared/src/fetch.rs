@@ -115,6 +115,7 @@ fn build() -> Result<Client, Error> {
         .user_agent(USER_AGENT)
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
+        .pool_max_idle_per_host(0)
         .build()
         .map_err(Error::HttpClient)
 }

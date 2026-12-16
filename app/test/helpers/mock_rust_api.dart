@@ -50,6 +50,8 @@ TargetDeviceDto mockTarget({
 /// Initializes [RustLib] in mock mode with a [MockRustLibApi] and registers a
 /// tearDown hook to dispose it after the test finishes.
 MockRustLibApi initMockRustApi({
+  Future<ManifestStatusDto> Function()? onEnsureManifest,
+  Future<ManifestStatusDto> Function()? onRefreshManifest,
   Future<List<DeviceGroupDto>> Function()? onListDeviceGroups,
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
   Future<List<TargetDeviceDto>> Function()? onListTargets,
@@ -64,6 +66,8 @@ MockRustLibApi initMockRustApi({
     RustLib.dispose();
   }
   final api = MockRustLibApi(
+    onEnsureManifest: onEnsureManifest,
+    onRefreshManifest: onRefreshManifest,
     onListDeviceGroups: onListDeviceGroups,
     onListImages: onListImages,
     onListTargets: onListTargets,
@@ -87,6 +91,8 @@ MockRustLibApi initMockRustApi({
 /// exercise the real `RustInstallerCore` without loading `libbridge.so`.
 class MockRustLibApi implements RustLibApi {
   MockRustLibApi({
+    this.onEnsureManifest,
+    this.onRefreshManifest,
     this.onListDeviceGroups,
     this.onListImages,
     this.onListTargets,
@@ -98,6 +104,8 @@ class MockRustLibApi implements RustLibApi {
     this.onClearCache,
   });
 
+  final Future<ManifestStatusDto> Function()? onEnsureManifest;
+  final Future<ManifestStatusDto> Function()? onRefreshManifest;
   final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
   onListImages;
@@ -111,6 +119,8 @@ class MockRustLibApi implements RustLibApi {
 
   final List<FlashRequestDto> flashRequests = [];
   final List<String> setCacheDirPaths = [];
+  int ensureManifestCalls = 0;
+  int refreshManifestCalls = 0;
   int listTargetsCalls = 0;
   int cancelFlashCalls = 0;
   int getCacheInfoCalls = 0;
@@ -447,6 +457,20 @@ class MockRustLibApi implements RustLibApi {
 
   @override
   bool crateApiFrbInternalLoggingSetupDartLoggingOutput() => false;
+
+  @override
+  Future<ManifestStatusDto> crateApiCatalogEnsureManifest() async {
+    ensureManifestCalls++;
+    if (onEnsureManifest != null) return onEnsureManifest!();
+    return ManifestStatusDto(fromCache: true, imageCount: BigInt.from(205));
+  }
+
+  @override
+  Future<ManifestStatusDto> crateApiCatalogRefreshManifest() async {
+    refreshManifestCalls++;
+    if (onRefreshManifest != null) return onRefreshManifest!();
+    return ManifestStatusDto(fromCache: false, imageCount: BigInt.from(205));
+  }
 
   @override
   Future<List<DeviceGroupDto>> crateApiCatalogListDeviceGroups() async {

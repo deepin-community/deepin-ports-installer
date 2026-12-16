@@ -6,17 +6,16 @@
 
 mod arch;
 mod artifact;
-mod flash;
-
-pub mod date;
+mod date;
 mod devices;
+mod flash;
 mod images;
 
 pub use arch::Arch;
 pub use artifact::{Artifact, Role};
-pub use flash::FlashVia;
-
+pub use date::BuildDate;
 pub use devices::{DeviceGroup, DeviceIndex, DeviceQuery};
+pub use flash::{ExtraSpec, FlashSpec, FlashVia};
 pub use images::{Candidate, Image, ImageFilter, ImageIndex, ImageQuery};
 
 #[derive(Debug, thiserror::Error)]
@@ -31,10 +30,10 @@ pub enum Error {
     },
 
     #[error("invalid TOML: {0}")]
-    Parse(#[from] toml::de::Error),
+    ParseToml(#[from] toml::de::Error),
 
-    #[error("failed to serialize TOML: {0}")]
-    SerializeToml(#[from] toml::ser::Error),
+    #[error("invalid JSON: {0}")]
+    ParseJson(#[from] serde_json::Error),
 
     #[error("unknown artifact role `{0}`")]
     UnknownRole(String),

@@ -435,7 +435,10 @@ mod tests {
         match read_reply(&mut socket) {
             Reply::Error { message } => {
                 assert!(message.contains("failed to read"), "{message}");
-                assert!(message.contains(':'), "expected chained cause in `{message}`");
+                assert!(
+                    message.contains(':'),
+                    "expected chained cause in `{message}`"
+                );
             }
             other => panic!("unexpected reply: {other:?}"),
         }

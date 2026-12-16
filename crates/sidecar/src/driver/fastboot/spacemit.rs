@@ -191,7 +191,10 @@ mod tests {
         let steps = steps(&sample_artifacts("bootinfo_spinor.bin")).unwrap();
         assert!(matches!(
             &steps[2],
-            Step::FlashBytes { partition: "mtd", .. }
+            Step::FlashBytes {
+                partition: "mtd",
+                ..
+            }
         ));
         assert!(matches!(
             &steps[3],

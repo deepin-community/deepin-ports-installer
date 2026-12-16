@@ -12,7 +12,8 @@ export '../../rust/api/catalog.dart'
         ExtraRoleDto,
         FlashMethodDto,
         FlashViaDto,
-        ImageDto;
+        ImageDto,
+        ManifestStatusDto;
 
 /// Default GPT logical sector size in bytes.
 const int defaultSectorSize = 512;

@@ -25,6 +25,8 @@ pub mod fetch;
 #[cfg(feature = "full")]
 pub mod flash;
 #[cfg(feature = "full")]
+pub mod manifest;
+#[cfg(feature = "full")]
 pub mod sidecar_client;
 
 #[cfg(test)]

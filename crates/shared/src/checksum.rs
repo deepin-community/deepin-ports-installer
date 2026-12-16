@@ -180,9 +180,7 @@ impl Manifest {
 }
 
 pub fn find_digest<'a>(manifests: &'a [Manifest], file: &Path) -> Option<&'a str> {
-    manifests
-        .iter()
-        .find_map(|manifest| manifest.digest(file))
+    manifests.iter().find_map(|manifest| manifest.digest(file))
 }
 
 /// Verify `file` against a known lowercase hex SHA-256 `expected` digest.

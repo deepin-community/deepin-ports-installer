@@ -1,11 +1,10 @@
-use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::LazyLock;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::catalog::contains_ignore_case;
-use crate::catalog::{Arch, DeviceIndex, Error, date};
+use crate::catalog::{Arch, BuildDate, DeviceIndex, Error};
 
 /// An image group that matched a resolve query but needs disambiguation.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -42,13 +41,10 @@ impl ImageFilter<'_> {
             && self
                 .variant
                 .is_none_or(|variant| contains_ignore_case(&image.variant, variant))
-            && self
-                .date
-                .is_none_or(|day| date::is_on_day(&image.date, day))
+            && self.date.is_none_or(|day| image.date.matches_day(day))
     }
 }
 
-/// A single downloadable image entry, i.e. one `[[images]]` record.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Image {
     pub arch: Arch,
@@ -61,7 +57,7 @@ pub struct Image {
     pub size: u64,
 
     /// Build timestamp, e.g. `20250625-030117`.
-    pub date: String,
+    pub date: BuildDate,
 
     pub link: String,
 }
@@ -89,16 +85,47 @@ impl ImageQuery<'_> {
     }
 }
 
-const EMBEDDED_IMAGES: &str = include_str!("../../assets/images.toml");
-
-static EMBEDDED: LazyLock<ImageIndex> = LazyLock::new(|| {
-    ImageIndex::parse(EMBEDDED_IMAGES).expect("bundled assets/images.toml must be valid")
-});
-
 #[derive(Debug, Deserialize)]
-struct ImagesFile {
-    #[serde(default)]
-    images: Vec<Image>,
+struct RawImage {
+    #[serde(rename = "type")]
+    variant: String,
+    #[serde(deserialize_with = "deserialize_size")]
+    size: u64,
+    device: String,
+    arch: String,
+    date: BuildDate,
+    link: String,
+}
+
+fn deserialize_size<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct SizeVisitor;
+
+    impl Visitor<'_> for SizeVisitor {
+        type Value = u64;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a non-negative integer or numeric string")
+        }
+
+        fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+            Ok(value)
+        }
+
+        fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+        where
+            E: de::Error,
+        {
+            value
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| E::invalid_value(de::Unexpected::Str(value), &self))
+        }
+    }
+
+    deserializer.deserialize_any(SizeVisitor)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,13 +134,24 @@ pub struct ImageIndex {
 }
 
 impl ImageIndex {
+    /// Parse a remote `images.json` document, skipping unsupported architectures.
     pub fn parse(document: &str) -> Result<Self, Error> {
-        let file: ImagesFile = toml::from_str(document)?;
-        Ok(Self::from(file.images))
-    }
-
-    pub fn embedded() -> &'static Self {
-        &EMBEDDED
+        let raw: Vec<RawImage> = serde_json::from_str(document)?;
+        let images: Vec<Image> = raw
+            .into_iter()
+            .filter_map(|entry| {
+                let arch = Arch::parse(&entry.arch)?;
+                Some(Image {
+                    arch,
+                    device: entry.device,
+                    variant: entry.variant,
+                    size: entry.size,
+                    date: entry.date,
+                    link: entry.link,
+                })
+            })
+            .collect();
+        Ok(Self::from(images))
     }
 
     pub fn images(&self) -> &[Image] {
@@ -121,11 +159,11 @@ impl ImageIndex {
     }
 
     /// Images matching `(arch, soc)`, ordered newest-first.
-    pub fn images_for<'a>(
+    pub fn images_for<'a, 's>(
         &'a self,
         arch: Arch,
-        soc: &'a str,
-    ) -> impl Iterator<Item = &'a Image> + 'a {
+        soc: &'s str,
+    ) -> impl Iterator<Item = &'a Image> + use<'a, 's> {
         self.images
             .iter()
             .rev()
@@ -135,91 +173,66 @@ impl ImageIndex {
     /// Resolve the newest image matching `device` and `filter`.
     ///
     /// The device must match an image's device slug, or be a known device model
-    /// that maps to it; more than one match is an error.
+    /// that maps to it; more than one matching `(arch, device)` group is an error.
     pub fn resolve(
         &self,
         devices: &DeviceIndex,
         device: &str,
         filter: &ImageFilter<'_>,
     ) -> Result<&Image, Error> {
-        let (arch, slug) = self.select_device(devices, device, filter)?;
+        let mut matched: Option<&Image> = None;
+        let mut candidates: Vec<Candidate> = Vec::new();
 
-        self.images
-            .iter()
-            .rev()
-            .find(|image| image.arch == arch && image.device == slug && filter.matches(image))
-            .ok_or_else(|| no_image(device, filter))
-    }
-
-    /// The images matching `query`, newest last, with `query.latest` applied.
-    pub fn filter(&self, query: &ImageQuery<'_>) -> Vec<&Image> {
-        let matched = || self.images.iter().filter(|image| query.matches(image));
-
-        if !query.latest {
-            return matched().collect();
-        }
-
-        // Images are sorted by date within a device, so the newest match of a
-        // device is its last one.
-        let mut newest: BTreeMap<(Arch, &str), &Image> = BTreeMap::new();
-        for image in matched() {
-            newest
-                .entry((image.arch, image.device.as_str()))
-                .and_modify(|current| {
-                    if image.date > current.date {
-                        *current = image;
-                    }
-                })
-                .or_insert(image);
-        }
-
-        newest.into_values().collect()
-    }
-
-    fn select_device<'a>(
-        &'a self,
-        devices: &DeviceIndex,
-        requested: &str,
-        filter: &ImageFilter<'_>,
-    ) -> Result<(Arch, &'a str), Error> {
-        let mut groups: Vec<(Arch, &str)> = Vec::new();
         for image in &self.images {
-            if filter.arch.is_some_and(|arch| arch != image.arch) {
+            if !filter.matches(image) {
                 continue;
             }
 
-            let matches = image.device.eq_ignore_ascii_case(requested)
-                || devices.maps_to(requested, image.arch, &image.device);
-            if matches && groups.last() != Some(&(image.arch, image.device.as_str())) {
-                groups.push((image.arch, image.device.as_str()));
+            let device_matches = image.device.eq_ignore_ascii_case(device)
+                || devices.maps_to(device, image.arch, &image.device);
+            if !device_matches {
+                continue;
             }
+
+            if candidates
+                .last()
+                .is_none_or(|c| c.arch != image.arch || c.device != image.device)
+            {
+                candidates.push(Candidate {
+                    arch: image.arch,
+                    device: image.device.clone(),
+                });
+            }
+            matched = Some(image);
         }
 
-        match groups.as_slice() {
-            [] => Err(no_image(requested, filter)),
-            [group] => Ok(*group),
+        match candidates.len() {
+            0 => Err(Error::NoImage {
+                device: device.to_owned(),
+            }),
+            1 => Ok(matched.expect("matched image must exist when candidates is non-empty")),
             _ => Err(Error::Ambiguous {
-                device: requested.to_owned(),
-                candidates: groups
-                    .iter()
-                    .map(|(arch, slug)| Candidate {
-                        arch: *arch,
-                        device: (*slug).to_owned(),
-                    })
-                    .collect(),
+                device: device.to_owned(),
+                candidates,
             }),
         }
     }
 
-    pub fn to_toml(&self) -> Result<String, Error> {
-        #[derive(Serialize)]
-        struct Document<'a> {
-            images: &'a [Image],
+    /// The images matching `query`, newest last, with `query.latest` applied.
+    pub fn filter(&self, query: &ImageQuery<'_>) -> Vec<&Image> {
+        let mut results: Vec<&Image> = Vec::new();
+        for image in self.images.iter().filter(|image| query.matches(image)) {
+            if query.latest
+                && let Some(prev) = results.last_mut()
+                && prev.arch == image.arch
+                && prev.device == image.device
+            {
+                *prev = image;
+            } else {
+                results.push(image);
+            }
         }
-
-        Ok(toml::to_string_pretty(&Document {
-            images: &self.images,
-        })?)
+        results
     }
 }
 
@@ -232,58 +245,64 @@ impl From<Vec<Image>> for ImageIndex {
     }
 }
 
-fn no_image(device: &str, _filter: &ImageFilter<'_>) -> Error {
-    Error::NoImage {
-        device: device.to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::DeviceGroup;
 
-    const SAMPLE: &str = r#"
-        [[images]]
-        arch = "riscv"
-        device = "dp1000"
-        variant = "25-crimson-preview"
-        size = 3908305680
-        date = "20250625-030117"
-        link = "https://example.com/dp1000.tar.xz"
-
-        [[images]]
-        arch = "riscv"
-        device = "jh7110"
-        variant = "23-beige-preview"
-        size = 3010718680
-        date = "20240805-110418"
-        link = "https://example.com/jh7110-1.tar.xz"
-
-        [[images]]
-        arch = "riscv"
-        device = "jh7110"
-        variant = "25-crimson-preview"
-        size = 3652822392
-        date = "20250603-113217"
-        link = "https://example.com/jh7110-2.tar.xz"
-
-        [[images]]
-        arch = "arm64"
-        device = "generic"
-        variant = "25-crimson-immutable"
-        size = 5521922048
-        date = "20260805-185035"
-        link = "https://example.com/arm64.iso"
-    "#;
+    const SAMPLE: &str = r#"[
+        {
+            "type": "25-crimson-preview",
+            "size": "3908305680",
+            "device": "dp1000",
+            "arch": "riscv64",
+            "date": "20250625-030117",
+            "link": "https://example.com/dp1000.tar.xz"
+        },
+        {
+            "type": "23-beige-preview",
+            "size": 3010718680,
+            "device": "jh7110",
+            "arch": "riscv64",
+            "date": "20240805-110418",
+            "link": "https://example.com/jh7110-1.tar.xz"
+        },
+        {
+            "type": "25-crimson-preview",
+            "size": "3652822392",
+            "device": "jh7110",
+            "arch": "riscv64",
+            "date": "20250603-113217",
+            "link": "https://example.com/jh7110-2.tar.xz"
+        },
+        {
+            "type": "25-crimson-immutable",
+            "size": "5521922048",
+            "device": "generic",
+            "arch": "arm64",
+            "date": "20260805-185035",
+            "link": "https://example.com/arm64.iso"
+        },
+        {
+            "type": "23-beige-beta3",
+            "size": "4631502848",
+            "device": "generic",
+            "arch": "amd64",
+            "date": "20240326-111813",
+            "link": "https://example.com/amd64.iso"
+        },
+        {
+            "type": "23-beige-preview",
+            "size": "4005111808",
+            "device": "generic",
+            "arch": "loong64",
+            "date": "20240529-095702",
+            "link": "https://example.com/loong64.iso"
+        }
+    ]"#;
 
     #[test]
-    fn embedded_loads_and_is_non_empty() {
-        assert!(!ImageIndex::embedded().images().is_empty());
-    }
-
-    #[test]
-    fn parses_images_in_sorted_order() {
+    fn parses_images_in_sorted_order_and_skips_unsupported_arches() {
         let index = ImageIndex::parse(SAMPLE).unwrap();
         assert_eq!(index.images().len(), 4);
 
@@ -305,8 +324,23 @@ mod tests {
         let jh7110 = &index.images()[1];
         assert_eq!(jh7110.variant, "23-beige-preview");
         assert_eq!(jh7110.size, 3010718680);
-        assert_eq!(jh7110.date, "20240805-110418");
+        assert_eq!(jh7110.date.as_str(), "20240805-110418");
         assert_eq!(index.images()[2].variant, "25-crimson-preview");
+        assert_eq!(index.images()[2].size, 3652822392);
+    }
+
+    #[test]
+    fn rejects_invalid_json_or_non_numeric_size() {
+        assert!(matches!(
+            ImageIndex::parse("not json"),
+            Err(Error::ParseJson(_))
+        ));
+        assert!(matches!(
+            ImageIndex::parse(
+                r#"[{"type":"t","size":"abc","device":"k1","arch":"riscv64","date":"20250101-000000","link":"https://e/a"}]"#
+            ),
+            Err(Error::ParseJson(_))
+        ));
     }
 
     #[test]
@@ -343,22 +377,13 @@ mod tests {
         assert_eq!(links, ["https://e/old", "https://e/new", "https://e/arm"]);
     }
 
-    #[test]
-    fn to_toml_round_trips_canonical_layout() {
-        let index = ImageIndex::parse(SAMPLE).unwrap();
-        let rendered = index.to_toml().unwrap();
-
-        assert!(rendered.starts_with("[[images]]\narch = \"riscv\"\ndevice = "));
-        assert_eq!(ImageIndex::parse(&rendered).unwrap(), index);
-    }
-
     fn image(arch: Arch, device: &str, variant: &str, date: &str, link: &str) -> Image {
         Image {
             arch,
             device: device.to_owned(),
             variant: variant.to_owned(),
             size: 1,
-            date: date.to_owned(),
+            date: BuildDate::new(date),
             link: link.to_owned(),
         }
     }
@@ -397,7 +422,7 @@ mod tests {
         let resolved = index
             .resolve(&devices, "muse-pi", &ImageFilter::default())
             .unwrap();
-        assert_eq!(resolved.date, "20250101-000000");
+        assert_eq!(resolved.date.as_str(), "20250101-000000");
     }
 
     #[test]
@@ -437,30 +462,38 @@ mod tests {
         )]);
 
         let resolved = index
-            .resolve(&DeviceIndex::default(), "VISIONFIVE2", &ImageFilter::default())
+            .resolve(
+                &DeviceIndex::default(),
+                "VISIONFIVE2",
+                &ImageFilter::default(),
+            )
             .unwrap();
         assert_eq!(resolved.link, "https://e/vf2");
 
         assert!(matches!(
-            index.resolve(&DeviceIndex::default(), "visionfive-2", &ImageFilter::default()),
+            index.resolve(
+                &DeviceIndex::default(),
+                "visionfive-2",
+                &ImageFilter::default()
+            ),
             Err(Error::NoImage { .. })
         ));
     }
 
     #[test]
-    fn narrows_ambiguous_match_with_arch() {
+    fn narrows_ambiguous_match_with_arch_or_variant() {
         let index = ImageIndex::from(vec![
             image(
                 Arch::Riscv,
                 "generic",
-                "v",
+                "23-beige-preview",
                 "20240101-000000",
                 "https://e/rv",
             ),
             image(
                 Arch::Arm64,
                 "generic",
-                "v",
+                "25-crimson-immutable",
                 "20250101-000000",
                 "https://e/arm",
             ),
@@ -472,13 +505,25 @@ mod tests {
             Err(Error::Ambiguous { candidates, .. }) if candidates.len() == 2
         ));
 
-        let scoped = ImageFilter {
+        let by_arch = ImageFilter {
             arch: Some(Arch::Arm64),
             ..ImageFilter::default()
         };
         assert_eq!(
-            index.resolve(&devices, "generic", &scoped).unwrap().link,
+            index.resolve(&devices, "generic", &by_arch).unwrap().link,
             "https://e/arm"
+        );
+
+        let by_variant = ImageFilter {
+            variant: Some("beige"),
+            ..ImageFilter::default()
+        };
+        assert_eq!(
+            index
+                .resolve(&devices, "generic", &by_variant)
+                .unwrap()
+                .link,
+            "https://e/rv"
         );
     }
 

@@ -161,10 +161,9 @@ mod tests {
         assert_eq!(SectorSize::Bytes4096.to_string(), "4096");
         assert!(SectorSize::from_str("1024").is_err());
 
-        let defaulted: FlashPlan = serde_json::from_str(
-            r#"{"via":"dd-whole","target":"/dev/sdb","artifacts":[]}"#,
-        )
-        .unwrap();
+        let defaulted: FlashPlan =
+            serde_json::from_str(r#"{"via":"dd-whole","target":"/dev/sdb","artifacts":[]}"#)
+                .unwrap();
         assert_eq!(defaulted.sector_size, SectorSize::Bytes512);
 
         assert!(

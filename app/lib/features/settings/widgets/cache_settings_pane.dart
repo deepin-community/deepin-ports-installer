@@ -22,16 +22,19 @@ class CacheSettingsPane extends ConsumerStatefulWidget {
 class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
   bool _isBusy = false;
   bool _isClearing = false;
+  bool _isRefreshingManifest = false;
   _Feedback? _feedback;
 
   Future<void> _runAction(
     Future<_Feedback?> Function() action, {
     bool clearing = false,
+    bool refreshingManifest = false,
   }) async {
     if (_isBusy) return;
     setState(() {
       _isBusy = true;
       _isClearing = clearing;
+      _isRefreshingManifest = refreshingManifest;
       _feedback = null;
     });
     try {
@@ -44,6 +47,7 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
         setState(() {
           _isBusy = false;
           _isClearing = false;
+          _isRefreshingManifest = false;
         });
       }
     }
@@ -112,11 +116,23 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
     });
   }
 
+  Future<void> _refreshManifest() {
+    return _runAction(refreshingManifest: true, () async {
+      final result = await ref.read(manifestProvider.notifier).refresh();
+      if (!mounted) return null;
+      return result.fold(
+        (_) => (message: context.l10n.manifestUpdatedMessage, isError: false),
+        (err) => (message: err.message, isError: true),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
     final asyncInfo = ref.watch(cacheInfoProvider);
+    final asyncManifest = ref.watch(manifestProvider);
     final isFlashing = ref.watch(
       flashProvider.select((s) => s?.phase.isActive ?? false),
     );
@@ -156,6 +172,13 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
         final usageText = info.isEmpty
             ? l10n.cacheEmptyStatus
             : l10n.cacheSizeSummary(info.formattedSize, info.fileCount.toInt());
+        final manifestState = asyncManifest.asData?.value;
+        final manifestStatusText = switch (manifestState) {
+          ManifestReady(:final imageCount) => l10n.manifestImageCountSummary(
+            imageCount,
+          ),
+          _ => l10n.manifestNotLoadedStatus,
+        };
 
         return LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
@@ -232,6 +255,64 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
                                   ),
                                 )
                               : const Icon(Icons.delete_outline_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Text(
+                          l10n.manifestSectionLabel,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: palette.textStrong,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        HelpBubbleIcon(message: l10n.manifestDescription),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            manifestStatusText,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: canMutate ? _refreshManifest : null,
+                          tooltip: _isRefreshingManifest
+                              ? l10n.refreshingManifestLabel
+                              : l10n.refreshManifestLabel,
+                          iconSize: 16,
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints.tightFor(
+                            width: 28,
+                            height: 28,
+                          ),
+                          style: IconButton.styleFrom(
+                            foregroundColor: palette.primaryText,
+                            disabledForegroundColor: palette.textFaint,
+                            hoverColor: palette.primary.withValues(alpha: 0.08),
+                            shape: const RoundedRectangleBorder(),
+                          ),
+                          icon: _isRefreshingManifest
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: palette.primaryText,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh_rounded),
                         ),
                       ],
                     ),

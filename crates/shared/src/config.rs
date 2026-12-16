@@ -64,8 +64,12 @@ fn project_dirs() -> Result<ProjectDirs, Error> {
     ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION).ok_or(Error::ProjectDirs)
 }
 
+pub fn config_dir() -> Result<PathBuf, Error> {
+    Ok(project_dirs()?.config_dir().to_path_buf())
+}
+
 pub fn config_path() -> Result<PathBuf, Error> {
-    Ok(project_dirs()?.config_dir().join(CONFIG_FILE_NAME))
+    Ok(config_dir()?.join(CONFIG_FILE_NAME))
 }
 
 pub fn default_cache_dir() -> Result<PathBuf, Error> {

@@ -37,13 +37,28 @@ impl Drop for CancelOnDrop {
 pub async fn prepare<F>(
     image: &Path,
     options: &PrepareOptions,
-    mut progress: F,
+    progress: F,
 ) -> Result<Prepared, Error>
 where
     F: FnMut(Progress),
 {
+    prepare_until(image, options, std::future::pending(), progress).await
+}
+
+/// Like [`prepare`], but stops cleanly and awaits worker cleanup when `cancel_signal` resolves.
+pub async fn prepare_until<F, C>(
+    image: &Path,
+    options: &PrepareOptions,
+    cancel_signal: C,
+    mut progress: F,
+) -> Result<Prepared, Error>
+where
+    F: FnMut(Progress),
+    C: std::future::Future<Output = ()>,
+{
     let cancel = Arc::new(AtomicBool::new(false));
     let guard = CancelOnDrop(Arc::clone(&cancel));
+    let worker_cancel = Arc::clone(&cancel);
     let image = image.to_path_buf();
     let options = *options;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -52,8 +67,8 @@ where
         let mut emit = |report| {
             let _ = tx.send(report);
         };
-        let result = Inputs::load(&image, &options, &cancel, &mut emit)
-            .and_then(|inputs| inputs.into_prepared(&image, &options, &cancel, emit));
+        let result = Inputs::load(&image, &options, &worker_cancel, &mut emit)
+            .and_then(|inputs| inputs.into_prepared(&image, &options, &worker_cancel, emit));
         if let Err(ref err) = result
             && err.is_corrupted()
             && let Some(archive) = Archive::new(&image)
@@ -63,9 +78,21 @@ where
         result
     });
 
-    while let Some(report) = rx.recv().await {
-        progress(report);
+    tokio::pin!(cancel_signal);
+    loop {
+        tokio::select! {
+            biased;
+            () = &mut cancel_signal => {
+                cancel.store(true, Ordering::Release);
+                break;
+            }
+            report = rx.recv() => match report {
+                Some(report) => progress(report),
+                None => break,
+            }
+        }
     }
+    drop(rx);
 
     let result = match handle.await {
         Ok(result) => result,
@@ -207,9 +234,7 @@ impl Inputs {
                 });
             }
         }
-        artifacts.sort_by(|left, right| {
-            (left.role.rank(), &left.path).cmp(&(right.role.rank(), &right.path))
-        });
+        artifacts.sort_by(|left, right| (left.role, &left.path).cmp(&(right.role, &right.path)));
         Ok(artifacts)
     }
 
@@ -236,11 +261,12 @@ impl Inputs {
         let mut targets = Vec::with_capacity(artifacts.len());
         let mut total = 0u64;
         for artifact in artifacts {
-            let expected = checksum::find_digest(&self.manifests, &artifact.path).ok_or_else(|| {
-                Error::Unverified {
-                    path: artifact.path.clone(),
-                }
-            })?;
+            let expected =
+                checksum::find_digest(&self.manifests, &artifact.path).ok_or_else(|| {
+                    Error::Unverified {
+                        path: artifact.path.clone(),
+                    }
+                })?;
             total += artifact.size;
             targets.push((artifact, expected));
         }

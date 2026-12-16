@@ -1,55 +1,87 @@
 mod reporter;
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use shared::Amount;
 use shared::catalog::{Arch, FlashVia, ImageFilter, Role};
 use shared::fetch::{self, DownloadOptions};
 use shared::flash::{self, Error, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
-use tokio::sync::watch;
+use tokio::sync::Notify;
 
 use crate::api::flash::{FlashEventDto, FlashPhaseDto, FlashRequestDto};
 use reporter::{Reporter, build_steps};
 
-static ACTIVE_FLASH: Mutex<Option<watch::Sender<bool>>> = Mutex::new(None);
+const IDLE: u8 = 0;
+const RUNNING: u8 = 1;
+const CANCELLING: u8 = 2;
 
-struct ActiveFlashGuard(watch::Sender<bool>);
+static FLASH_STATE: AtomicU8 = AtomicU8::new(IDLE);
+static CANCEL_NOTIFY: Notify = Notify::const_new();
+
+struct ActiveFlashGuard;
 
 impl ActiveFlashGuard {
-    fn register(cancel: &watch::Sender<bool>) -> Self {
-        if let Ok(mut slot) = ACTIVE_FLASH.lock() {
-            *slot = Some(cancel.clone());
-        }
-        Self(cancel.clone())
+    fn try_acquire() -> Result<Self, RunError> {
+        FLASH_STATE
+            .compare_exchange(IDLE, RUNNING, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| Self)
+            .map_err(|_| {
+                RunError::Failed("another flash operation is already in progress".to_owned())
+            })
     }
 }
 
 impl Drop for ActiveFlashGuard {
     fn drop(&mut self) {
-        if let Ok(mut slot) = ACTIVE_FLASH.lock()
-            && slot.as_ref().is_some_and(|active| active.same_channel(&self.0))
-        {
-            *slot = None;
-        }
+        FLASH_STATE.store(IDLE, Ordering::Release);
     }
 }
 
 pub(crate) fn is_active() -> bool {
-    ACTIVE_FLASH
-        .lock()
-        .map(|slot| slot.is_some())
-        .unwrap_or(false)
+    FLASH_STATE.load(Ordering::Acquire) != IDLE
+}
+
+fn is_cancelling() -> bool {
+    FLASH_STATE.load(Ordering::Acquire) == CANCELLING
 }
 
 pub(crate) fn cancel() -> bool {
-    if let Ok(slot) = ACTIVE_FLASH.lock()
-        && let Some(active) = slot.as_ref()
-    {
-        active.send_replace(true);
-        return true;
+    match FLASH_STATE.compare_exchange(RUNNING, CANCELLING, Ordering::AcqRel, Ordering::Acquire) {
+        Ok(_) => {
+            CANCEL_NOTIFY.notify_waiters();
+            true
+        }
+        Err(CANCELLING) => true,
+        Err(_) => false,
     }
-    false
+}
+
+async fn wait_cancel() {
+    loop {
+        let notified = CANCEL_NOTIFY.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if is_cancelling() {
+            return;
+        }
+        notified.await;
+    }
+}
+
+async fn run_cancellable<T>(fut: impl Future<Output = T>) -> Result<T, RunError> {
+    tokio::select! {
+        biased;
+        () = wait_cancel() => Err(RunError::Cancelled),
+        res = fut => {
+            if is_cancelling() {
+                Err(RunError::Cancelled)
+            } else {
+                Ok(res)
+            }
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -58,15 +90,94 @@ pub(crate) enum RunError {
     Failed(String),
 }
 
+fn fail(err: &dyn std::error::Error) -> RunError {
+    RunError::Failed(shared::format_error_chain(err))
+}
+
+enum ImageInput {
+    None,
+    Local {
+        path: PathBuf,
+        source: Source,
+    },
+    Remote {
+        source: Source,
+        cache_path: PathBuf,
+        needs_download: bool,
+    },
+}
+
+impl ImageInput {
+    fn resolve(
+        needs_image: bool,
+        raw_source: &str,
+        filter: &ImageFilter<'_>,
+    ) -> Result<Self, RunError> {
+        if !needs_image {
+            return Ok(Self::None);
+        }
+
+        if Source::is_local_path(raw_source) {
+            let path = PathBuf::from(raw_source);
+            let source = Source::resolve_local(path.clone(), filter).map_err(|e| fail(&e))?;
+            return Ok(Self::Local { path, source });
+        }
+
+        let index = crate::api::catalog::current_image_index().map_err(RunError::Failed)?;
+        let source = Source::resolve(&index, raw_source, filter).map_err(|e| fail(&e))?;
+        let cache_path = source.cache_path().map_err(|e| fail(&e))?;
+        let needs_download = !cache_path.is_file();
+
+        Ok(Self::Remote {
+            source,
+            cache_path,
+            needs_download,
+        })
+    }
+
+    fn source(&self) -> Option<&Source> {
+        match self {
+            Self::None => None,
+            Self::Local { source, .. } | Self::Remote { source, .. } => Some(source),
+        }
+    }
+
+    fn image_path(&self) -> Option<&Path> {
+        match self {
+            Self::None => None,
+            Self::Local { path, .. } => Some(path),
+            Self::Remote { cache_path, .. } => Some(cache_path),
+        }
+    }
+
+    fn needs_download(&self) -> bool {
+        matches!(
+            self,
+            Self::Remote {
+                needs_download: true,
+                ..
+            }
+        )
+    }
+
+    fn remote(&self) -> Option<(&shared::flash::RemoteSource, &Path, bool)> {
+        match self {
+            Self::Remote {
+                source: Source::Remote(remote),
+                cache_path,
+                needs_download,
+            } => Some((remote, cache_path, *needs_download)),
+            _ => None,
+        }
+    }
+}
+
 struct FlashJob {
-    source: Source,
-    downloaded: PathBuf,
+    input: ImageInput,
     extras: Vec<(Role, PathBuf)>,
     via: Option<FlashVia>,
     sector_size: Option<SectorSize>,
     target: PathBuf,
-    needs_image: bool,
-    needs_download: bool,
     skip_verify: bool,
 }
 
@@ -79,51 +190,71 @@ impl FlashJob {
         let arch = request.arch.map(Arch::from);
         let filter = ImageFilter {
             arch,
-            variant: request.variant.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-            date: request.date.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            variant: request
+                .variant
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+            date: request
+                .date
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
         };
-        let source = Source::resolve(&request.source, &filter)
-            .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))?;
-        let downloaded = source
-            .cache_path()
-            .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))?;
-
         let via = request.via.map(FlashVia::from);
+        let input = ImageInput::resolve(
+            via.is_none_or(FlashVia::needs_image),
+            &request.source,
+            &filter,
+        )?;
+
         let sector_size = request
             .sector_size
             .map(SectorSize::try_from)
             .transpose()
             .map_err(|e| RunError::Failed(e.to_string()))?;
-        let extras = request
+        let extras: Vec<(Role, PathBuf)> = request
             .extras
             .into_iter()
             .map(|extra| (Role::from(extra.role), PathBuf::from(extra.path)))
             .collect();
+        let target = PathBuf::from(request.target);
 
-        let needs_image = via.is_none_or(FlashVia::needs_image);
-        let needs_download =
-            needs_image && matches!(source, Source::Remote(_)) && !downloaded.is_file();
+        PlanRequest {
+            source: input.source(),
+            prepared: &Prepared::default(),
+            extras: &extras,
+            via,
+            target: &target,
+            sector_size,
+        }
+        .validate_preconditions()
+        .map_err(|e| fail(&e))?;
 
         Ok(Self {
-            source,
-            downloaded,
+            input,
             extras,
             via,
             sector_size,
-            target: PathBuf::from(request.target),
-            needs_image,
-            needs_download,
+            target,
             skip_verify: request.skip_verify,
+        })
+    }
+
+    fn resolved_via(&self) -> Option<FlashVia> {
+        self.via.or_else(|| {
+            self.input
+                .remote()
+                .and_then(|(remote, _, _)| remote.flash_via.first().copied())
         })
     }
 
     fn initial_steps(&self) -> Vec<FlashPhaseDto> {
         build_steps(
-            &self.downloaded,
-            self.needs_image,
-            self.needs_download,
+            self.input.image_path(),
+            self.input.needs_download(),
             self.skip_verify,
-            self.via,
+            self.resolved_via(),
         )
     }
 
@@ -132,32 +263,38 @@ impl FlashJob {
         reporter: &mut Reporter<F>,
     ) -> Result<(), RunError> {
         reporter.emit(FlashPhaseDto::Preparing, Amount::default());
-        tokio::task::yield_now().await;
+        run_cancellable(tokio::task::yield_now()).await?;
 
-        if self.needs_download
-            && let Source::Remote(remote) = &self.source
-        {
+        if let Some((remote, cache_path, true)) = self.input.remote() {
             let expected_size = (remote.image.size > 0).then_some(remote.image.size);
             reporter.emit(FlashPhaseDto::Downloading, Amount::new(0, expected_size));
             let options = DownloadOptions {
                 expected_size,
                 force: false,
             };
-            match fetch::download(&remote.image.link, &self.downloaded, options, |amount| {
-                reporter.emit(FlashPhaseDto::Downloading, amount);
-            })
-            .await
+            match run_cancellable(fetch::download(
+                &remote.image.link,
+                cache_path,
+                options,
+                |amount| {
+                    reporter.emit(FlashPhaseDto::Downloading, amount);
+                },
+            ))
+            .await?
             {
                 Ok(()) | Err(fetch::Error::AlreadyExists { .. }) => {}
-                Err(e) => return Err(RunError::Failed(shared::format_error_chain(&e))),
+                Err(e) => return Err(fail(&e)),
             }
         }
 
-        let is_local = matches!(self.source, Source::Local { .. });
-        let prepared = if self.needs_image {
-            prepare_image(&self.downloaded, is_local, self.skip_verify, reporter).await?
-        } else {
-            Prepared::default()
+        let prepared = match &self.input {
+            ImageInput::None => Prepared::default(),
+            ImageInput::Local { path, .. } => {
+                prepare_image(path, true, self.skip_verify, reporter).await?
+            }
+            ImageInput::Remote { cache_path, .. } => {
+                prepare_image(cache_path, false, self.skip_verify, reporter).await?
+            }
         };
 
         if !prepared.verified {
@@ -165,7 +302,7 @@ impl FlashJob {
         }
 
         let plan = PlanRequest {
-            source: &self.source,
+            source: self.input.source(),
             prepared: &prepared,
             extras: &self.extras,
             via: self.via,
@@ -173,52 +310,51 @@ impl FlashJob {
             sector_size: self.sector_size,
         }
         .build()
-        .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))?;
+        .map_err(|e| fail(&e))?;
 
-        match plan
-            .execute(|progress| reporter.flash_progress(progress))
-            .await
-        {
+        match run_cancellable(plan.execute(|progress| reporter.flash_progress(progress))).await? {
             Ok(()) => {
                 reporter.emit(FlashPhaseDto::Completed, Amount::new(1, Some(1)));
                 Ok(())
             }
-            Err(err) => Err(RunError::Failed(shared::format_error_chain(&err))),
+            Err(err) => Err(fail(&err)),
         }
     }
 }
 
-pub(crate) fn run<F: FnMut(FlashEventDto) -> bool>(
+pub(crate) async fn run<F: FnMut(FlashEventDto) -> bool>(
     request: FlashRequestDto,
     mut emit: F,
 ) -> Result<(), RunError> {
-    let (cancel_tx, mut cancel_rx) = watch::channel(false);
-    let _guard = ActiveFlashGuard::register(&cancel_tx);
+    let _guard = ActiveFlashGuard::try_acquire()?;
 
     let job = FlashJob::from_request(request)?;
     let mut reporter = Reporter::new(job.initial_steps(), |event| {
         if !emit(event) {
-            cancel_tx.send_replace(true);
+            cancel();
         }
     });
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| RunError::Failed(format!("failed to start async runtime: {e}")))?;
 
-    let outcome = runtime.block_on(async {
-        tokio::select! {
-            biased;
-            _ = cancel_rx.wait_for(|&cancelled| cancelled) => Err(RunError::Cancelled),
-            res = job.execute(&mut reporter) => res,
-        }
-    });
-    drop(runtime);
-
+    let outcome = job.execute(&mut reporter).await;
     if matches!(outcome, Err(RunError::Cancelled)) {
         reporter.emit_cancelled();
     }
     outcome
+}
+
+async fn run_prepare<F: FnMut(FlashEventDto)>(
+    image: &Path,
+    options: &PrepareOptions,
+    reporter: &mut Reporter<F>,
+) -> Result<Result<Prepared, Error>, RunError> {
+    let result = flash::prepare_until(image, options, wait_cancel(), |p| {
+        reporter.flash_progress(p);
+    })
+    .await;
+    if is_cancelling() || result.as_ref().is_err_and(Error::is_cancelled) {
+        return Err(RunError::Cancelled);
+    }
+    Ok(result)
 }
 
 async fn prepare_image<F: FnMut(FlashEventDto)>(
@@ -231,7 +367,7 @@ async fn prepare_image<F: FnMut(FlashEventDto)>(
         force: false,
         skip_verify,
     };
-    match flash::prepare(image, &options, |p| reporter.flash_progress(p)).await {
+    match run_prepare(image, &options, reporter).await? {
         Ok(prepared) => Ok(prepared),
         Err(Error::Unverified { path }) if local => {
             log::warn!(
@@ -242,9 +378,9 @@ async fn prepare_image<F: FnMut(FlashEventDto)>(
                 force: false,
                 skip_verify: true,
             };
-            flash::prepare(image, &fallback, |p| reporter.flash_progress(p))
-                .await
-                .map_err(|e| RunError::Failed(shared::format_error_chain(&e)))
+            run_prepare(image, &fallback, reporter)
+                .await?
+                .map_err(|e| fail(&e))
         }
         Err(Error::Unverified { path }) => Err(RunError::Failed(format!(
             "`{}` is not covered by any checksum manifest; disable file checksum verification to continue",
@@ -256,9 +392,9 @@ async fn prepare_image<F: FnMut(FlashEventDto)>(
                 image.display()
             );
             evict_remote_cache(image);
-            Err(RunError::Failed(shared::format_error_chain(&e)))
+            Err(fail(&e))
         }
-        Err(e) => Err(RunError::Failed(shared::format_error_chain(&e))),
+        Err(e) => Err(fail(&e)),
     }
 }
 
@@ -275,53 +411,81 @@ fn evict_remote_cache(image: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Deref;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
-    #[test]
-    fn prepare_image_falls_back_when_local_unverified_but_rejects_online_and_mismatches() {
-        let dir = std::env::temp_dir().join(format!("bridge-flash-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+    static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("bridge-flash-{label}-{}-{id}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Deref for TempDir {
+        type Target = Path;
+
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn prepare_image_falls_back_when_local_unverified_but_rejects_online_and_mismatches() {
+        let dir = TempDir::new("prepare");
         let img = dir.join("disk.img");
         std::fs::write(&img, b"payload").unwrap();
 
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
         let mut reporter = Reporter::new(vec![FlashPhaseDto::Preparing], |_| {});
-        let local_ok = runtime
-            .block_on(prepare_image(&img, true, false, &mut reporter))
+        let local_ok = prepare_image(&img, true, false, &mut reporter)
+            .await
             .unwrap();
         assert!(!local_ok.verified);
 
-        let online_err = runtime
-            .block_on(prepare_image(&img, false, false, &mut reporter))
+        let online_err = prepare_image(&img, false, false, &mut reporter)
+            .await
             .unwrap_err();
         assert!(
             matches!(online_err, RunError::Failed(msg) if msg.contains("not covered by any checksum manifest"))
         );
         assert!(img.is_file());
 
-        std::fs::write(dir.join("disk.img.sha256sum"), format!("{}\n", "0".repeat(64))).unwrap();
-        let local_mismatch = runtime
-            .block_on(prepare_image(&img, true, false, &mut reporter))
+        std::fs::write(
+            dir.join("disk.img.sha256sum"),
+            format!("{}\n", "0".repeat(64)),
+        )
+        .unwrap();
+        let local_mismatch = prepare_image(&img, true, false, &mut reporter)
+            .await
             .unwrap_err();
         assert!(matches!(local_mismatch, RunError::Failed(msg) if msg.contains("sha256")));
         assert!(img.is_file());
 
-        let remote_mismatch = runtime
-            .block_on(prepare_image(&img, false, false, &mut reporter))
+        let remote_mismatch = prepare_image(&img, false, false, &mut reporter)
+            .await
             .unwrap_err();
         assert!(matches!(remote_mismatch, RunError::Failed(msg) if msg.contains("sha256")));
         assert!(!img.exists());
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn run_stops_cleanly_and_emits_cancelled() {
-        let dir = std::env::temp_dir().join(format!("bridge-flash-cancel-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+    #[tokio::test(flavor = "current_thread")]
+    async fn run_stops_cleanly_and_emits_cancelled() {
+        let dir = TempDir::new("cancel");
         let img = dir.join("disk.img");
         std::fs::write(&img, b"payload").unwrap();
 
@@ -344,7 +508,8 @@ mod tests {
             }
             events.push(ev);
             true
-        });
+        })
+        .await;
 
         assert_eq!(outcome, Err(RunError::Cancelled));
         assert_eq!(
@@ -352,29 +517,37 @@ mod tests {
             vec![FlashPhaseDto::Preparing, FlashPhaseDto::Cancelled]
         );
         assert!(!cancel());
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "current_thread")]
     async fn prepare_image_evicts_corrupted_remote_archive_but_keeps_local_archive() {
-        let dir = std::env::temp_dir().join(format!("bridge-flash-archive-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir::new("archive");
         let mut reporter = Reporter::new(vec![FlashPhaseDto::Preparing], |_| {});
 
         let corrupt_archive = dir.join("corrupt.tar.xz");
         std::fs::write(&corrupt_archive, b"not a valid xz archive").unwrap();
-        assert!(prepare_image(&corrupt_archive, true, false, &mut reporter).await.is_err());
+        assert!(
+            prepare_image(&corrupt_archive, true, false, &mut reporter)
+                .await
+                .is_err()
+        );
         assert!(corrupt_archive.is_file());
-        assert!(prepare_image(&corrupt_archive, false, false, &mut reporter).await.is_err());
+        assert!(
+            prepare_image(&corrupt_archive, false, false, &mut reporter)
+                .await
+                .is_err()
+        );
         assert!(!corrupt_archive.exists());
 
         let local_archive = dir.join("local.tar.xz");
         let local_dir = dir.join("local");
         std::fs::write(&local_archive, b"placeholder").unwrap();
         std::fs::create_dir_all(&local_dir).unwrap();
-        assert!(prepare_image(&local_archive, true, false, &mut reporter).await.is_err());
+        assert!(
+            prepare_image(&local_archive, true, false, &mut reporter)
+                .await
+                .is_err()
+        );
         assert!(local_archive.is_file());
         assert!(!local_dir.exists());
 
@@ -382,10 +555,12 @@ mod tests {
         let remote_dir = dir.join("remote");
         std::fs::write(&remote_archive, b"placeholder").unwrap();
         std::fs::create_dir_all(&remote_dir).unwrap();
-        assert!(prepare_image(&remote_archive, false, false, &mut reporter).await.is_err());
+        assert!(
+            prepare_image(&remote_archive, false, false, &mut reporter)
+                .await
+                .is_err()
+        );
         assert!(!remote_archive.exists());
         assert!(!remote_dir.exists());
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

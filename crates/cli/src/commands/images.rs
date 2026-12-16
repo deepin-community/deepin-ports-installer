@@ -1,9 +1,10 @@
 use anyhow::Result;
 use clap::Args;
 
-use shared::catalog::{ImageIndex, ImageQuery};
+use shared::catalog::ImageQuery;
 
 use crate::cli::{FormatArg, ImageFilterArgs};
+use crate::commands::manifest;
 use crate::render;
 
 #[derive(Debug, Args)]
@@ -19,12 +20,16 @@ pub struct ImagesArgs {
     #[arg(long)]
     pub latest: bool,
 
+    /// Refresh the cached remote image manifest before listing
+    #[arg(long)]
+    pub refresh: bool,
+
     #[command(flatten)]
     pub output: FormatArg,
 }
 
 pub fn run(args: ImagesArgs) -> Result<()> {
-    let index = ImageIndex::embedded();
+    let index = manifest::load(args.refresh)?;
     let matched = index.filter(&ImageQuery {
         device: args.device.as_deref(),
         filter: (&args.filters).into(),

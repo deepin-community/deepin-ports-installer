@@ -28,6 +28,20 @@ class RustInstallerCore {
     'uboot': ExtraRoleDto.uboot,
   };
 
+  AsyncAppResult<ManifestStatusDto> ensureManifest() {
+    return _runBridgeCall(
+      rust_catalog.ensureManifest,
+      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<ManifestStatusDto> refreshManifest() {
+    return _runBridgeCall(
+      rust_catalog.refreshManifest,
+      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
+    );
+  }
+
   AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() {
     return _runBridgeCall(
       rust_catalog.listDeviceGroups,

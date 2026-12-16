@@ -84,7 +84,11 @@ impl Row {
         device.mountpoints = rows
             .iter()
             .filter(|child| matches!(child.value("type"), Some("disk" | "part")))
-            .filter(|child| child.value("name").is_some_and(|child| child.starts_with(name)))
+            .filter(|child| {
+                child
+                    .value("name")
+                    .is_some_and(|child| child.starts_with(name))
+            })
             .filter_map(Self::mountpoint)
             .collect();
 

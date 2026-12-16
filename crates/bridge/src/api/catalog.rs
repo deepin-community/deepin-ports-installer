@@ -1,4 +1,7 @@
-use shared::catalog::{Arch, DeviceGroup, DeviceIndex, FlashVia, Image, ImageIndex, Role, date};
+use shared::catalog::{
+    Arch, DeviceGroup, DeviceIndex, ExtraSpec, FlashVia, Image, ImageIndex, Role,
+};
+use shared::manifest::{self, LoadedManifest};
 
 use crate::api::targets::TargetKindDto;
 
@@ -116,11 +119,11 @@ pub struct ExtraRequirementDto {
 }
 
 impl ExtraRequirementDto {
-    fn from_role(via: FlashVia, role: Role) -> Option<Self> {
+    fn from_spec(spec: ExtraSpec) -> Option<Self> {
         Some(Self {
-            role: ExtraRoleDto::from_role(role)?,
-            slug: role.as_str().to_owned(),
-            hint: role.file_hint(via)?.to_owned(),
+            role: ExtraRoleDto::from_role(spec.role)?,
+            slug: spec.role.as_str().to_owned(),
+            hint: spec.hint.to_owned(),
         })
     }
 }
@@ -138,8 +141,10 @@ pub struct FlashMethodDto {
 impl From<FlashVia> for FlashMethodDto {
     fn from(via: FlashVia) -> Self {
         let extras = via
-            .extra_roles()
-            .filter_map(|role| ExtraRequirementDto::from_role(via, role))
+            .extras()
+            .iter()
+            .copied()
+            .filter_map(ExtraRequirementDto::from_spec)
             .collect();
 
         Self {
@@ -190,10 +195,55 @@ impl From<&Image> for ImageDto {
         Self {
             variant: image.variant.clone(),
             size_bytes: image.size,
-            date: image.date.clone(),
-            formatted_date: date::format(&image.date),
+            date: image.date.to_string(),
+            formatted_date: image.date.formatted(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestStatusDto {
+    pub from_cache: bool,
+    pub image_count: u64,
+}
+
+pub(crate) fn current_image_index() -> Result<ImageIndex, String> {
+    manifest::load_required().map_err(|err| {
+        let msg = shared::format_error_chain(&err);
+        log::error!("failed to load cached image manifest: {msg}");
+        msg
+    })
+}
+
+fn manifest_status(
+    action: &str,
+    result: Result<LoadedManifest, manifest::Error>,
+) -> Result<ManifestStatusDto, String> {
+    let loaded = result.map_err(|err| {
+        let msg = shared::format_error_chain(&err);
+        log::error!("failed to {action}: {msg}");
+        msg
+    })?;
+
+    Ok(ManifestStatusDto {
+        from_cache: loaded.from_cache,
+        image_count: loaded.index.images().len() as u64,
+    })
+}
+
+pub async fn ensure_manifest() -> Result<ManifestStatusDto, String> {
+    if let Ok(Some(index)) = manifest::load_cached() {
+        return Ok(ManifestStatusDto {
+            from_cache: true,
+            image_count: index.images().len() as u64,
+        });
+    }
+
+    manifest_status("load image manifest", manifest::ensure().await)
+}
+
+pub async fn refresh_manifest() -> Result<ManifestStatusDto, String> {
+    manifest_status("refresh image manifest", manifest::refresh().await)
 }
 
 pub fn list_device_groups() -> Result<Vec<DeviceGroupDto>, String> {
@@ -205,7 +255,8 @@ pub fn list_device_groups() -> Result<Vec<DeviceGroupDto>, String> {
 }
 
 pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, String> {
-    Ok(ImageIndex::embedded()
+    let index = current_image_index()?;
+    Ok(index
         .images_for(Arch::from(arch), &soc)
         .map(ImageDto::from)
         .collect())
@@ -341,49 +392,5 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![ExtraRoleDto::Idbloader, ExtraRoleDto::Uboot]
         );
-    }
-
-    #[test]
-    fn lists_embedded_images_newest_first_for_every_device_group() {
-        let groups = list_device_groups().expect("embedded devices.toml should parse");
-        for group in &groups {
-            let images = list_images(group.arch, group.soc.clone())
-                .expect("embedded images.toml should parse");
-            assert!(
-                !images.is_empty(),
-                "expected at least one image for {:?}/{}",
-                group.arch,
-                group.soc
-            );
-            for window in images.windows(2) {
-                assert!(
-                    window[0].date >= window[1].date,
-                    "images for {:?}/{} should be newest first: {} < {}",
-                    group.arch,
-                    group.soc,
-                    window[0].date,
-                    window[1].date
-                );
-            }
-        }
-
-        let k1_images =
-            list_images(DeviceArchDto::Riscv, "k1".into()).expect("k1 images should load");
-        assert!(!k1_images.is_empty());
-
-        let jh7110_images =
-            list_images(DeviceArchDto::Riscv, "jh7110".into()).expect("jh7110 images should load");
-        assert!(jh7110_images.len() > 1);
-        assert!(
-            jh7110_images
-                .iter()
-                .any(|img| img.variant == "25-crimson-preview")
-        );
-        assert!(
-            jh7110_images
-                .iter()
-                .any(|img| img.variant == "23-beige-preview")
-        );
-        assert_eq!(jh7110_images[0].variant, "25-crimson-preview");
     }
 }

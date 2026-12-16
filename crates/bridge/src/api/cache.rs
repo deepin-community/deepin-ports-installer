@@ -61,8 +61,11 @@ pub fn get_cache_info() -> Result<CacheInfoDto, String> {
 
 pub fn set_cache_dir(path: String) -> Result<CacheInfoDto, String> {
     require_not_flashing("change cache directory")?;
-    map_cache_err("set cache directory", shared::cache::set_dir(Path::new(&path)))
-        .map(CacheInfoDto::from)
+    map_cache_err(
+        "set cache directory",
+        shared::cache::set_dir(Path::new(&path)),
+    )
+    .map(CacheInfoDto::from)
 }
 
 pub fn reset_cache_dir() -> Result<CacheInfoDto, String> {

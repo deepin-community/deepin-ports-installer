@@ -33,9 +33,6 @@ cd app && flutter gen-l10n
 
 # Riverpod providers -> app/lib/**/*.g.dart
 cd app && flutter pub run build_runner build
-
-# Online image manifest -> crates/shared/assets/images.toml
-cargo run -p manifest -- -o crates/shared/assets/images.toml
 ```
 
 ## Build & Test

@@ -163,41 +163,6 @@ void main() {
     ]);
   });
 
-  test(
-    'listImages loads embedded images.toml entries newest first via FFI',
-    () async {
-      final jh7110Images = (await core.listImages(
-        arch: DeviceArchDto.riscv,
-        soc: 'jh7110',
-      )).getOrThrow();
-      expect(jh7110Images.length, greaterThan(1));
-      expect(jh7110Images.first.variant, '25-crimson-preview');
-      expect(
-        jh7110Images.any((img) => img.variant == '23-beige-preview'),
-        isTrue,
-      );
-      for (var i = 0; i < jh7110Images.length; i++) {
-        final image = jh7110Images[i];
-        expect(image.variant, isNotEmpty);
-        expect(image.sizeBytes, greaterThan(BigInt.zero));
-        expect(image.date, isNotEmpty);
-        expect(image.formattedDate, contains('-'));
-        if (i > 0) {
-          expect(
-            jh7110Images[i - 1].date.compareTo(image.date),
-            greaterThanOrEqualTo(0),
-          );
-        }
-      }
-
-      final k1Images = (await core.listImages(
-        arch: DeviceArchDto.riscv,
-        soc: 'k1',
-      )).getOrThrow();
-      expect(k1Images, isNotEmpty);
-    },
-  );
-
   test('listTargets scans real local block and USB targets via FFI', () async {
     final flashable = (await core.listTargets()).getOrThrow();
 

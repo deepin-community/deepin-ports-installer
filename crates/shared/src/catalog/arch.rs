@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 #[serde(rename_all = "lowercase")]
 pub enum Arch {
+    #[serde(alias = "riscv64")]
+    #[cfg_attr(feature = "cli", value(alias = "riscv64"))]
     Riscv,
     Arm64,
 }
@@ -18,6 +20,14 @@ impl Arch {
         match self {
             Arch::Riscv => "riscv",
             Arch::Arm64 => "arm64",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "riscv" | "riscv64" => Some(Self::Riscv),
+            "arm64" => Some(Self::Arm64),
+            _ => None,
         }
     }
 }

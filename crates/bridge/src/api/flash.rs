@@ -46,8 +46,8 @@ pub fn cancel_flash() -> bool {
     crate::flash::cancel()
 }
 
-pub fn flash(request: FlashRequestDto, sink: StreamSink<FlashEventDto>) {
-    match crate::flash::run(request, |event| sink.add(event).is_ok()) {
+pub async fn flash(request: FlashRequestDto, sink: StreamSink<FlashEventDto>) {
+    match crate::flash::run(request, |event| sink.add(event).is_ok()).await {
         Ok(()) => {}
         Err(crate::flash::RunError::Cancelled) => {
             log::info!("flash cancelled");

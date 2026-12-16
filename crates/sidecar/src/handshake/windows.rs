@@ -93,10 +93,7 @@ mod tests {
             .unwrap();
 
         runtime.block_on(async {
-            let pipe_name = format!(
-                r"\\.\pipe\deepin-ports-sidecar-test-{}",
-                std::process::id()
-            );
+            let pipe_name = format!(r"\\.\pipe\deepin-ports-sidecar-test-{}", std::process::id());
             let mut server = ServerOptions::new()
                 .first_pipe_instance(true)
                 .max_instances(1)

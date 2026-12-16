@@ -1,40 +1,49 @@
-//! Parsing, comparing and formatting of image build dates.
-//!
-//! Build dates are embedded in file names as `YYYYMMDD-HHMMSS`; filters may pass
-//! only the `YYYYMMDD` day, possibly with separators such as `2025-06-25`.
+//! Image build timestamp value type (`YYYYMMDD-HHMMSS`).
 
-pub fn is_day(token: &str) -> bool {
-    token.len() == 8 && token.starts_with("20") && token.bytes().all(|byte| byte.is_ascii_digit())
-}
+use std::fmt;
 
-pub fn is_time(token: &str) -> bool {
-    token.len() == 6 && token.bytes().all(|byte| byte.is_ascii_digit())
-}
+use serde::{Deserialize, Serialize};
 
-pub fn from_stem(stem: &str) -> Option<String> {
-    let tokens: Vec<&str> = stem.split('-').collect();
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct BuildDate(String);
 
-    tokens.windows(2).find_map(|pair| {
-        let time = pair[1].split('_').next().unwrap_or(pair[1]);
-        (is_day(pair[0]) && is_time(time)).then(|| format!("{}-{time}", pair[0]))
-    })
-}
+impl BuildDate {
+    pub fn new(raw: impl Into<String>) -> Self {
+        Self(raw.into())
+    }
 
-fn digits(date: &str) -> String {
-    date.bytes()
-        .filter(|byte| byte.is_ascii_digit())
-        .map(char::from)
-        .collect()
-}
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 
-pub fn is_on_day(date: &str, day: &str) -> bool {
-    digits(date).starts_with(&digits(day))
-}
+    pub fn matches_day(&self, day: &str) -> bool {
+        let mut self_digits = self.0.bytes().filter(u8::is_ascii_digit);
+        for d in day.bytes().filter(u8::is_ascii_digit) {
+            if self_digits.next() != Some(d) {
+                return false;
+            }
+        }
+        true
+    }
 
-/// Render `date` as `2025-06-25 03:01:17` when it holds a full timestamp.
-pub fn format(date: &str) -> String {
-    let digits = digits(date);
-    if digits.len() == 14 {
+    /// Render as `2025-06-25 03:01:17` when holding a 14-digit timestamp.
+    pub fn formatted(&self) -> String {
+        let mut buf = [0u8; 14];
+        let mut len = 0usize;
+        for byte in self.0.bytes().filter(u8::is_ascii_digit) {
+            if len == buf.len() {
+                return self.0.clone();
+            }
+            buf[len] = byte;
+            len += 1;
+        }
+
+        if len != buf.len() {
+            return self.0.clone();
+        }
+
+        let digits = std::str::from_utf8(&buf).expect("ASCII digits are valid UTF-8");
         format!(
             "{}-{}-{} {}:{}:{}",
             &digits[0..4],
@@ -44,8 +53,30 @@ pub fn format(date: &str) -> String {
             &digits[10..12],
             &digits[12..14]
         )
-    } else {
-        date.to_owned()
+    }
+}
+
+impl From<String> for BuildDate {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&str> for BuildDate {
+    fn from(value: &str) -> Self {
+        Self(value.to_owned())
+    }
+}
+
+impl AsRef<str> for BuildDate {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for BuildDate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
@@ -54,41 +85,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn days_and_times_are_recognized() {
-        assert!(is_day("20250625"));
-        assert!(!is_day("2025062"));
-        assert!(!is_day("19990625"));
-        assert!(!is_day("2025062a"));
-
-        assert!(is_time("030117"));
-        assert!(!is_time("03011"));
-        assert!(!is_time("03011a"));
+    fn matches_day_ignoring_separators_and_time() {
+        let date = BuildDate::new("20250625-030117");
+        assert!(date.matches_day(""));
+        assert!(date.matches_day("20250625"));
+        assert!(date.matches_day("2025-06-25"));
+        assert!(!date.matches_day("20250626"));
     }
 
     #[test]
-    fn timestamps_are_extracted_from_stems() {
+    fn formats_full_timestamps_and_preserves_other_values() {
         assert_eq!(
-            from_stem("deepin-25-crimson-preview-riscv64-jh7110-20250625-030117"),
-            Some("20250625-030117".to_owned())
+            BuildDate::new("20250625-030117").formatted(),
+            "2025-06-25 03:01:17"
         );
-        assert_eq!(
-            from_stem("deepin-25-crimson-preview-riscv64-jh7110-20250806-180508_kernel-6.7"),
-            Some("20250806-180508".to_owned())
-        );
-        assert_eq!(from_stem("deepin-no-date"), None);
-    }
-
-    #[test]
-    fn days_match_ignoring_separators_and_time() {
-        assert!(is_on_day("20250625-030117", "20250625"));
-        assert!(is_on_day("20250625-030117", "2025-06-25"));
-        assert!(!is_on_day("20250625-030117", "20250626"));
-    }
-
-    #[test]
-    fn full_timestamps_are_made_readable() {
-        assert_eq!(format("20250625-030117"), "2025-06-25 03:01:17");
-        assert_eq!(format("2025-06-25"), "2025-06-25");
-        assert_eq!(format("unknown"), "unknown");
+        assert_eq!(BuildDate::new("2025-06-25").formatted(), "2025-06-25");
+        assert_eq!(BuildDate::new("unknown").formatted(), "unknown");
     }
 }

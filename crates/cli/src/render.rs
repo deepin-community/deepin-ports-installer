@@ -10,6 +10,7 @@ use serde::{Serialize, ser};
 use shared::Amount;
 use shared::cache::CacheInfo;
 use shared::catalog::{DeviceGroup, Image};
+use shared::manifest::ManifestInfo;
 use shared::targets::Target;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
@@ -103,7 +104,10 @@ pub fn cache_info(info: &CacheInfo, format: OutputFormat) -> Result<()> {
         OutputFormat::Toml => print_document(&toml::to_string_pretty(info)?),
         OutputFormat::Table => {
             let rows = vec![
-                vec!["Cache directory".to_owned(), info.cache_dir.display().to_string()],
+                vec![
+                    "Cache directory".to_owned(),
+                    info.cache_dir.display().to_string(),
+                ],
                 vec![
                     "Default directory".to_owned(),
                     info.default_cache_dir.display().to_string(),
@@ -122,6 +126,27 @@ pub fn cache_info(info: &CacheInfo, format: OutputFormat) -> Result<()> {
                     format_size(info.size_bytes, BINARY.decimal_places(1)),
                 ],
                 vec!["Cached files".to_owned(), info.file_count.to_string()],
+            ];
+            print_table(&["Field", "Value"], &rows);
+            Ok(())
+        }
+    }
+}
+
+pub fn manifest_info(info: &ManifestInfo, format: OutputFormat) -> Result<()> {
+    match format {
+        OutputFormat::Json => print_document(&serde_json::to_string_pretty(info)?),
+        OutputFormat::Toml => print_document(&toml::to_string_pretty(info)?),
+        OutputFormat::Table => {
+            let rows = vec![
+                vec!["Source URL".to_owned(), info.url.clone()],
+                vec!["Cache file".to_owned(), info.path.display().to_string()],
+                vec!["Cached".to_owned(), yes_no(info.cached)],
+                vec!["Images".to_owned(), info.image_count.to_string()],
+                vec![
+                    "Size".to_owned(),
+                    format_size(info.size_bytes, BINARY.decimal_places(1)),
+                ],
             ];
             print_table(&["Field", "Value"], &rows);
             Ok(())
@@ -155,7 +180,7 @@ fn image_row(image: &Image) -> Vec<String> {
         image.arch.to_string(),
         image.device.clone(),
         image.variant.clone(),
-        image.date.clone(),
+        image.date.to_string(),
         format_size(image.size, BINARY.decimal_places(1)),
     ]
 }

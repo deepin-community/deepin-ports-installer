@@ -208,7 +208,10 @@ mod tests {
             ),
             "DEEPIN SanDisk Ultra USB"
         );
-        assert_eq!(join_words(&[None, None, Some("  ")], "/dev/sdb"), "/dev/sdb");
+        assert_eq!(
+            join_words(&[None, None, Some("  ")], "/dev/sdb"),
+            "/dev/sdb"
+        );
         assert_eq!(join_words(&[None, Some(""), None], "/dev/sda"), "/dev/sda");
     }
 
@@ -222,7 +225,10 @@ mod tests {
             "/dev/zram1",
             "/dev/nbd0",
         ] {
-            assert!(is_ignored(Path::new(ignored)), "{ignored} should be ignored");
+            assert!(
+                is_ignored(Path::new(ignored)),
+                "{ignored} should be ignored"
+            );
             assert!(Device::new(ignored).is_none());
         }
 

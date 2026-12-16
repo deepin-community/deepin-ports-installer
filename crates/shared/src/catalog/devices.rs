@@ -105,10 +105,10 @@ impl DeviceIndex {
             .is_some_and(|group| group.covers(model))
     }
 
-    pub fn filter<'a>(
+    pub fn filter<'a, 'q>(
         &'a self,
-        query: &'a DeviceQuery<'a>,
-    ) -> impl Iterator<Item = &'a DeviceGroup> {
+        query: &'q DeviceQuery<'q>,
+    ) -> impl Iterator<Item = &'a DeviceGroup> + use<'a, 'q> {
         self.groups.iter().filter(move |group| query.matches(group))
     }
 }

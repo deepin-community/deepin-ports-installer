@@ -1,5 +1,6 @@
 import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/settings/settings_content.dart';
@@ -465,6 +466,45 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'displays image list count and handles manual refresh success and failure',
+      (tester) async {
+        var count = 120;
+        var shouldFail = false;
+        final api = initMockRustApi(
+          onEnsureManifest: () async => ManifestStatusDto(
+            fromCache: false,
+            imageCount: BigInt.from(count),
+          ),
+          onRefreshManifest: () async {
+            if (shouldFail) throw Exception('network timeout');
+            count = 205;
+            return ManifestStatusDto(
+              fromCache: false,
+              imageCount: BigInt.from(count),
+            );
+          },
+        );
+
+        await openSettings(tester);
+        expect(find.text('Image list'), findsOneWidget);
+        expect(find.text('120 online images available.'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Refresh image list'));
+        await tester.pumpAndSettle();
+        expect(api.refreshManifestCalls, 1);
+        expect(find.text('205 online images available.'), findsOneWidget);
+        expect(find.text('Image list updated.'), findsOneWidget);
+
+        shouldFail = true;
+        await tester.tap(find.byTooltip('Refresh image list'));
+        await tester.pumpAndSettle();
+        expect(api.refreshManifestCalls, 2);
+        expect(find.textContaining('network timeout'), findsOneWidget);
+        expect(find.text('205 online images available.'), findsOneWidget);
+      },
+    );
   });
 }
 

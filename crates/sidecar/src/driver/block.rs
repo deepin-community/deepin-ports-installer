@@ -96,7 +96,9 @@ impl AsyncTarget {
                         .checked_add(align - filled % align)
                         .filter(|&p| p <= buf.len())
                         .ok_or_else(|| {
-                            Error::InvalidPlan("copy buffer is smaller than sector alignment".into())
+                            Error::InvalidPlan(
+                                "copy buffer is smaller than sector alignment".into(),
+                            )
                         })?;
                     buf[filled..padded].fill(0);
                     padded
@@ -175,7 +177,11 @@ mod tests {
         std::fs::write(&dst_path, vec![0xFFu8; 1024]).unwrap();
 
         let mut src = File::open(&src_path).await.unwrap();
-        let dst = tokio::fs::OpenOptions::new().write(true).open(&dst_path).await.unwrap();
+        let dst = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open(&dst_path)
+            .await
+            .unwrap();
         let mut target = AsyncTarget {
             file: dst,
             sector_align: Some(512),
@@ -185,9 +191,16 @@ mod tests {
         let mut reported = 0u64;
 
         target
-            .copy_from(&mut src, &src_path, &dst_path, &mut buf, Some(1024), |delta| {
-                reported += delta;
-            })
+            .copy_from(
+                &mut src,
+                &src_path,
+                &dst_path,
+                &mut buf,
+                Some(1024),
+                |delta| {
+                    reported += delta;
+                },
+            )
             .await
             .unwrap();
 

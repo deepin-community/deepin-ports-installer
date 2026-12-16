@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -204,6 +206,15 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     );
   }
 
+  Future<void> _retryImagesFor(DeviceGroupDto group) async {
+    final manifest = ref.read(manifestProvider).asData?.value;
+    if (manifest is ManifestSkipped) {
+      await ref.read(manifestProvider.notifier).refresh();
+      if (!mounted) return;
+    }
+    ref.invalidate(deviceImagesProvider(arch: group.arch, soc: group.soc));
+  }
+
   void _handleConfirm(AsyncValue<List<ImageDto>>? asyncImages) {
     final group = _selectedGroup;
     final model = _selectedModel;
@@ -290,9 +301,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                 },
                 onRetryImages: () {
                   if (group != null) {
-                    ref.invalidate(
-                      deviceImagesProvider(arch: group.arch, soc: group.soc),
-                    );
+                    unawaited(_retryImagesFor(group));
                   }
                 },
                 onSelectMethod: _selectFlashMethod,

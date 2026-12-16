@@ -88,7 +88,10 @@ impl Target {
 
         Ok(Self {
             file,
-            physical: Some(PhysicalDisk { bytes, sector_align }),
+            physical: Some(PhysicalDisk {
+                bytes,
+                sector_align,
+            }),
             guard,
         })
     }
@@ -216,7 +219,9 @@ fn volume_matches_disk(file: &File, disk_number: u32) -> bool {
                         header.NumberOfDiskExtents as usize,
                     )
                 };
-                return extents.iter().any(|extent| extent.DiskNumber == disk_number);
+                return extents
+                    .iter()
+                    .any(|extent| extent.DiskNumber == disk_number);
             }
             Err(err) if err.raw_os_error() == Some(ERROR_MORE_DATA as i32) => extent_count *= 2,
             Err(_) => break,
@@ -266,8 +271,13 @@ fn lock_and_dismount_disk_volumes(disk_number: u32) -> io::Result<Vec<File>> {
 
     let mut locked = Vec::new();
     loop {
-        let end = name_buf.iter().position(|&c| c == 0).unwrap_or(name_buf.len());
-        let volume_name = OsString::from_wide(&name_buf[..end]).to_string_lossy().into_owned();
+        let end = name_buf
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(name_buf.len());
+        let volume_name = OsString::from_wide(&name_buf[..end])
+            .to_string_lossy()
+            .into_owned();
 
         if let Ok(meta) = open_volume(&volume_name, false)
             && volume_matches_disk(&meta, disk_number)
@@ -322,7 +332,8 @@ impl<F: Read + Write + Seek> SectorAlignedDisk<F> {
         if self.dirty
             && let Some(sector) = self.cached_sector
         {
-            self.inner.seek(SeekFrom::Start(sector * self.sector_bytes))?;
+            self.inner
+                .seek(SeekFrom::Start(sector * self.sector_bytes))?;
             self.inner.write_all(&self.sector_buf)?;
             self.dirty = false;
         }
@@ -349,13 +360,20 @@ impl<F: Read + Write + Seek> SectorAlignedDisk<F> {
             filled += n;
         }
         if filled == 0 {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "unexpected EOF reading sector"));
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "unexpected EOF reading sector",
+            ));
         }
         self.cached_sector = Some(sector);
         Ok(())
     }
 
-    fn rw_step<const WRITE: bool>(&mut self, len: usize, mut f: impl FnMut(&mut [u8])) -> io::Result<usize> {
+    fn rw_step<const WRITE: bool>(
+        &mut self,
+        len: usize,
+        mut f: impl FnMut(&mut [u8]),
+    ) -> io::Result<usize> {
         if len == 0 || self.pos >= self.disk_bytes {
             return Ok(0);
         }
@@ -386,7 +404,10 @@ impl<F: Read + Write + Seek> Seek for SectorAlignedDisk<F> {
             SeekFrom::End(delta) => i128::from(self.disk_bytes) + i128::from(delta),
         };
         if target < 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid seek to a negative position"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid seek to a negative position",
+            ));
         }
         self.pos = u64::try_from(target)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "seek position overflow"))?;
@@ -432,7 +453,11 @@ mod tests {
 
     impl AlignedBackend {
         fn new(size: usize, sector_bytes: u64) -> Self {
-            Self { data: vec![0u8; size], pos: 0, sector_bytes }
+            Self {
+                data: vec![0u8; size],
+                pos: 0,
+                sector_bytes,
+            }
         }
     }
 
@@ -440,7 +465,11 @@ mod tests {
         fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
             match pos {
                 SeekFrom::Start(offset) => {
-                    assert_eq!(offset % self.sector_bytes, 0, "unaligned seek start {offset}");
+                    assert_eq!(
+                        offset % self.sector_bytes,
+                        0,
+                        "unaligned seek start {offset}"
+                    );
                     self.pos = offset;
                     Ok(self.pos)
                 }
@@ -453,8 +482,14 @@ mod tests {
     impl Read for AlignedBackend {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
             assert_eq!(self.pos % self.sector_bytes, 0, "unaligned read pos");
-            assert_eq!(buf.len() as u64 % self.sector_bytes, 0, "unaligned read len");
-            let count = buf.len().min(self.data.len().saturating_sub(self.pos as usize));
+            assert_eq!(
+                buf.len() as u64 % self.sector_bytes,
+                0,
+                "unaligned read len"
+            );
+            let count = buf
+                .len()
+                .min(self.data.len().saturating_sub(self.pos as usize));
             buf[..count].copy_from_slice(&self.data[self.pos as usize..self.pos as usize + count]);
             self.pos += count as u64;
             Ok(count)
@@ -464,8 +499,14 @@ mod tests {
     impl Write for AlignedBackend {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             assert_eq!(self.pos % self.sector_bytes, 0, "unaligned write pos");
-            assert_eq!(buf.len() as u64 % self.sector_bytes, 0, "unaligned write len");
-            let count = buf.len().min(self.data.len().saturating_sub(self.pos as usize));
+            assert_eq!(
+                buf.len() as u64 % self.sector_bytes,
+                0,
+                "unaligned write len"
+            );
+            let count = buf
+                .len()
+                .min(self.data.len().saturating_sub(self.pos as usize));
             self.data[self.pos as usize..self.pos as usize + count].copy_from_slice(&buf[..count]);
             self.pos += count as u64;
             Ok(count)
@@ -478,12 +519,30 @@ mod tests {
 
     #[test]
     fn parses_windows_physical_drive_paths() {
-        assert_eq!(parse_physical_drive_number(Path::new(r"\\.\PhysicalDrive0")), Some(0));
-        assert_eq!(parse_physical_drive_number(Path::new(r"\\.\physicaldrive12")), Some(12));
-        assert_eq!(parse_physical_drive_number(Path::new(r"\\?\PhysicalDrive3")), Some(3));
-        assert_eq!(parse_physical_drive_number(Path::new(r"\\.\PhysicalDrive")), None);
-        assert_eq!(parse_physical_drive_number(Path::new(r"\\.\PhysicalDrive1a")), None);
-        assert_eq!(parse_physical_drive_number(Path::new(r"C:\tmp\target.bin")), None);
+        assert_eq!(
+            parse_physical_drive_number(Path::new(r"\\.\PhysicalDrive0")),
+            Some(0)
+        );
+        assert_eq!(
+            parse_physical_drive_number(Path::new(r"\\.\physicaldrive12")),
+            Some(12)
+        );
+        assert_eq!(
+            parse_physical_drive_number(Path::new(r"\\?\PhysicalDrive3")),
+            Some(3)
+        );
+        assert_eq!(
+            parse_physical_drive_number(Path::new(r"\\.\PhysicalDrive")),
+            None
+        );
+        assert_eq!(
+            parse_physical_drive_number(Path::new(r"\\.\PhysicalDrive1a")),
+            None
+        );
+        assert_eq!(
+            parse_physical_drive_number(Path::new(r"C:\tmp\target.bin")),
+            None
+        );
     }
 
     #[test]
@@ -504,7 +563,11 @@ mod tests {
         };
         gpt.write_into(&mut direct).unwrap();
 
-        let mut aligned = SectorAlignedDisk::new(AlignedBackend::new(disk_bytes as usize, 512), disk_bytes, 512);
+        let mut aligned = SectorAlignedDisk::new(
+            AlignedBackend::new(disk_bytes as usize, 512),
+            disk_bytes,
+            512,
+        );
         GPT::write_protective_mbr_into(&mut aligned, 512).unwrap();
         let mut gpt_aligned = GPT::new_from(&mut aligned, 512, guid).unwrap();
         gpt_aligned[1] = gpt[1].clone();

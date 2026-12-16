@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:deepin_ports_installer/app.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/home/widgets/flash_wizard.dart';
+import 'package:deepin_ports_installer/features/home/widgets/manifest_loading_view.dart';
 import 'package:deepin_ports_installer/rust/api/flash.dart';
 import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -258,6 +261,100 @@ void main() {
         tester.element(find.byType(DeepinPortsInstallerApp)),
       );
       expect(container.read(flashProvider)?.phase, FlashPhase.cancelled);
+    },
+  );
+
+  testWidgets(
+    'startup shows manifest loading view, handles error, and recovers on Retry',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final firstAttempt = Completer<ManifestStatusDto>();
+      var attempts = 0;
+      initMockRustApi(
+        onEnsureManifest: () {
+          attempts++;
+          if (attempts == 1) return firstAttempt.future;
+          return Future.value(
+            ManifestStatusDto(fromCache: false, imageCount: BigInt.from(205)),
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
+      await tester.pump();
+
+      expect(find.byType(ManifestLoadingView), findsOneWidget);
+      expect(find.byType(FlashWizard), findsNothing);
+
+      firstAttempt.completeError(AnyhowException('network unreachable'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ManifestErrorView), findsOneWidget);
+      expect(find.textContaining('network unreachable'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FlashWizard), findsOneWidget);
+      expect(attempts, 2);
+    },
+  );
+
+  testWidgets(
+    'Continue offline opens FlashWizard and retrying images refreshes manifest',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      var manifestReady = false;
+      final api = initMockRustApi(
+        onEnsureManifest: () async => throw AnyhowException('offline'),
+        onRefreshManifest: () async {
+          manifestReady = true;
+          return ManifestStatusDto(
+            fromCache: false,
+            imageCount: BigInt.from(205),
+          );
+        },
+        onListImages: (arch, soc) async {
+          if (!manifestReady) {
+            throw AnyhowException('cached image manifest is missing');
+          }
+          return [
+            mockImage(
+              variant: '25-crimson-preview',
+              sizeBytes: 3652822392,
+              date: '20250603-113217',
+            ),
+          ];
+        },
+      );
+
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(TextButton, 'Continue offline'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FlashWizard), findsOneWidget);
+
+      await tester.tap(find.text('Select device'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Failed to load image versions.'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+      await tester.pumpAndSettle();
+
+      expect(api.refreshManifestCalls, 1);
+      expect(find.text('25-crimson-preview'), findsOneWidget);
     },
   );
 }

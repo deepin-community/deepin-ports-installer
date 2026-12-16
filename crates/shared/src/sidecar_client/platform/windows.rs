@@ -15,7 +15,9 @@ use std::time::Duration;
 
 use tokio::net::windows::named_pipe::ServerOptions;
 use windows_sys::Win32::Foundation::{HANDLE, S_FALSE, S_OK, WAIT_OBJECT_0};
-use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+};
 use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
 };
@@ -88,9 +90,8 @@ impl Drop for Process {
     fn drop(&mut self) {
         let raw = self.handle.as_raw_handle() as HANDLE;
         if self.connected {
-            let status = unsafe {
-                WaitForSingleObject(raw, GRACEFUL_EXIT_TIMEOUT.as_millis() as u32)
-            };
+            let status =
+                unsafe { WaitForSingleObject(raw, GRACEFUL_EXIT_TIMEOUT.as_millis() as u32) };
             if status == WAIT_OBJECT_0 {
                 return;
             }
@@ -234,17 +235,16 @@ async fn spawn_elevated(program: &Path, pipe_name: &str) -> Result<Arc<OwnedHand
             return Err(Error::NoHandshake);
         }
 
-        Ok(Arc::new(unsafe { OwnedHandle::from_raw_handle(info.hProcess as _) }))
+        Ok(Arc::new(unsafe {
+            OwnedHandle::from_raw_handle(info.hProcess as _)
+        }))
     })
     .await
     .map_err(|err| Error::Io(io::Error::other(err.to_string())))?
 }
 
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
-    s.as_ref()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
+    s.as_ref().encode_wide().chain(std::iter::once(0)).collect()
 }
 
 #[cfg(test)]

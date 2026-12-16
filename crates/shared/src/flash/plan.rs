@@ -3,14 +3,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::Amount;
-use crate::catalog::{Artifact, FlashVia, Role};
+use crate::catalog::{Artifact, ExtraSpec, FlashVia, Role};
 use crate::flash::{Error, Phase, Prepared, Progress, Source};
 use crate::sidecar_client::Client;
 use crate::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
 
 #[derive(Debug, Clone, Copy)]
 pub struct PlanRequest<'a> {
-    pub source: &'a Source,
+    pub source: Option<&'a Source>,
     pub prepared: &'a Prepared,
     pub extras: &'a [(Role, PathBuf)],
     pub via: Option<FlashVia>,
@@ -19,6 +19,26 @@ pub struct PlanRequest<'a> {
 }
 
 impl PlanRequest<'_> {
+    /// Validate preconditions that do not depend on downloaded/unpacked image artifacts.
+    pub fn validate_preconditions(&self) -> Result<(), Error> {
+        let Some(via) = self.known_via()? else {
+            self.check_extra_files(None, None)?;
+            return Ok(());
+        };
+
+        self.resolve_sector_size(via)?;
+        let extra_artifacts = self.resolve_extras(via)?;
+        for spec in via.extras() {
+            if Artifact::by_role(&extra_artifacts, spec.role).is_none() {
+                return Err(Error::MissingExtra {
+                    via,
+                    role: spec.role,
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Build the [`FlashPlan`] that writes `self.prepared` and `self.extras` to `self.target`.
     ///
     /// When `via` is provided and `source` lists allowed `flash_via` methods, `via`
@@ -40,13 +60,13 @@ impl PlanRequest<'_> {
         })
     }
 
-    fn select_via(&self) -> Result<FlashVia, Error> {
+    fn known_via(&self) -> Result<Option<FlashVia>, Error> {
         let (soc, allowed) = match self.source {
-            Source::Remote(remote) => (
+            Some(Source::Remote(remote)) => (
                 Some(remote.image.device.as_str()),
                 remote.flash_via.as_slice(),
             ),
-            Source::Local { .. } => (None, &[][..]),
+            Some(Source::Local { .. }) | None => (None, &[][..]),
         };
 
         if let Some(via) = self.via {
@@ -56,10 +76,14 @@ impl PlanRequest<'_> {
                     soc: soc.unwrap_or_default().to_owned(),
                 });
             }
-            return Ok(via);
+            return Ok(Some(via));
         }
 
-        if let Some(&via) = allowed.first() {
+        Ok(allowed.first().copied())
+    }
+
+    fn select_via(&self) -> Result<FlashVia, Error> {
+        if let Some(via) = self.known_via()? {
             return Ok(via);
         }
 
@@ -82,8 +106,11 @@ impl PlanRequest<'_> {
         Ok(sector_size)
     }
 
-    fn resolve_extras(&self, via: FlashVia) -> Result<Vec<Artifact>, Error> {
-        let required = via.required_roles();
+    fn check_extra_files(
+        &self,
+        allowed: Option<&[ExtraSpec]>,
+        via: Option<FlashVia>,
+    ) -> Result<Vec<Artifact>, Error> {
         let mut resolved = Vec::with_capacity(self.extras.len());
 
         for (role, path) in self.extras {
@@ -93,7 +120,9 @@ impl PlanRequest<'_> {
             {
                 return Err(Error::DuplicateExtra { role: *role });
             }
-            if !required.contains(role) {
+            if let (Some(allowed), Some(via)) = (allowed, via)
+                && !allowed.iter().any(|spec| spec.role == *role)
+            {
                 return Err(Error::UnexpectedExtra { via, role: *role });
             }
 
@@ -112,22 +141,35 @@ impl PlanRequest<'_> {
         Ok(resolved)
     }
 
-    fn assemble_artifacts(&self, via: FlashVia, extras: &[Artifact]) -> Result<Vec<Artifact>, Error> {
-        let required = via.required_roles();
-        let mut artifacts = Vec::with_capacity(required.len());
+    fn resolve_extras(&self, via: FlashVia) -> Result<Vec<Artifact>, Error> {
+        self.check_extra_files(Some(via.extras()), Some(via))
+    }
 
-        for &role in required {
-            let found = extras
-                .iter()
-                .chain(self.prepared.artifacts.iter())
-                .find(|artifact| artifact.role == role)
-                .cloned();
+    fn assemble_artifacts(
+        &self,
+        via: FlashVia,
+        extras: &[Artifact],
+    ) -> Result<Vec<Artifact>, Error> {
+        let extra_specs = via.extras();
+        let image_roles = via.image_roles();
+        let mut artifacts = Vec::with_capacity(extra_specs.len() + image_roles.len());
 
-            match found {
-                Some(artifact) => artifacts.push(artifact),
-                None if role.is_extra() => return Err(Error::MissingExtra { via, role }),
-                None => return Err(Error::MissingArtifact { via, role }),
-            }
+        for spec in extra_specs {
+            let found =
+                Artifact::by_role(extras, spec.role)
+                    .cloned()
+                    .ok_or(Error::MissingExtra {
+                        via,
+                        role: spec.role,
+                    })?;
+            artifacts.push(found);
+        }
+
+        for &role in image_roles {
+            let found = Artifact::by_role(&self.prepared.artifacts, role)
+                .cloned()
+                .ok_or(Error::MissingArtifact { via, role })?;
+            artifacts.push(found);
         }
 
         Ok(artifacts)
@@ -220,7 +262,7 @@ mod tests {
         let source = remote_source(&[FlashVia::DdWhole]);
         let prepared = prepared_with(&[Role::Disk]);
         let built = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: Some(FlashVia::DdWhole),
@@ -241,7 +283,7 @@ mod tests {
         let source = remote_source(&[FlashVia::DdBootRoot, FlashVia::Fastboot]);
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
         let built = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: None,
@@ -267,7 +309,7 @@ mod tests {
         let source = remote_source(&[FlashVia::DdWhole]);
         let prepared = prepared_with(&[Role::Disk]);
         let error = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: Some(FlashVia::Fastboot),
@@ -291,7 +333,7 @@ mod tests {
         let source = local_source();
 
         let disk_plan = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared_with(&[Role::Disk]),
             extras: &[],
             via: None,
@@ -303,7 +345,7 @@ mod tests {
         assert_eq!(disk_plan.via, FlashVia::DdWhole);
 
         let iso_plan = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared_with(&[Role::Iso]),
             extras: &[],
             via: None,
@@ -321,7 +363,7 @@ mod tests {
         let prepared = prepared_with(&[Role::Boot, Role::Root]);
 
         let error = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: None,
@@ -333,7 +375,7 @@ mod tests {
         assert!(matches!(error, Error::MissingFlashVia));
 
         let built = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: Some(FlashVia::Fastboot),
@@ -352,7 +394,7 @@ mod tests {
         let prepared = prepared_with(&[Role::Root, Role::Boot]);
         let source = remote_source(&[FlashVia::FastbootTh1520]);
         let built = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &extras,
             via: None,
@@ -381,7 +423,7 @@ mod tests {
 
         assert!(matches!(
             PlanRequest {
-                source: &rk_loader,
+                source: Some(&rk_loader),
                 prepared: &empty,
                 extras: &[],
                 via: None,
@@ -399,7 +441,7 @@ mod tests {
         let boot_only = prepared_with(&[Role::Boot]);
         assert!(matches!(
             PlanRequest {
-                source: &rk_root,
+                source: Some(&rk_root),
                 prepared: &boot_only,
                 extras: &[],
                 via: None,
@@ -417,7 +459,7 @@ mod tests {
         let disk_only = prepared_with(&[Role::Disk]);
         assert!(matches!(
             PlanRequest {
-                source: &dd_whole,
+                source: Some(&dd_whole),
                 prepared: &disk_only,
                 extras: &rk_extras,
                 via: None,
@@ -438,7 +480,7 @@ mod tests {
         ];
         assert!(matches!(
             PlanRequest {
-                source: &rk_loader,
+                source: Some(&rk_loader),
                 prepared: &empty,
                 extras: &dup_extras,
                 via: None,
@@ -452,7 +494,7 @@ mod tests {
         let dir_extras = [(Role::Loader, root.to_path_buf())];
         assert!(matches!(
             PlanRequest {
-                source: &rk_loader,
+                source: Some(&rk_loader),
                 prepared: &empty,
                 extras: &dir_extras,
                 via: None,
@@ -471,7 +513,7 @@ mod tests {
         let target = Path::new("/dev/sdb");
 
         let built_4k = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: Some(FlashVia::DdBootRoot),
@@ -483,7 +525,7 @@ mod tests {
         assert_eq!(built_4k.sector_size, SectorSize::Bytes4096);
 
         let built_512 = PlanRequest {
-            source: &source,
+            source: Some(&source),
             prepared: &prepared,
             extras: &[],
             via: Some(FlashVia::DdBootRoot),
@@ -496,7 +538,7 @@ mod tests {
 
         assert!(matches!(
             PlanRequest {
-                source: &source,
+                source: Some(&source),
                 prepared: &prepared,
                 extras: &[],
                 via: Some(FlashVia::Fastboot),

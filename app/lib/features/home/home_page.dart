@@ -7,6 +7,7 @@ import '../../core/state/installer_providers.dart';
 import '../../l10n/catalog_l10n.dart';
 import '../../l10n/flash_l10n.dart';
 import '../../widgets/app_header_bar.dart';
+import '../../widgets/async_state_switcher.dart';
 import '../device_identify/device_identify_dialog.dart';
 import '../settings/settings_dialog.dart';
 import '../target_select/target_select_dialog.dart';
@@ -15,6 +16,7 @@ import 'widgets/confetti_launcher.dart';
 import 'widgets/flash_error_dialog.dart';
 import 'widgets/flash_progress_bar.dart';
 import 'widgets/flash_wizard.dart';
+import 'widgets/manifest_loading_view.dart';
 import 'widgets/window_close_guard.dart';
 
 /// Main three-step flashing wizard replicating `origin/legacy` Home.tsx.
@@ -38,6 +40,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   bool _isErrorDialogOpen = false;
   bool _isSettingsDialogOpen = false;
   bool _isSnackBarVisible = false;
+  bool _hasRetriedManifest = false;
   int _snackBarToken = 0;
 
   @override
@@ -172,6 +175,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final asyncManifest = ref.watch(manifestProvider);
     final selection = ref.watch(selectionProvider);
     final isFlashing = ref.watch(
       flashProvider.select((s) => s?.phase.isActive ?? false),
@@ -194,17 +198,34 @@ class _HomePageState extends ConsumerState<HomePage> {
                   onOpenSettings: _openSettingsDialog,
                 ),
                 Expanded(
-                  child: FlashWizard(
-                    device: selection.selectedDevice,
-                    target: selection.selectedTarget,
-                    isFlashing: isFlashing,
-                    isCancelling: isCancelling,
-                    targetShakeKey: _targetShakeKey,
-                    flashShakeKey: _flashShakeKey,
-                    onSelectDevice: _openDeviceDialog,
-                    onSelectTarget: _openTargetDialog,
-                    onFlash: _handleFlashTap,
-                    onCancel: _handleCancelTap,
+                  child: AsyncValueSwitcher<ManifestState>(
+                    value: asyncManifest,
+                    minLoadingDuration: _hasRetriedManifest
+                        ? const Duration(milliseconds: 280)
+                        : Duration.zero,
+                    loading: (_) => const ManifestLoadingView(),
+                    error: (_, error) => ManifestErrorView(
+                      error: error,
+                      onRetry: () {
+                        setState(() => _hasRetriedManifest = true);
+                        ref.read(manifestProvider.notifier).retry();
+                      },
+                      onContinueOffline: () {
+                        ref.read(manifestProvider.notifier).continueOffline();
+                      },
+                    ),
+                    data: (_, _) => FlashWizard(
+                      device: selection.selectedDevice,
+                      target: selection.selectedTarget,
+                      isFlashing: isFlashing,
+                      isCancelling: isCancelling,
+                      targetShakeKey: _targetShakeKey,
+                      flashShakeKey: _flashShakeKey,
+                      onSelectDevice: _openDeviceDialog,
+                      onSelectTarget: _openTargetDialog,
+                      onFlash: _handleFlashTap,
+                      onCancel: _handleCancelTap,
+                    ),
                   ),
                 ),
               ],
