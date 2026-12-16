@@ -106,10 +106,11 @@ fn client() -> Result<&'static Client, Error> {
 }
 
 fn build() -> Result<Client, Error> {
-    // `reqwest` is built without a bundled TLS provider, so install `ring`
-    // before the first client is created. This is idempotent; the process may
-    // already have a provider installed by another component.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // `reqwest` is built without a bundled TLS provider, so install the
+    // `aws-lc-rs` provider enabled by our `rustls` features before the first
+    // client is created. This is idempotent; the process may already have a
+    // provider installed by another component.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     Client::builder()
         .user_agent(USER_AGENT)
