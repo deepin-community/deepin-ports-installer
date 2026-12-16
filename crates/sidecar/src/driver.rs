@@ -8,7 +8,7 @@
 
 use shared::Amount;
 use shared::catalog::{Artifact, FlashVia, Role};
-use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar::{FlashPlan, FlashUpdate};
 
 use crate::Error;
 

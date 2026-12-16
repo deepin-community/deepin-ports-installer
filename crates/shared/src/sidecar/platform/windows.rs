@@ -1,4 +1,4 @@
-//! Windows sidecar launcher using `ShellExecuteExW` (`runas`) and a Named Pipe handshake.
+//! Windows sidecar launcher using `ShellExecuteExW` (`runas`).
 
 use std::ffi::OsStr;
 use std::io;
@@ -13,7 +13,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use tokio::net::windows::named_pipe::ServerOptions;
 use windows_sys::Win32::Foundation::{HANDLE, S_FALSE, S_OK, WAIT_OBJECT_0};
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
@@ -22,7 +21,8 @@ use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, GetCurrentProcess, OpenProcessToken, TerminateProcess, WaitForSingleObject,
+    CREATE_NO_WINDOW, GetCurrentProcess, GetProcessId, OpenProcessToken, TerminateProcess,
+    WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
@@ -30,26 +30,45 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
-use crate::sidecar_client::Error;
-use crate::sidecar_protocol::Handshake;
+use super::super::client::Error;
+use super::super::ipc::PeerCreds;
+use super::super::protocol::SOCKET_ARG;
 
-pub(crate) const SYSTEM_HELPER_PATHS: &[&str] = &[];
+pub(in super::super) const SUPPORTED: bool = true;
+pub(in super::super) const SYSTEM_HELPER_PATHS: &[&str] = &[];
+
+#[derive(Debug, Clone, Copy)]
+pub(in super::super) struct ExpectedPeer {
+    pid: Option<u32>,
+}
+
+impl ExpectedPeer {
+    pub(in super::super) fn matches(self, creds: &PeerCreds) -> bool {
+        self.pid.is_none_or(|pid| creds.pid() == Some(pid))
+    }
+}
 
 const GRACEFUL_EXIT_TIMEOUT: Duration = Duration::from_secs(5);
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const ELEVATED_EXIT_POLL_MS: u32 = 50;
 
-pub(crate) struct Process {
+pub(in super::super) struct Process {
     handle: Arc<OwnedHandle>,
+    expected_pid: Option<u32>,
     connected: bool,
 }
 
 impl Process {
-    pub(crate) fn mark_connected(&mut self) {
+    pub(in super::super) fn expected_peer(&self) -> ExpectedPeer {
+        ExpectedPeer {
+            pid: self.expected_pid,
+        }
+    }
+
+    pub(in super::super) fn mark_connected(&mut self) {
         self.connected = true;
     }
 
-    pub(crate) async fn wait_graceful(&mut self) {
+    pub(in super::super) async fn wait_graceful(&mut self) {
         let handle = Arc::clone(&self.handle);
         let _ = tokio::task::spawn_blocking(move || unsafe {
             WaitForSingleObject(
@@ -60,7 +79,7 @@ impl Process {
         .await;
     }
 
-    async fn wait_exit(&self) {
+    pub(in super::super) async fn wait_exit(&mut self) {
         struct StopOnDrop(Arc<AtomicBool>);
         impl Drop for StopOnDrop {
             fn drop(&mut self) {
@@ -102,7 +121,7 @@ impl Drop for Process {
     }
 }
 
-pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error> {
+pub(in super::super) async fn spawn(program: &Path, socket_name: &str) -> Result<Process, Error> {
     if let Err(source) = std::fs::metadata(program) {
         return Err(Error::Spawn {
             program: program.display().to_string(),
@@ -110,36 +129,20 @@ pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error>
         });
     }
 
-    let pipe_name = unique_pipe_name()?;
-    let server = ServerOptions::new()
-        .first_pipe_instance(true)
-        .max_instances(1)
-        .access_inbound(true)
-        .access_outbound(false)
-        .create(&pipe_name)
-        .map_err(Error::Io)?;
-
     let handle = if is_elevated() {
-        spawn_direct(program, &pipe_name)?
+        spawn_direct(program, socket_name)?
     } else {
-        spawn_elevated(program, &pipe_name).await?
+        spawn_elevated(program, socket_name).await?
     };
 
-    let process = Process {
+    let pid = unsafe { GetProcessId(handle.as_raw_handle() as HANDLE) };
+    let expected_pid = (pid != 0).then_some(pid);
+
+    Ok(Process {
         handle,
+        expected_pid,
         connected: false,
-    };
-
-    let handshake = tokio::select! {
-        res = async {
-            server.connect().await.map_err(Error::Io)?;
-            super::read_handshake(server).await
-        } => res?,
-        () = process.wait_exit() => return Err(Error::NoHandshake),
-        () = tokio::time::sleep(HANDSHAKE_TIMEOUT) => return Err(Error::NoHandshake),
-    };
-
-    Ok((process, handshake))
+    })
 }
 
 fn is_elevated() -> bool {
@@ -165,20 +168,10 @@ fn is_elevated() -> bool {
     ok != 0 && elevation.TokenIsElevated != 0
 }
 
-fn unique_pipe_name() -> Result<String, Error> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
-    Ok(format!(
-        r"\\.\pipe\deepin-ports-installer-helper-{}-{}",
-        std::process::id(),
-        crate::encode_hex(&bytes)
-    ))
-}
-
-fn spawn_direct(program: &Path, pipe_name: &str) -> Result<Arc<OwnedHandle>, Error> {
+fn spawn_direct(program: &Path, socket_name: &str) -> Result<Arc<OwnedHandle>, Error> {
     let child = Command::new(program)
-        .arg("--handshake-pipe")
-        .arg(pipe_name)
+        .arg(SOCKET_ARG)
+        .arg(socket_name)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -191,9 +184,9 @@ fn spawn_direct(program: &Path, pipe_name: &str) -> Result<Arc<OwnedHandle>, Err
     Ok(Arc::new(OwnedHandle::from(child)))
 }
 
-async fn spawn_elevated(program: &Path, pipe_name: &str) -> Result<Arc<OwnedHandle>, Error> {
+async fn spawn_elevated(program: &Path, socket_name: &str) -> Result<Arc<OwnedHandle>, Error> {
     let program = program.to_path_buf();
-    let pipe_name = pipe_name.to_owned();
+    let socket_name = socket_name.to_owned();
 
     tokio::task::spawn_blocking(move || {
         struct CoInitGuard(bool);
@@ -215,7 +208,7 @@ async fn spawn_elevated(program: &Path, pipe_name: &str) -> Result<Arc<OwnedHand
 
         let verb = wide("runas");
         let file = wide(&program);
-        let params = wide(format!("--handshake-pipe {pipe_name}"));
+        let params = wide(format!("{SOCKET_ARG} {socket_name}"));
 
         let mut info: SHELLEXECUTEINFOW = unsafe { zeroed() };
         info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -232,7 +225,7 @@ async fn spawn_elevated(program: &Path, pipe_name: &str) -> Result<Arc<OwnedHand
             });
         }
         if info.hProcess.is_null() {
-            return Err(Error::NoHandshake);
+            return Err(Error::ExitedBeforeConnect);
         }
 
         Ok(Arc::new(unsafe {
@@ -250,17 +243,13 @@ fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sidecar::client::accept_helper;
+    use crate::sidecar::ipc::Listener;
 
     #[tokio::test(flavor = "current_thread")]
-    async fn returns_no_handshake_when_direct_process_exits_early() {
-        let pipe_name = unique_pipe_name().unwrap();
-        let server = ServerOptions::new()
-            .first_pipe_instance(true)
-            .max_instances(1)
-            .access_inbound(true)
-            .access_outbound(false)
-            .create(&pipe_name)
-            .unwrap();
+    async fn returns_exited_before_connect_when_direct_process_exits_early() {
+        let name = format!("deepin-ports-win-early-exit-{}", std::process::id());
+        let listener = Listener::bind(&name).unwrap();
 
         let child = Command::new("cmd")
             .args(["/C", "exit", "1"])
@@ -270,20 +259,15 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let process = Process {
-            handle: Arc::new(OwnedHandle::from(child)),
+        let handle = Arc::new(OwnedHandle::from(child));
+        let pid = unsafe { GetProcessId(handle.as_raw_handle() as HANDLE) };
+        let mut process = Process {
+            handle,
+            expected_pid: (pid != 0).then_some(pid),
             connected: false,
         };
 
-        let result: Result<Handshake, Error> = tokio::select! {
-            res = async {
-                server.connect().await.map_err(Error::Io)?;
-                super::super::read_handshake(server).await
-            } => res,
-            () = process.wait_exit() => Err(Error::NoHandshake),
-            () = tokio::time::sleep(Duration::from_secs(5)) => panic!("timed out waiting for child exit"),
-        };
-
-        assert!(matches!(result, Err(Error::NoHandshake)));
+        let result = accept_helper(&listener, &mut process).await;
+        assert!(matches!(result, Err(Error::ExitedBeforeConnect)));
     }
 }

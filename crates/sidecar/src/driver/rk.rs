@@ -10,7 +10,7 @@ use rockfile::boot::{
 };
 use shared::catalog::{Artifact, Role};
 use shared::fsx;
-use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time::sleep;

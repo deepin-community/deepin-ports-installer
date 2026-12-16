@@ -2,7 +2,7 @@
 
 use shared::catalog::{Artifact, Role};
 use shared::fsx::{self, BUFFER_SIZE};
-use shared::sidecar_protocol::{FlashPlan, FlashUpdate};
+use shared::sidecar::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 
 use super::{Progress, block};
@@ -64,8 +64,7 @@ mod tests {
     use std::path::Path;
 
     use shared::Amount;
-    use shared::catalog::FlashVia;
-    use shared::sidecar_protocol::SectorSize;
+    use shared::catalog::{FlashVia, SectorSize};
 
     use super::*;
     use crate::testutils::TestDir;

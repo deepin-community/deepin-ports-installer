@@ -1,28 +1,19 @@
 //! Privileged side of the helper protocol.
 //!
-//! The sidecar binds a loopback WebSocket, announces its address and a per-run
-//! token over the platform [`handshake::Channel`], and serves the closed set of
-//! operations in [`shared::sidecar_protocol::Request`].
+//! The sidecar connects to the unprivileged client's local socket, verifies
+//! the peer identity on Unix, and serves the closed set of operations in
+//! [`shared::sidecar::Request`].
 
 use std::future::Future;
-use std::net::Ipv4Addr;
 use std::pin::{Pin, pin};
 
-use futures_util::{SinkExt, StreamExt};
 use shared::Amount;
-use shared::sidecar_protocol::{FlashUpdate, Handshake, Reply, Request};
-use tokio::net::{TcpListener, TcpStream};
+use shared::sidecar::{Connection, FlashUpdate, Reply, Request};
 use tokio::time::{Duration, Instant, timeout};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::handshake::server::{
-    ErrorResponse, Request as HandshakeRequest, Response as HandshakeResponse,
-};
-use tokio_tungstenite::tungstenite::http::{Response as HttpResponse, StatusCode};
-use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 
-use crate::{Error, driver, handshake};
+use crate::{Error, driver};
 
-const ACCEPT_TIMEOUT: Duration = Duration::from_secs(120);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
 
 enum Flow {
@@ -30,58 +21,26 @@ enum Flow {
     Stop,
 }
 
-pub(crate) fn serve(channel: &handshake::Channel) -> Result<(), Error> {
+pub(crate) fn serve(name: &str) -> Result<(), Error> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(Error::Io)?;
 
-    runtime.block_on(async {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .await
-            .map_err(Error::Io)?;
-
-        let handshake = Handshake {
-            address: listener.local_addr().map_err(Error::Io)?.to_string(),
-            token: random_token()?,
-        };
-
-        let json = serde_json::to_string(&handshake)?;
-        channel.announce(&json)?;
-
-        Session::accept(listener, &handshake.token)
-            .await?
-            .serve()
-            .await
-    })
+    runtime.block_on(async { Session::connect(name).await?.serve().await })
 }
 
-struct Session(WebSocketStream<TcpStream>);
+struct Session(Connection);
 
 impl Session {
-    // The tungstenite handshake callback must return a full HTTP response as its
-    // error type; boxing it would require wrapping the callback.
-    #[allow(clippy::result_large_err)]
-    async fn accept(listener: TcpListener, token: &str) -> Result<Self, Error> {
-        let (stream, _) = timeout(ACCEPT_TIMEOUT, listener.accept())
+    async fn connect(name: &str) -> Result<Self, Error> {
+        let mut conn = timeout(CONNECT_TIMEOUT, Connection::connect(name))
             .await
             .map_err(|_| Error::Timeout)?
             .map_err(Error::Io)?;
 
-        let socket = accept_hdr_async(
-            stream,
-            |request: &HandshakeRequest, response: HandshakeResponse| {
-                if authorized(request, token) {
-                    Ok(response)
-                } else {
-                    Err(unauthorized())
-                }
-            },
-        )
-        .await
-        .map_err(|err| Error::Protocol(format!("handshake failed: {err}")))?;
-
-        Ok(Self(socket))
+        crate::peer::verify(&mut conn)?;
+        Ok(Self(conn))
     }
 
     async fn serve(mut self) -> Result<(), Error> {
@@ -95,19 +54,7 @@ impl Session {
     }
 
     async fn next_request(&mut self) -> Result<Option<Request>, Error> {
-        while let Some(message) = self.0.next().await {
-            match message.map_err(Error::WebSocket)? {
-                Message::Text(text) => {
-                    let request = serde_json::from_str(text.as_str())
-                        .map_err(|err| Error::Protocol(format!("invalid request: {err}")))?;
-                    return Ok(Some(request));
-                }
-                Message::Close(_) => return Ok(None),
-                _ => continue,
-            }
-        }
-
-        Ok(None)
+        Ok(self.0.recv().await?)
     }
 
     async fn handle_request(&mut self, request: Request) -> Result<Flow, Error> {
@@ -130,11 +77,7 @@ impl Session {
     }
 
     async fn send_reply(&mut self, reply: &Reply) -> Result<(), Error> {
-        let json = serde_json::to_string(reply)?;
-        self.0
-            .send(Message::Text(json.into()))
-            .await
-            .map_err(Error::WebSocket)
+        Ok(self.0.send(reply).await?)
     }
 
     async fn drive_flash(
@@ -240,100 +183,59 @@ impl ProgressRelay {
     }
 }
 
-fn authorized(request: &HandshakeRequest, token: &str) -> bool {
-    request.uri().query().is_some_and(|query| {
-        query
-            .split('&')
-            .any(|pair| pair.strip_prefix("token=") == Some(token))
-    })
-}
-
-fn unauthorized() -> ErrorResponse {
-    HttpResponse::builder()
-        .status(StatusCode::UNAUTHORIZED)
-        .body(Some("unauthorized".to_owned()))
-        .expect("the unauthorized response is always valid")
-}
-
-fn random_token() -> Result<String, Error> {
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes)?;
-    Ok(shared::encode_hex(&bytes))
-}
-
 #[cfg(test)]
 mod tests {
-    use std::net::TcpStream as StdTcpStream;
     use std::sync::Arc;
-    use std::thread;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use shared::sidecar_protocol::{FlashPlan, SectorSize};
-    use tokio_tungstenite::tungstenite;
+    use shared::catalog::SectorSize;
+    use shared::sidecar::{FlashPlan, FrameError, Listener};
 
     use super::*;
     use crate::testutils::TestDir;
 
-    type Socket = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<StdTcpStream>>;
+    static NEXT_SOCKET_ID: AtomicUsize = AtomicUsize::new(0);
 
-    fn spawn_server<T, F, Fut>(task: F) -> (Handshake, thread::JoinHandle<Result<T, Error>>)
+    fn test_socket_name(label: &str) -> String {
+        let id = NEXT_SOCKET_ID.fetch_add(1, Ordering::Relaxed);
+        format!("deepin-ports-server-{label}-{}-{id}", std::process::id())
+    }
+
+    async fn spawn_server<T, F, Fut>(
+        label: &str,
+        task: F,
+    ) -> (Connection, tokio::task::JoinHandle<Result<T, Error>>)
     where
         T: Send + 'static,
         F: FnOnce(Session) -> Fut + Send + 'static,
-        Fut: Future<Output = Result<T, Error>>,
+        Fut: Future<Output = Result<T, Error>> + Send,
     {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let server = thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async move {
-                    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-                    let handshake = Handshake {
-                        address: listener.local_addr().unwrap().to_string(),
-                        token: "test-token".into(),
-                    };
-                    let token = handshake.token.clone();
-                    tx.send(handshake).unwrap();
-                    let session = Session::accept(listener, &token).await?;
-                    task(session).await
-                })
+        let name = test_socket_name(label);
+        let listener = Listener::bind(&name).unwrap();
+
+        let server = tokio::spawn(async move {
+            let session = Session::connect(&name).await?;
+            task(session).await
         });
 
-        (rx.recv().unwrap(), server)
+        let conn = listener.accept().await.unwrap();
+        (conn, server)
     }
 
-    fn start() -> (Handshake, thread::JoinHandle<Result<(), Error>>) {
-        spawn_server(Session::serve)
+    async fn start(label: &str) -> (Connection, tokio::task::JoinHandle<Result<(), Error>>) {
+        spawn_server(label, Session::serve).await
     }
 
-    fn connect(handshake: &Handshake) -> Socket {
-        tungstenite::connect(handshake.url()).unwrap().0
+    async fn send_request(conn: &mut Connection, request: &Request) {
+        conn.send(request).await.unwrap();
     }
 
-    #[test]
-    fn rejects_a_missing_token() {
-        let (handshake, server) = start();
-        let url = format!("ws://{}/", handshake.address);
-
-        assert!(tungstenite::connect(url).is_err());
-        assert!(server.join().unwrap().is_err());
+    async fn read_reply(conn: &mut Connection) -> Reply {
+        conn.recv().await.unwrap().unwrap()
     }
 
-    fn send_request(socket: &mut Socket, request: &Request) {
-        socket
-            .send(Message::Text(
-                serde_json::to_string(request).unwrap().into(),
-            ))
-            .unwrap();
-    }
-
-    fn read_reply(socket: &mut Socket) -> Reply {
-        serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap()
-    }
-
-    #[test]
-    fn streams_flash_progress_and_finishes_with_ok() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn streams_flash_progress_and_finishes_with_ok() {
         let dir = TestDir::new("server", "flash-ok");
         let image = dir.join("disk.img");
         let target = dir.join("target.bin");
@@ -341,8 +243,7 @@ mod tests {
         std::fs::write(&image, payload).unwrap();
         std::fs::write(&target, vec![0u8; payload.len()]).unwrap();
 
-        let (handshake, server) = start();
-        let mut socket = connect(&handshake);
+        let (mut conn, server) = start("flash-ok").await;
 
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
@@ -354,12 +255,12 @@ mod tests {
                 size: payload.len() as u64,
             }],
         };
-        send_request(&mut socket, &Request::Flash { plan });
+        send_request(&mut conn, &Request::Flash { plan }).await;
 
         let mut progress = Vec::new();
         let mut saw_sync = false;
         loop {
-            match read_reply(&mut socket) {
+            match read_reply(&mut conn).await {
                 Reply::Progress { amount } => {
                     assert!(!saw_sync, "write progress arrived after sync started");
                     progress.push(amount);
@@ -380,18 +281,17 @@ mod tests {
         );
         assert_eq!(std::fs::read(&target).unwrap(), payload);
 
-        send_request(&mut socket, &Request::Shutdown);
-        server.join().unwrap().unwrap();
+        send_request(&mut conn, &Request::Shutdown).await;
+        server.await.unwrap().unwrap();
     }
 
-    #[test]
-    fn returns_error_reply_for_invalid_flash_plan_and_stays_alive() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn returns_error_reply_for_invalid_flash_plan_and_stays_alive() {
         let dir = TestDir::new("server", "flash-err");
         let target = dir.join("target.bin");
         std::fs::write(&target, b"placeholder").unwrap();
 
-        let (handshake, server) = start();
-        let mut socket = connect(&handshake);
+        let (mut conn, server) = start("flash-err").await;
 
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
@@ -399,40 +299,39 @@ mod tests {
             sector_size: SectorSize::default(),
             artifacts: Vec::new(),
         };
-        send_request(&mut socket, &Request::Flash { plan });
+        send_request(&mut conn, &Request::Flash { plan }).await;
 
-        match read_reply(&mut socket) {
+        match read_reply(&mut conn).await {
             Reply::Error { message } => assert!(!message.is_empty()),
             other => panic!("unexpected reply: {other:?}"),
         }
 
-        send_request(&mut socket, &Request::Shutdown);
-        server.join().unwrap().unwrap();
+        send_request(&mut conn, &Request::Shutdown).await;
+        server.await.unwrap().unwrap();
     }
 
-    #[test]
-    fn error_reply_includes_underlying_source_cause() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn error_reply_includes_underlying_source_cause() {
         let dir = TestDir::new("server", "error-chain");
         let missing_image = dir.join("missing.img");
         let target = dir.join("target.bin");
         std::fs::write(&target, b"placeholder").unwrap();
 
-        let (handshake, server) = start();
-        let mut socket = connect(&handshake);
+        let (mut conn, server) = start("error-chain").await;
 
         let plan = FlashPlan {
             via: shared::catalog::FlashVia::DdWhole,
             target,
             sector_size: SectorSize::default(),
             artifacts: vec![shared::catalog::Artifact {
-                path: missing_image.clone(),
+                path: missing_image,
                 role: shared::catalog::Role::Disk,
                 size: 16,
             }],
         };
-        send_request(&mut socket, &Request::Flash { plan });
+        send_request(&mut conn, &Request::Flash { plan }).await;
 
-        match read_reply(&mut socket) {
+        match read_reply(&mut conn).await {
             Reply::Error { message } => {
                 assert!(message.contains("failed to read"), "{message}");
                 assert!(
@@ -443,13 +342,13 @@ mod tests {
             other => panic!("unexpected reply: {other:?}"),
         }
 
-        send_request(&mut socket, &Request::Shutdown);
-        server.join().unwrap().unwrap();
+        send_request(&mut conn, &Request::Shutdown).await;
+        server.await.unwrap().unwrap();
     }
 
-    #[test]
-    fn throttles_burst_progress_and_flushes_final_amount() {
-        let (handshake, server) = spawn_server(|mut session| async move {
+    #[tokio::test(flavor = "current_thread")]
+    async fn throttles_burst_progress_and_flushes_final_amount() {
+        let (mut conn, server) = spawn_server("throttle", |mut session| async move {
             let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 for done in 1..=20u64 {
@@ -459,12 +358,12 @@ mod tests {
                 Ok(())
             };
             session.drive_flash(rx, write).await
-        });
+        })
+        .await;
 
-        let mut client = connect(&handshake);
         let mut progress = Vec::new();
         loop {
-            match read_reply(&mut client) {
+            match read_reply(&mut conn).await {
                 Reply::Progress { amount } => progress.push(amount),
                 Reply::Ok => break,
                 other => panic!("unexpected reply: {other:?}"),
@@ -473,15 +372,15 @@ mod tests {
 
         assert_eq!(progress.last(), Some(&Amount::new(20, Some(20))));
         assert!(progress.len() < 20);
-        assert!(matches!(server.join().unwrap(), Ok(Flow::Continue)));
+        assert!(matches!(server.await.unwrap(), Ok(Flow::Continue)));
     }
 
-    #[test]
-    fn emits_sync_immediately_without_waiting_for_throttle() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn emits_sync_immediately_without_waiting_for_throttle() {
         let first_received = Arc::new(tokio::sync::Notify::new());
         let notify_server = Arc::clone(&first_received);
 
-        let (handshake, server) = spawn_server(|mut session| async move {
+        let (mut conn, server) = spawn_server("sync", |mut session| async move {
             let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
             let write = async move {
                 tx.send_modify(|state| state.write = Some(Amount::new(10, Some(20))));
@@ -492,11 +391,11 @@ mod tests {
                 Ok(())
             };
             session.drive_flash(rx, write).await
-        });
+        })
+        .await;
 
-        let mut client = connect(&handshake);
         let mut replies = Vec::new();
-        let first = read_reply(&mut client);
+        let first = read_reply(&mut conn).await;
         assert_eq!(
             first,
             Reply::Progress {
@@ -509,7 +408,7 @@ mod tests {
         let sync_start = Instant::now();
         let mut sync_elapsed = None;
         loop {
-            let reply = read_reply(&mut client);
+            let reply = read_reply(&mut conn).await;
             if matches!(reply, Reply::Sync) {
                 sync_elapsed = Some(sync_start.elapsed());
             }
@@ -534,11 +433,11 @@ mod tests {
             ]
         );
         assert!(sync_elapsed.unwrap() < Duration::from_millis(100));
-        assert!(matches!(server.join().unwrap(), Ok(Flow::Continue)));
+        assert!(matches!(server.await.unwrap(), Ok(Flow::Continue)));
     }
 
-    fn run_disconnect_case(close_cleanly: bool) -> (Result<Flow, Error>, bool) {
-        use std::sync::atomic::{AtomicBool, Ordering};
+    async fn run_disconnect_case(send_shutdown: bool) -> (Result<Flow, Error>, bool) {
+        use std::sync::atomic::AtomicBool;
 
         struct DropFlag(Arc<AtomicBool>);
 
@@ -551,44 +450,49 @@ mod tests {
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
 
-        let (handshake, server) = spawn_server(move |mut session| async move {
-            let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
-            let write = async move {
-                let _guard = DropFlag(worker_cancelled);
-                tx.send_modify(|state| state.write = Some(Amount::new(1, Some(2))));
-                std::future::pending::<Result<(), Error>>().await
-            };
-            session.drive_flash(rx, write).await
-        });
+        let (mut conn, server) = spawn_server(
+            if send_shutdown { "shutdown" } else { "drop" },
+            move |mut session| async move {
+                let (tx, rx) = tokio::sync::watch::channel(FlashState::default());
+                let write = async move {
+                    let _guard = DropFlag(worker_cancelled);
+                    tx.send_modify(|state| state.write = Some(Amount::new(1, Some(2))));
+                    std::future::pending::<Result<(), Error>>().await
+                };
+                session.drive_flash(rx, write).await
+            },
+        )
+        .await;
 
-        let mut client = connect(&handshake);
         assert!(matches!(
-            read_reply(&mut client),
+            read_reply(&mut conn).await,
             Reply::Progress { amount } if amount == Amount::new(1, Some(2))
         ));
 
-        if close_cleanly {
-            client.close(None).unwrap();
-            client.flush().unwrap();
+        if send_shutdown {
+            send_request(&mut conn, &Request::Shutdown).await;
         } else {
-            drop(client);
+            drop(conn);
         }
 
-        let outcome = server.join().unwrap();
+        let outcome = server.await.unwrap();
         (outcome, cancelled.load(Ordering::Relaxed))
     }
 
-    #[test]
-    fn cancels_flash_when_client_closes_cleanly() {
-        let (outcome, cancelled) = run_disconnect_case(true);
+    #[tokio::test(flavor = "current_thread")]
+    async fn cancels_flash_when_client_sends_shutdown() {
+        let (outcome, cancelled) = run_disconnect_case(true).await;
         assert!(matches!(outcome, Ok(Flow::Stop)));
         assert!(cancelled);
     }
 
-    #[test]
-    fn cancels_flash_when_client_drops_connection() {
-        let (outcome, cancelled) = run_disconnect_case(false);
-        assert!(matches!(outcome, Err(Error::WebSocket(_))));
+    #[tokio::test(flavor = "current_thread")]
+    async fn cancels_flash_when_client_drops_connection() {
+        let (outcome, cancelled) = run_disconnect_case(false).await;
+        assert!(matches!(
+            outcome,
+            Ok(Flow::Stop) | Err(Error::Frame(FrameError::Io(_)))
+        ));
         assert!(cancelled);
     }
 }

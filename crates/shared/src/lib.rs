@@ -1,15 +1,14 @@
 //! Core library for the deepin Ports installer.
 //!
 //! Consolidates the shared data model (`catalog`), filesystem primitives
-//! (`fsx`), progress counter (`progress`), sidecar wire types
-//! (`sidecar_protocol`), drive discovery (`targets`), and—under the `full`
-//! feature—the download, extraction, verification, flash orchestration, and
-//! sidecar client modules.
+//! (`fsx`), progress counter (`progress`), sidecar IPC/protocol/client
+//! (`sidecar`), drive discovery (`targets`), and—under the `full` feature—the
+//! download, extraction, verification, and flash orchestration modules.
 
 pub mod catalog;
 pub mod fsx;
 pub mod progress;
-pub mod sidecar_protocol;
+pub mod sidecar;
 pub mod targets;
 
 #[cfg(feature = "full")]
@@ -26,8 +25,6 @@ pub mod fetch;
 pub mod flash;
 #[cfg(feature = "full")]
 pub mod manifest;
-#[cfg(feature = "full")]
-pub mod sidecar_client;
 
 #[cfg(test)]
 mod testutils;

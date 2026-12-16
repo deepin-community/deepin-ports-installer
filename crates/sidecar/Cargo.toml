@@ -10,23 +10,22 @@ path = "src/main.rs"
 [dependencies]
 android-sparse-image = "0.2"
 fastboot-protocol = "0.4"
-futures-util = { workspace = true, features = ["sink"] }
 getrandom = { workspace = true }
 gptman = { version = "3", default-features = false }
 rockfile = "0.1"
 rockusb = { version = "0.4", features = ["nusb"] }
-shared = { path = "../shared", default-features = false }
-serde_json = { workspace = true }
+shared = { path = "../shared", default-features = false, features = ["ipc"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
-tokio-tungstenite = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 uuid = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Foundation",
-    "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Ioctl",

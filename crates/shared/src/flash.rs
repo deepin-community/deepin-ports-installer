@@ -17,7 +17,8 @@ pub use plan::PlanRequest;
 pub use prepare::{PrepareOptions, Prepared, prepare, prepare_until};
 pub use source::{RemoteSource, Source};
 
-pub use crate::sidecar_protocol::{FlashPlan, SectorSize};
+pub use crate::catalog::SectorSize;
+pub use crate::sidecar::FlashPlan;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -82,7 +83,7 @@ pub enum Error {
     UnsupportedSectorSize { via: crate::catalog::FlashVia },
 
     #[error(transparent)]
-    Sidecar(#[from] crate::sidecar_client::Error),
+    Sidecar(#[from] crate::sidecar::Error),
 }
 
 impl Error {

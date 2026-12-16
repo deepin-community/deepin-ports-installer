@@ -15,7 +15,7 @@ pub use arch::Arch;
 pub use artifact::{Artifact, Role};
 pub use date::BuildDate;
 pub use devices::{DeviceGroup, DeviceIndex, DeviceQuery};
-pub use flash::{ExtraSpec, FlashSpec, FlashVia};
+pub use flash::{ExtraSpec, FlashSpec, FlashVia, InvalidSectorSize, SectorSize};
 pub use images::{Candidate, Image, ImageFilter, ImageIndex, ImageQuery};
 
 #[derive(Debug, thiserror::Error)]

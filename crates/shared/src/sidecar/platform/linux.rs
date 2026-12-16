@@ -6,30 +6,51 @@ use std::time::{Duration, Instant};
 
 use tokio::process::{Child, Command};
 
-use crate::sidecar_client::Error;
-use crate::sidecar_protocol::Handshake;
+use super::super::client::Error;
+use super::super::ipc::PeerCreds;
+use super::super::protocol::SOCKET_ARG;
 
-pub(crate) const SYSTEM_HELPER_PATHS: &[&str] = &[
+pub(in super::super) const SUPPORTED: bool = true;
+pub(in super::super) const SYSTEM_HELPER_PATHS: &[&str] = &[
     "/usr/libexec/deepin-ports-installer-helper",
     "/usr/lib/deepin-ports-installer/deepin-ports-installer-helper",
 ];
+
+#[derive(Debug, Clone, Copy)]
+pub(in super::super) struct ExpectedPeer {
+    pub(super) euid: libc::uid_t,
+}
+
+impl ExpectedPeer {
+    pub(in super::super) fn matches(self, creds: &PeerCreds) -> bool {
+        creds.euid() == Some(self.euid)
+    }
+}
 
 const PKEXEC_CANDIDATES: &[&str] = &["/usr/bin/pkexec", "/run/wrappers/bin/pkexec"];
 const GRACEFUL_EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
-pub(crate) struct Process {
+pub(in super::super) struct Process {
     child: Child,
     connected: bool,
 }
 
 impl Process {
-    pub(crate) fn mark_connected(&mut self) {
+    pub(in super::super) fn expected_peer(&self) -> ExpectedPeer {
+        ExpectedPeer { euid: 0 }
+    }
+
+    pub(in super::super) fn mark_connected(&mut self) {
         self.connected = true;
     }
 
-    pub(crate) async fn wait_graceful(&mut self) {
+    pub(in super::super) async fn wait_graceful(&mut self) {
         let _ = tokio::time::timeout(GRACEFUL_EXIT_TIMEOUT, self.child.wait()).await;
+    }
+
+    pub(in super::super) async fn wait_exit(&mut self) {
+        let _ = self.child.wait().await;
     }
 }
 
@@ -61,7 +82,7 @@ fn wait_until(child: &mut Child, timeout: Duration) -> bool {
     }
 }
 
-pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error> {
+pub(in super::super) async fn spawn(program: &Path, socket_name: &str) -> Result<Process, Error> {
     // SAFETY: `geteuid` has no preconditions and cannot fail.
     let elevate = unsafe { libc::geteuid() } != 0;
 
@@ -86,13 +107,14 @@ pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error>
     if elevate {
         command.arg("--disable-internal-agent").arg(program);
     }
+    command.arg(SOCKET_ARG).arg(socket_name);
     // Put the helper in its own process group so terminal Ctrl-C lets the
-    // unprivileged client coordinate graceful teardown via WebSocket first.
+    // unprivileged client coordinate graceful teardown via IPC first.
     command.process_group(0);
 
     let child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::inherit())
         .spawn()
         .map_err(|source| Error::Spawn {
@@ -100,12 +122,36 @@ pub(crate) async fn spawn(program: &Path) -> Result<(Process, Handshake), Error>
             source,
         })?;
 
-    let mut process = Process {
+    Ok(Process {
         child,
         connected: false,
-    };
-    let stdout = process.child.stdout.take().ok_or(Error::NoHandshake)?;
-    let handshake = super::read_handshake(stdout).await?;
+    })
+}
 
-    Ok((process, handshake))
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sidecar::client::accept_helper;
+    use crate::sidecar::ipc::Listener;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn returns_exited_before_connect_when_direct_process_exits_early() {
+        let name = format!("deepin-ports-linux-early-exit-{}", std::process::id());
+        let listener = Listener::bind(&name).unwrap();
+
+        let child = Command::new("/bin/sh")
+            .args(["-c", "exit 1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut process = Process {
+            child,
+            connected: false,
+        };
+
+        let result = accept_helper(&listener, &mut process).await;
+        assert!(matches!(result, Err(Error::ExitedBeforeConnect)));
+    }
 }

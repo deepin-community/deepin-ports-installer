@@ -5,9 +5,9 @@ use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
 
 use gptman::{GPT, GPTPartitionEntry};
-use shared::catalog::{Artifact, Role};
+use shared::catalog::{Artifact, Role, SectorSize};
 use shared::fsx::{self, BUFFER_SIZE};
-use shared::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
+use shared::sidecar::{FlashPlan, FlashUpdate};
 use tokio::fs::File;
 use uuid::{Builder, Uuid};
 

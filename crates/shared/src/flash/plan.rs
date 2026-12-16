@@ -3,10 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::Amount;
-use crate::catalog::{Artifact, ExtraSpec, FlashVia, Role};
+use crate::catalog::{Artifact, ExtraSpec, FlashVia, Role, SectorSize};
 use crate::flash::{Error, Phase, Prepared, Progress, Source};
-use crate::sidecar_client::Client;
-use crate::sidecar_protocol::{FlashPlan, FlashUpdate, SectorSize};
+use crate::sidecar::{Client, FlashPlan, FlashUpdate};
 
 #[derive(Debug, Clone, Copy)]
 pub struct PlanRequest<'a> {

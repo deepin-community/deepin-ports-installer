@@ -1,4 +1,5 @@
 use std::fmt;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
@@ -258,6 +259,65 @@ impl fmt::Display for FlashVia {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u64", into = "u64")]
+pub enum SectorSize {
+    #[default]
+    Bytes512,
+    Bytes4096,
+}
+
+impl SectorSize {
+    pub const ALL: &'static [Self] = &[Self::Bytes512, Self::Bytes4096];
+
+    pub const fn bytes(self) -> u64 {
+        match self {
+            SectorSize::Bytes512 => 512,
+            SectorSize::Bytes4096 => 4096,
+        }
+    }
+}
+
+impl From<SectorSize> for u64 {
+    fn from(size: SectorSize) -> Self {
+        size.bytes()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("unsupported sector size `{0}` bytes; expected 512 or 4096")]
+pub struct InvalidSectorSize(pub u64);
+
+impl TryFrom<u64> for SectorSize {
+    type Error = InvalidSectorSize;
+
+    fn try_from(bytes: u64) -> Result<Self, Self::Error> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|size| size.bytes() == bytes)
+            .ok_or(InvalidSectorSize(bytes))
+    }
+}
+
+impl FromStr for SectorSize {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let bytes: u64 = s
+            .trim()
+            .parse()
+            .map_err(|_| format!("invalid sector size `{s}`; expected 512 or 4096"))?;
+        Self::try_from(bytes).map_err(|err| err.to_string())
+    }
+}
+
+impl fmt::Display for SectorSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.bytes())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -298,5 +358,25 @@ mod tests {
                 "{via}: write method must require at least one artifact"
             );
         }
+    }
+
+    #[test]
+    fn sector_size_validates_on_parse_and_serde() {
+        assert_eq!(SectorSize::from_str("512").unwrap(), SectorSize::Bytes512);
+        assert_eq!(SectorSize::from_str("4096").unwrap(), SectorSize::Bytes4096);
+        assert_eq!(SectorSize::Bytes512.to_string(), "512");
+        assert_eq!(SectorSize::Bytes4096.to_string(), "4096");
+        assert!(SectorSize::from_str("1024").is_err());
+
+        assert_eq!(
+            serde_json::from_str::<SectorSize>("512").unwrap(),
+            SectorSize::Bytes512
+        );
+        assert_eq!(
+            serde_json::from_str::<SectorSize>("4096").unwrap(),
+            SectorSize::Bytes4096
+        );
+        assert!(serde_json::from_str::<SectorSize>("1024").is_err());
+        assert!(serde_json::from_str::<SectorSize>("0").is_err());
     }
 }

@@ -14,7 +14,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use shared::fsx;
-use shared::sidecar_protocol::FlashUpdate;
+use shared::sidecar::FlashUpdate;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 

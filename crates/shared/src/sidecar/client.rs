@@ -1,20 +1,21 @@
 //! Unprivileged client for the `deepin-ports-installer-helper` sidecar.
 //!
-//! Protocol: the helper prints `{ "address", "token" }` on stdout, serves
-//! `ws://<address>/?token=<token>`, and exits on `shutdown` or disconnect.
+//! Protocol: the client binds a local socket (abstract UDS on Linux, Named
+//! Pipe on Windows, UDS on macOS), launches the helper with `--socket <NAME>`,
+//! verifies peer credentials on accept, and exchanges newline-delimited JSON
+//! frames (`Request` / `Reply`) over the stream.
 
-mod platform;
-
+use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
-use tokio::net::TcpStream;
-use tokio_tungstenite::{WebSocketStream, client_async, tungstenite};
-
-use crate::sidecar_protocol::{FlashPlan, FlashUpdate, Reply, Request};
+use super::ipc::{Connection, FrameError, Listener};
+use super::platform;
+use super::protocol::{FlashPlan, FlashUpdate, Reply, Request};
 
 const HELPER_ENV: &str = "DEEPIN_PORTS_INSTALLER_HELPER";
 const HELPER_NAME: &str = "deepin-ports-installer-helper";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -22,20 +23,20 @@ pub enum Error {
     Spawn {
         program: String,
         #[source]
-        source: std::io::Error,
+        source: io::Error,
     },
 
     #[error("sidecar I/O failed")]
-    Io(#[source] std::io::Error),
+    Io(#[source] io::Error),
 
     #[error("no supported privilege escalation mechanism is available")]
     ElevationUnavailable,
 
-    #[error("the sidecar exited without announcing its WebSocket address")]
-    NoHandshake,
+    #[error("the sidecar exited before connecting")]
+    ExitedBeforeConnect,
 
-    #[error("sidecar websocket failed")]
-    WebSocket(#[source] tungstenite::Error),
+    #[error("timed out waiting for the sidecar to connect")]
+    ConnectTimeout,
 
     #[error("sidecar protocol error: {0}")]
     Protocol(String),
@@ -92,46 +93,80 @@ fn resolve_helper_path(
     sibling.unwrap_or_else(|| PathBuf::from(binary_name))
 }
 
+fn unique_socket_name() -> Result<String, Error> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
+    Ok(format!(
+        "{HELPER_NAME}-{}-{}",
+        std::process::id(),
+        crate::encode_hex(&bytes)
+    ))
+}
+
+async fn accept_verified(
+    listener: &Listener,
+    expected: platform::ExpectedPeer,
+) -> Result<Connection, Error> {
+    loop {
+        let mut conn = listener.accept().await.map_err(Error::Io)?;
+        let creds = conn.peer_creds().map_err(Error::Io)?;
+        if expected.matches(&creds) {
+            return Ok(conn);
+        }
+    }
+}
+
+pub(super) async fn accept_helper(
+    listener: &Listener,
+    process: &mut platform::Process,
+) -> Result<Connection, Error> {
+    let expected = process.expected_peer();
+    tokio::select! {
+        res = accept_verified(listener, expected) => res,
+        () = process.wait_exit() => Err(Error::ExitedBeforeConnect),
+        () = tokio::time::sleep(CONNECT_TIMEOUT) => Err(Error::ConnectTimeout),
+    }
+}
+
 /// An open session with a sidecar.
 ///
-/// Dropping the client closes the WebSocket, which makes the helper exit, and
-/// reaps the spawned process.
+/// Dropping the client closes the local socket, which makes the helper exit,
+/// and reaps the spawned process.
 pub struct Client {
-    // Declared before `process` so Rust closes and drops the TCP stream
+    // Declared before `process` so Rust closes and drops the local socket
     // before `Process::drop` reaps the spawned sidecar.
-    socket: WebSocketStream<TcpStream>,
+    conn: Connection,
     process: Option<platform::Process>,
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.conn.close_immediately();
+    }
 }
 
 impl Client {
     pub async fn launch() -> Result<Self, Error> {
-        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-        {
-            let program = default_helper_path();
-            let (mut process, handshake) = platform::spawn(&program).await?;
-            let stream = TcpStream::connect(&handshake.address)
-                .await
-                .map_err(Error::Io)?;
-            let (socket, _response) = client_async(handshake.url(), stream)
-                .await
-                .map_err(Error::WebSocket)?;
-            process.mark_connected();
-
-            Ok(Self {
-                socket,
-                process: Some(process),
-            })
+        if !platform::SUPPORTED {
+            return Err(Error::UnsupportedPlatform);
         }
 
-        #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-        {
-            Err(Error::UnsupportedPlatform)
-        }
+        let program = default_helper_path();
+        let name = unique_socket_name()?;
+        let listener = Listener::bind(&name).map_err(Error::Io)?;
+
+        let mut process = platform::spawn(&program, &name).await?;
+        let conn = accept_helper(&listener, &mut process).await?;
+        process.mark_connected();
+
+        Ok(Self {
+            conn,
+            process: Some(process),
+        })
     }
 
     pub async fn shutdown(&mut self) -> Result<(), Error> {
-        self.send(Request::Shutdown).await?;
-        let _ = self.socket.close(None).await;
+        self.send(&Request::Shutdown).await?;
         if let Some(process) = self.process.as_mut() {
             process.wait_graceful().await;
         }
@@ -142,7 +177,7 @@ impl Client {
     where
         F: FnMut(FlashUpdate),
     {
-        self.send(Request::Flash { plan: plan.clone() }).await?;
+        self.send(&Request::Flash { plan: plan.clone() }).await?;
 
         loop {
             match self.recv().await? {
@@ -154,44 +189,41 @@ impl Client {
         }
     }
 
-    async fn send(&mut self, request: Request) -> Result<(), Error> {
-        let json = serde_json::to_string(&request)?;
-        self.socket
-            .send(tungstenite::Message::Text(json.into()))
-            .await
-            .map_err(Error::WebSocket)
+    async fn send(&mut self, request: &Request) -> Result<(), Error> {
+        self.conn.send(request).await.map_err(|err| match err {
+            FrameError::Io(err) => Error::Io(err),
+            FrameError::Json(err) => Error::SerializeJson(err),
+        })
     }
 
     async fn recv(&mut self) -> Result<Reply, Error> {
-        while let Some(message) = self.socket.next().await {
-            match message.map_err(Error::WebSocket)? {
-                tungstenite::Message::Text(text) => {
-                    return serde_json::from_str::<Reply>(text.as_str())
-                        .map_err(|err| Error::Protocol(format!("invalid reply: {err}")));
-                }
-                tungstenite::Message::Close(_) => break,
-                _ => continue,
-            }
+        match self.conn.recv::<Reply>().await {
+            Ok(Some(reply)) => Ok(reply),
+            Ok(None) => Err(Error::Protocol(
+                "sidecar closed the connection before replying".to_owned(),
+            )),
+            Err(FrameError::Io(err)) => Err(Error::Io(err)),
+            Err(FrameError::Json(err)) => Err(Error::Protocol(format!("invalid reply: {err}"))),
         }
-        Err(Error::Protocol(
-            "sidecar closed the connection before replying".to_owned(),
-        ))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::net::Ipv4Addr;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    use tokio::net::TcpListener;
-    use tokio_tungstenite::accept_async;
-
     use crate::Amount;
-    use crate::catalog::{Artifact, FlashVia, Role};
-    use crate::sidecar_protocol::SectorSize;
+    use crate::catalog::{Artifact, FlashVia, Role, SectorSize};
 
     use super::*;
+
+    static NEXT_SOCKET_ID: AtomicUsize = AtomicUsize::new(0);
+
+    fn test_socket_name(label: &str) -> String {
+        let id = NEXT_SOCKET_ID.fetch_add(1, Ordering::Relaxed);
+        format!("deepin-ports-client-{label}-{}-{id}", std::process::id())
+    }
 
     fn sample_plan() -> FlashPlan {
         FlashPlan {
@@ -207,31 +239,23 @@ mod tests {
     }
 
     async fn spawn_mock_server(replies: Vec<Reply>) -> (Client, tokio::task::JoinHandle<Request>) {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let addr = listener.local_addr().unwrap();
+        let name = test_socket_name("mock");
+        let listener = Listener::bind(&name).unwrap();
 
         let server = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut ws = accept_async(stream).await.unwrap();
-
-            let msg = ws.next().await.unwrap().unwrap();
-            let request: Request = serde_json::from_str(msg.to_text().unwrap()).unwrap();
+            let mut conn = listener.accept().await.unwrap();
+            let request: Request = conn.recv().await.unwrap().unwrap();
 
             for reply in replies {
-                let json = serde_json::to_string(&reply).unwrap();
-                ws.send(tungstenite::Message::Text(json.into()))
-                    .await
-                    .unwrap();
+                conn.send(&reply).await.unwrap();
             }
-            let _ = ws.close(None).await;
 
             request
         });
 
-        let stream = TcpStream::connect(addr).await.unwrap();
-        let (socket, _) = client_async(format!("ws://{addr}/"), stream).await.unwrap();
+        let conn = Connection::connect(&name).await.unwrap();
         let client = Client {
-            socket,
+            conn,
             process: None,
         };
         (client, server)
@@ -295,21 +319,19 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn cancels_while_waiting_for_silent_server_and_closes_socket() {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let addr = listener.local_addr().unwrap();
+        let name = test_socket_name("silent");
+        let listener = Listener::bind(&name).unwrap();
 
         let server = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut ws = accept_async(stream).await.unwrap();
-            let _ = ws.next().await;
-            while let Some(Ok(_)) = ws.next().await {}
+            let mut conn = listener.accept().await.unwrap();
+            let _ = conn.recv::<Request>().await;
+            while matches!(conn.recv::<Request>().await, Ok(Some(_))) {}
             true
         });
 
-        let stream = TcpStream::connect(addr).await.unwrap();
-        let (socket, _) = client_async(format!("ws://{addr}/"), stream).await.unwrap();
+        let conn = Connection::connect(&name).await.unwrap();
         let mut client = Client {
-            socket,
+            conn,
             process: None,
         };
 
