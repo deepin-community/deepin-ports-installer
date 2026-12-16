@@ -95,6 +95,111 @@ jobs:
           name: deepin-ports-installer-ubuntu-amd64-deb
           path: dist/deepin-ports-installer_*_amd64.deb
 
+  package-appimage:
+    name: AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux desktop and AppImage build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev desktop-file-utils file
+
+      - name: Setup environment
+        uses: ./.github/actions/setup
+        with:
+          cache-key: linux
+
+      - name: Generate code
+        uses: ./.github/actions/codegen
+
+      - name: Build bridge and sidecar (release)
+        run: cargo build --release -p bridge -p sidecar
+
+      - name: Inspect ELF dynamic dependencies
+        run: |
+          for bin in \
+            target/release/libbridge.so \
+            target/release/deepin-ports-installer-helper; do
+            echo "=== $bin ==="
+            readelf -d "$bin" | grep NEEDED || true
+          done
+          unexpected_needed="$(
+            readelf -d target/release/deepin-ports-installer-helper \
+              | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' \
+              | grep -Ev '^(libc\.so\.6|libgcc_s\.so\.1|libm\.so\.6|libpthread\.so\.0|libdl\.so\.2|ld-linux-x86-64\.so\.2)$' || true
+          )"
+          if [[ -n "$unexpected_needed" ]]; then
+            echo "Unexpected dynamic library dependency in sidecar helper:" >&2
+            echo "$unexpected_needed" >&2
+            exit 1
+          fi
+
+      - name: Build Flutter Linux bundle (reusing Rust artifacts)
+        working-directory: app
+        env:
+          SKIP_RUST_BUILD: "1"
+        run: flutter build linux --release
+
+      - name: Build AppImage
+        run: |
+          sha="${GITHUB_SHA::7}"
+          curl -fsSL -o /tmp/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          ./packaging/linux/build-appimage.sh \
+            --bundle-dir app/build/linux/x64/release/bundle \
+            --arch x86_64 \
+            --appimagetool /tmp/appimagetool \
+            --output "dist/deepin-ports-installer_${sha}_x86_64.AppImage"
+
+      - name: Verify AppImage contents
+        run: |
+          sha="${GITHUB_SHA::7}"
+          appimage_path="${PWD}/dist/deepin-ports-installer_${sha}_x86_64.AppImage"
+          test -x "$appimage_path"
+          file "$appimage_path"
+
+          extract_dir="$(mktemp -d)"
+          trap 'rm -rf "$extract_dir"' EXIT
+          (
+            cd "$extract_dir"
+            "$appimage_path" --appimage-extract >/dev/null
+          )
+
+          root="${extract_dir}/squashfs-root"
+          test -x "${root}/AppRun"
+          test -f "${root}/org.deepin.ports.deepin_ports_installer.desktop"
+          desktop-file-validate "${root}/org.deepin.ports.deepin_ports_installer.desktop"
+          test -f "${root}/org.deepin.ports.deepin_ports_installer.png"
+          test -L "${root}/.DirIcon"
+          test -L "${root}/usr/bin/deepin-ports-installer"
+          test -x "${root}/usr/bin/deepin-ports-installer"
+          test -x "${root}/usr/lib/deepin-ports-installer/deepin_ports_installer"
+          test -x "${root}/usr/lib/deepin-ports-installer/deepin-ports-installer-helper"
+          test -f "${root}/usr/lib/deepin-ports-installer/lib/libbridge.so"
+          test -f "${root}/usr/lib/deepin-ports-installer/lib/libflutter_linux_gtk.so"
+          test -f "${root}/usr/lib/deepin-ports-installer/lib/libapp.so"
+          test -f "${root}/usr/lib/deepin-ports-installer/data/app_icon.png"
+          test -d "${root}/usr/lib/deepin-ports-installer/data/flutter_assets"
+
+          for bin in \
+            "${root}/usr/lib/deepin-ports-installer/deepin_ports_installer" \
+            "${root}/usr/lib/deepin-ports-installer/deepin-ports-installer-helper"; do
+            if ldd "$bin" | grep -q 'not found'; then
+              echo "Unresolved shared library in $bin:" >&2
+              ldd "$bin" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload Linux AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepin-ports-installer-linux-x86_64-appimage
+          path: dist/deepin-ports-installer_*_x86_64.AppImage
+
   package-cli:
     name: Static CLI
     runs-on: ubuntu-22.04
