@@ -56,24 +56,6 @@ impl BuildDate {
     }
 }
 
-impl From<String> for BuildDate {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
-
-impl From<&str> for BuildDate {
-    fn from(value: &str) -> Self {
-        Self(value.to_owned())
-    }
-}
-
-impl AsRef<str> for BuildDate {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
 impl fmt::Display for BuildDate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)

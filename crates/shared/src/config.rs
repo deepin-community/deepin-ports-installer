@@ -126,10 +126,6 @@ impl Config {
         })
     }
 
-    pub fn save(&self) -> Result<(), Error> {
-        self.save_to(&config_path()?)
-    }
-
     pub fn save_to(&self, path: &Path) -> Result<(), Error> {
         crate::fsx::create_parents(path)?;
         let content = toml::to_string_pretty(self).map_err(Error::Serialize)?;

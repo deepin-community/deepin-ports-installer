@@ -205,7 +205,7 @@ impl FlashPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{Arch, Image};
+    use crate::catalog::{Arch, BuildDate, Image};
     use crate::flash::RemoteSource;
     use crate::testutils::Workspace;
     use std::path::PathBuf;
@@ -217,7 +217,7 @@ mod tests {
                 device: "jh7110".into(),
                 variant: "25-crimson".into(),
                 size: 42,
-                date: "20250101-000000".into(),
+                date: BuildDate::new("20250101-000000"),
                 link: "https://example.com/image.img".into(),
             },
             flash_via: flash_via.to_vec(),

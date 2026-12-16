@@ -94,10 +94,6 @@ pub fn stem(name: &str) -> Option<&str> {
     Compression::parse(name).map(|(stem, _)| stem)
 }
 
-pub fn is_archive(name: &str) -> bool {
-    Compression::parse(name).is_some()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Archive<'a> {
     path: &'a Path,
