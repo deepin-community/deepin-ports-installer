@@ -1,0 +1,184 @@
+name: macOS
+
+on:
+  workflow_call:
+    inputs:
+      skip_tests:
+        description: "Skip tests and build directly"
+        required: false
+        default: false
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Skip tests and build directly"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    if: ${{ !inputs.skip_tests }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: ./.github/actions/setup
+        with:
+          cache-key: macos-test
+
+      - name: Generate code
+        uses: ./.github/actions/codegen
+
+      - name: Run tests
+        uses: ./.github/actions/test
+
+  package-dmg:
+    name: macOS App (.dmg)
+    runs-on: macos-26
+    needs: [test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: ./.github/actions/setup
+        with:
+          cache-key: macos-release
+
+      - name: Add macOS Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Generate code
+        uses: ./.github/actions/codegen
+
+      - name: Build bridge and sidecar (release, universal)
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "26.0"
+        run: |
+          cargo build --release --target aarch64-apple-darwin -p bridge -p sidecar
+          cargo build --release --target x86_64-apple-darwin -p bridge -p sidecar
+
+      - name: Build Flutter macOS universal bundle (reusing Rust artifacts)
+        working-directory: app
+        env:
+          SKIP_RUST_BUILD: "1"
+        run: flutter build macos --release
+
+      - name: Package .dmg
+        run: |
+          sha="${GITHUB_SHA::7}"
+          ./packaging/macos/build-dmg.sh \
+            --app "app/build/macos/Build/Products/Release/deepin Ports Installer.app" \
+            --output "dist/deepin-ports-installer-${sha}-macos-universal.dmg"
+
+      - name: Verify .dmg contents, universal architectures, signatures, and entitlements
+        run: |
+          sha="${GITHUB_SHA::7}"
+          dmg_path="dist/deepin-ports-installer-${sha}-macos-universal.dmg"
+          test -f "$dmg_path"
+
+          mount_dir="$(mktemp -d)"
+          cleanup() {
+            hdiutil detach "$mount_dir" -force >/dev/null 2>&1 || true
+            rm -rf "$mount_dir"
+          }
+          trap cleanup EXIT
+
+          hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$mount_dir"
+          test -L "${mount_dir}/Applications"
+
+          app_path="${mount_dir}/deepin Ports Installer.app"
+          test -d "$app_path"
+          for bin in \
+            "${app_path}/Contents/MacOS/deepin Ports Installer" \
+            "${app_path}/Contents/MacOS/deepin-ports-installer-helper" \
+            "${app_path}/Contents/Frameworks/libbridge.dylib" \
+            "${app_path}/Contents/Frameworks/App.framework/App" \
+            "${app_path}/Contents/Frameworks/FlutterMacOS.framework/FlutterMacOS" \
+            "${app_path}/Contents/Frameworks/cnativeapi.framework/cnativeapi"; do
+            archs="$(lipo -archs "$bin")"
+            echo "$bin: $archs"
+            test -n "$archs"
+            [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
+          done
+
+          codesign --verify --deep --strict --verbose=2 "$app_path"
+          entitlements="$(codesign -d --entitlements - "$app_path" 2>&1)"
+          echo "$entitlements"
+          [[ "$entitlements" == *"com.apple.security.app-sandbox"* ]]
+          [[ "$entitlements" == *"false"* ]]
+          [[ "$entitlements" == *"com.apple.security.files.user-selected.read-write"* ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "${app_path}/Contents/Info.plist")" == "26.0" ]]
+
+      - name: Upload macOS .dmg
+        uses: actions/upload-artifact@v7
+        with:
+          name: deepin-ports-installer-macos-universal-dmg
+          path: dist/deepin-ports-installer-*-macos-universal.dmg
+
+  package-cli:
+    name: Universal CLI
+    runs-on: macos-26
+    needs: [test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain (arm64 + x86_64 targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: macos-cli-release
+
+      - name: Build CLI and sidecar (release, universal)
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "26.0"
+        run: |
+          cargo build --release --target aarch64-apple-darwin -p cli -p sidecar
+          cargo build --release --target x86_64-apple-darwin -p cli -p sidecar
+
+      - name: Package universal CLI tar.gz
+        run: |
+          sha="${GITHUB_SHA::7}"
+          ./packaging/macos/package-cli.sh \
+            --arm64-dir target/aarch64-apple-darwin/release \
+            --x86_64-dir target/x86_64-apple-darwin/release \
+            --output "dist/deepin-ports-installer-cli-${sha}-macos-universal.tar.gz"
+
+      - name: Verify universal CLI archive and smoke-test CLI
+        run: |
+          sha="${GITHUB_SHA::7}"
+          tarball="dist/deepin-ports-installer-cli-${sha}-macos-universal.tar.gz"
+          pkg_dir="deepin-ports-installer-cli-${sha}-macos-universal"
+          stage_dir="$(mktemp -d)"
+          trap 'rm -rf "$stage_dir"' EXIT
+
+          tar -C "$stage_dir" -xzf "$tarball"
+          for bin in \
+            "${stage_dir}/${pkg_dir}/deepin-ports-installer-cli" \
+            "${stage_dir}/${pkg_dir}/deepin-ports-installer-helper"; do
+            archs="$(lipo -archs "$bin")"
+            echo "$bin: $archs"
+            [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
+            codesign --verify --strict --verbose=2 "$bin"
+          done
+
+          "${stage_dir}/${pkg_dir}/deepin-ports-installer-cli" --version
+          "${stage_dir}/${pkg_dir}/deepin-ports-installer-cli" devices >/dev/null
+          "${stage_dir}/${pkg_dir}/deepin-ports-installer-cli" targets >/dev/null
+
+      - name: Upload macOS CLI tar.gz
+        uses: actions/upload-artifact@v7
+        with:
+          name: deepin-ports-installer-cli-macos-universal
+          path: dist/deepin-ports-installer-cli-*-macos-universal.tar.gz

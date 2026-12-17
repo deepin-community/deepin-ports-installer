@@ -32,6 +32,9 @@
 * 请检查数据线与硬件连接是否稳固。
 * 若使用 Fastboot 或 RockUSB 刷写模式，请确认电脑已正确安装对应的驱动程序。RockUSB 刷写模式支持瑞芯微官方驱动。
 
+### macOS 提示“无法验证开发者”或“已损坏”？
+* 拖入 `/Applications` 后执行 `xattr -cr "/Applications/deepin Ports Installer.app"` 即可正常打开。
+
 ### 如何让 Rockchip 设备进入刷写模式？
 * 先将设备进入 MaskROM 模式（通常需在按住 MaskROM 按键的状态下通电，并通过 USB 连接电脑），再加载 SPL Loader 进入刷写模式。详细步骤请参考 [Rockchip 通用镜像安装指南](https://deepin-community.github.io/sig-deepin-ports/docs/install/rockchip#%E8%BF%9B%E5%85%A5%E5%88%B7%E5%86%99%E6%A8%A1%E5%BC%8F)。
 * 进入刷写模式后，设备在电脑上呈现的 USB 设备会发生变化（从 MaskROM 设备变为 Loader 设备）。如果安装器中原有的目标设备消失，请点击“刷新”重新扫描并选择新的目标设备。

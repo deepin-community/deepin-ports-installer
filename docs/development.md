@@ -20,6 +20,13 @@ nix develop .#app    # Flutter desktop
 Rockchip boards work with either the vendor **Rockusb** driver or **WinUSB**;
 no libusb or driver replacement is required.
 
+### macOS
+
+- macOS 26.0+ with Xcode
+- Rust (`aarch64-apple-darwin`, `x86_64-apple-darwin`)
+- Flutter SDK (macOS desktop enabled)
+- `flutter_rust_bridge`
+
 ## Generation
 
 Run before building or testing:
@@ -69,4 +76,11 @@ flutter build linux
 ```powershell
 flutter run -d windows
 flutter build windows
+```
+
+#### macOS
+
+```bash
+flutter run -d macos
+flutter build macos
 ```

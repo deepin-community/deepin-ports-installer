@@ -52,9 +52,9 @@
 
 ### Phase 6：打包、CI 与文档
 
-- 产出可分发、可 ad-hoc 签名的 universal 应用包与可选 CLI 归档。
-- CI 覆盖 macOS 构建、测试与打包，并接入统一流程。
-- 相关开发与使用文档完成更新。
+- ~~产出可分发、可 ad-hoc 签名的 universal 应用包（`.dmg`）与 universal CLI 归档（`.tar.gz`）。~~
+- ~~CI 覆盖 macOS 构建、测试与打包（`.github/workflows/macos.yml`），并接入统一流程（`.github/workflows/ci.yml`）。~~
+- ~~相关开发、环境与使用文档完成更新（`docs/development.md`、`README.md`）。~~
 
 ### Phase 7：回归验证
 
