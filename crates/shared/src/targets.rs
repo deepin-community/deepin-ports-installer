@@ -35,6 +35,9 @@ pub enum Error {
     #[error("failed to parse `lsblk` JSON output")]
     LsblkJson(#[source] serde_json::Error),
 
+    #[error("failed to parse `diskutil` plist output: {0}")]
+    DiskutilPlist(String),
+
     #[error("Windows API `{api}` failed")]
     Win32 {
         api: &'static str,
@@ -72,6 +75,9 @@ pub enum Enumerator {
 
     #[serde(rename = "win32:setupapi")]
     Win32SetupApi,
+
+    #[serde(rename = "diskutil:plist")]
+    MacosDiskutil,
 
     #[serde(rename = "usb:fastboot")]
     UsbFastboot,
@@ -202,9 +208,10 @@ pub struct Target {
 impl Target {
     pub const fn kind(&self) -> TargetKind {
         match self.enumerator {
-            Enumerator::LsblkJson | Enumerator::LsblkPairs | Enumerator::Win32SetupApi => {
-                TargetKind::Block
-            }
+            Enumerator::LsblkJson
+            | Enumerator::LsblkPairs
+            | Enumerator::Win32SetupApi
+            | Enumerator::MacosDiskutil => TargetKind::Block,
             Enumerator::UsbFastboot => TargetKind::Fastboot,
             Enumerator::UsbRockusb => TargetKind::Rockusb,
         }

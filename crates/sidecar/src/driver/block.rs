@@ -1,5 +1,8 @@
 //! Shared block-device target, copy, and sync abstractions for whole-disk and partitioned drivers.
 
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+mod aligned;
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -127,13 +130,12 @@ impl AsyncTarget {
         progress: &mut Progress<'_, F>,
     ) -> Result<(), Error> {
         progress.sync();
-        self.file
-            .sync_all()
-            .await
-            .map_err(|source| fsx::Error::write(path, source))?;
-
         let std_file = self.file.into_std().await;
-        platform::finish(std_file, self.guard);
+        let path = path.to_path_buf();
+        let guard = self.guard;
+        tokio::task::spawn_blocking(move || platform::finish(std_file, guard, &path))
+            .await
+            .map_err(|err| Error::Io(std::io::Error::other(err)))??;
         Ok(())
     }
 }

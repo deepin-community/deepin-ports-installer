@@ -71,13 +71,16 @@ impl Target {
     }
 }
 
-pub(super) fn finish(file: File, guard: Guard) {
+pub(super) fn finish(file: File, guard: Guard, path: &Path) -> Result<(), Error> {
+    file.sync_all()
+        .map_err(|source| fsx::Error::write(path, source))?;
     if guard.0 {
         unsafe {
             libc::ioctl(file.as_raw_fd(), BLKRRPART);
         }
     }
     drop(file);
+    Ok(())
 }
 
 fn open_block_device(path: &Path, read: bool, meta: &Metadata) -> Result<File, Error> {
