@@ -49,7 +49,7 @@ pub(super) async fn reconnect<D, I, E1, E2>(
     wrap_err: fn(String) -> Error,
     mut enumerate: impl AsyncFnMut() -> Result<I, E1>,
     mut open: impl AsyncFnMut(DeviceInfo) -> Result<D, E2>,
-) -> Result<D, Error>
+) -> Result<(D, DeviceInfo), Error>
 where
     I: Iterator<Item = DeviceInfo>,
 {
@@ -58,10 +58,13 @@ where
 
     loop {
         if let Ok(mut devices) = enumerate().await
-            && let Some(info) = devices.find(|info| usb::same_port(previous, info))
-            && let Ok(device) = open(info).await
+            && let Some(info) = devices.find(|info| {
+                usb::same_port(previous, info)
+                    && (cfg!(target_os = "windows") || info.id() != previous.id())
+            })
+            && let Ok(device) = open(info.clone()).await
         {
-            return Ok(device);
+            return Ok((device, info));
         }
         if Instant::now() >= deadline {
             return Err(wrap_err(format!(

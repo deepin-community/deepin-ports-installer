@@ -116,7 +116,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
         let total = steps.iter().map(Step::size).sum();
         let mut session = Self::open(target, total, report).await?;
         for step in steps {
-            session.run_step(step).await?;
+            session = session.run_step(step).await?;
         }
         Ok(())
     }
@@ -139,7 +139,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
         })
     }
 
-    async fn run_step(&mut self, step: &Step) -> Result<(), Error> {
+    async fn run_step(mut self, step: &Step) -> Result<Self, Error> {
         match step {
             Step::StageAndContinue { path, size } => {
                 self.stage_file(path, *size).await?;
@@ -149,7 +149,7 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
                     .continue_boot()
                     .await
                     .map_err(|err| Error::Fastboot(format!("continue boot failed: {err}")))?;
-                self.reconnect().await?;
+                self.reconnect().await
             }
             Step::Flash {
                 partition,
@@ -158,39 +158,54 @@ impl<'a, F: FnMut(FlashUpdate) + ?Sized> FastbootSession<'a, F> {
             } => {
                 self.flash_file(partition, path, *size).await?;
                 self.progress.advance(*size);
+                Ok(self)
             }
             Step::FlashBytes { partition, data } => {
                 self.flash_bytes(partition, data).await?;
                 self.progress.advance(data.len() as u64);
+                Ok(self)
             }
             Step::RebootAndReconnect => {
                 self.fb
                     .reboot()
                     .await
                     .map_err(|err| Error::Fastboot(format!("reboot failed: {err}")))?;
-                self.reconnect().await?;
+                self.reconnect().await
             }
             Step::Reboot => {
                 self.fb
                     .reboot()
                     .await
                     .map_err(|err| Error::Fastboot(format!("reboot failed: {err}")))?;
+                Ok(self)
             }
         }
-        Ok(())
     }
 
-    async fn reconnect(&mut self) -> Result<(), Error> {
-        self.fb = usb::reconnect(
-            &self.previous,
+    async fn reconnect(self) -> Result<Self, Error> {
+        let Self {
+            fb,
+            previous,
+            progress,
+            ..
+        } = self;
+        // Release the existing USB interface handle before polling so IOKit
+        // does not hold stale locks across reboot/re-enumeration.
+        drop(fb);
+        let (fb, previous) = usb::reconnect(
+            &previous,
             "fastboot",
             Error::Fastboot,
             fastboot_protocol::nusb::devices,
             |info| async move { NusbFastBoot::from_info(&info).await },
         )
         .await?;
-        self.max_download = None;
-        Ok(())
+        Ok(Self {
+            fb,
+            previous,
+            max_download: None,
+            progress,
+        })
     }
 
     async fn max_download(&mut self) -> Result<u32, Error> {

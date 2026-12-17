@@ -1,8 +1,9 @@
 //! Flash target enumeration and USB port matching.
 //!
 //! Linux block devices come from `lsblk` (JSON with `--pairs` fallback),
-//! Windows block devices come from SetupAPI and `DeviceIoControl`, and USB
-//! Fastboot / RockUSB devices are discovered via `nusb`.
+//! macOS block devices come from `diskutil -plist`, Windows block devices come
+//! from SetupAPI and `DeviceIoControl`, and USB Fastboot / RockUSB devices are
+//! discovered via `nusb`.
 
 pub mod usb;
 

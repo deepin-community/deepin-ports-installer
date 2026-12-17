@@ -42,8 +42,8 @@
 
 ### Phase 3：Fastboot / RockUSB
 
-- 普通用户态下稳定识别并访问 Fastboot/RockUSB 开发板。
-- 完成开发板 smoke test，并明确权限与驱动要求。
+- ~~普通用户态下识别开发板（真机 USB 枚举已实测通过）及重连实例释放/校验（`FastbootSession::reconnect` / `usb::reconnect`）完成。~~
+- 开发板连接后的 Fastboot / RockUSB 刷写 smoke test 与跨重连实测待完成；权限与驱动要求将在实测确认后于 Phase 6 统一补充到文档。
 
 ### Phase 4：Flutter macOS 工程与桥接
 
