@@ -35,7 +35,9 @@ AsyncAppResult<Unit> ensureRustBridgeInitialized() {
 AsyncAppResult<Unit> _doInit() {
   return guardAsync<Unit>(
     () async {
-      final resolved = (!kIsWeb && (Platform.isLinux || Platform.isWindows))
+      final resolved =
+          (!kIsWeb &&
+              (Platform.isLinux || Platform.isMacOS || Platform.isWindows))
           ? _findDesktopBridgeLibrary()
           : null;
       await RustLib.init(
@@ -57,11 +59,17 @@ File? _findDesktopBridgeLibrary() {
   final sep = Platform.pathSeparator;
   final exeDir = File(Platform.resolvedExecutable).parent.path;
   final cwd = Directory.current.path;
-  final libName = Platform.isWindows ? 'bridge.dll' : 'libbridge.so';
+  final libName = switch (Platform.operatingSystem) {
+    'windows' => 'bridge.dll',
+    'macos' => 'libbridge.dylib',
+    _ => 'libbridge.so',
+  };
 
   final candidates = <String>[
     if (Platform.isWindows) '$exeDir$sep$libName',
     if (Platform.isLinux) '$exeDir${sep}lib$sep$libName',
+    if (Platform.isMacOS) '$exeDir$sep..${sep}Frameworks$sep$libName',
+    if (Platform.isMacOS) '$exeDir$sep$libName',
     '$cwd$sep..${sep}target${sep}debug$sep$libName',
     '$cwd$sep..${sep}target${sep}release$sep$libName',
     '$cwd${sep}target${sep}debug$sep$libName',

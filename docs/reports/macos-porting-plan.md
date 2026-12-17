@@ -47,8 +47,8 @@
 
 ### Phase 4：Flutter macOS 工程与桥接
 
-- macOS Flutter 工程可构建并运行，关闭沙箱，支持双架构产物。
-- 应用能正常加载 bridge 与 helper，并展示目标列表。
+- ~~macOS Flutter 工程、关闭沙箱、双架构（Release Universal `x86_64` + `arm64`）与 ad-hoc 签名构建及 `SKIP_RUST_BUILD=1` 流程完成。~~
+- ~~应用正常加载 `libbridge.dylib` 与 `deepin-ports-installer-helper`，桌面端可启动运行，FFI 目标列表扫描与 UI 展示验证通过。~~
 
 ### Phase 5：UI 与桌面行为
 
