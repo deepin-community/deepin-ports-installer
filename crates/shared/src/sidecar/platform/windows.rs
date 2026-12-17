@@ -34,7 +34,7 @@ use super::super::client::Error;
 use super::super::ipc::PeerCreds;
 use super::super::protocol::SOCKET_ARG;
 
-pub(in super::super) const SUPPORTED: bool = true;
+pub(in super::super) const SOCKET_PREFIX: &str = super::super::client::HELPER_NAME;
 pub(in super::super) const SYSTEM_HELPER_PATHS: &[&str] = &[];
 
 #[derive(Debug, Clone, Copy)]

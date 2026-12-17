@@ -2,8 +2,9 @@
 //!
 //! All platforms communicate over a unified local socket (abstract Unix Domain
 //! Socket on Linux, Named Pipe on Windows, UDS on macOS). Linux elevates via
-//! `pkexec`, Windows elevates via `ShellExecuteExW` (`runas`), and macOS is
-//! scaffolded with `todo!()`.
+//! `pkexec`, Windows elevates via `ShellExecuteExW` (`runas`), and macOS spawns
+//! the helper directly as the current user (block-device authorization happens
+//! per-open via `authopen`).
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -20,9 +21,4 @@ mod macos;
 #[cfg(target_os = "macos")]
 use macos as backend;
 
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-mod unsupported;
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-use unsupported as backend;
-
-pub(super) use backend::{ExpectedPeer, Process, SUPPORTED, SYSTEM_HELPER_PATHS, spawn};
+pub(super) use backend::{ExpectedPeer, Process, SOCKET_PREFIX, SYSTEM_HELPER_PATHS, spawn};

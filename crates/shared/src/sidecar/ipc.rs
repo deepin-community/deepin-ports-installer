@@ -3,22 +3,27 @@
 //! Encapsulates `interprocess::local_socket::tokio` behind [`Listener`],
 //! [`Connection`], and [`PeerCreds`].
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as backend;
+
+#[cfg(not(target_os = "macos"))]
+mod other;
+#[cfg(not(target_os = "macos"))]
+use other as backend;
+
 use std::io;
 
 use interprocess::local_socket::tokio::{
     Listener as LocalSocketListener, Stream as LocalSocketStream,
 };
 use interprocess::local_socket::traits::StreamCommon;
-use interprocess::local_socket::traits::tokio::{Listener as _, Stream as _};
-use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Name, ToNsName};
+use interprocess::local_socket::traits::tokio::Listener as _;
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 
 pub use interprocess::local_socket::PeerCreds;
-
-fn socket_name(name: &str) -> io::Result<Name<'_>> {
-    name.to_ns_name::<GenericNamespaced>()
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum FrameError {
@@ -29,18 +34,23 @@ pub enum FrameError {
 }
 
 /// Server-side local-socket listener bound by the unprivileged client.
-pub struct Listener(LocalSocketListener);
+pub struct Listener {
+    inner: LocalSocketListener,
+    name: String,
+}
 
 impl Listener {
     pub fn bind(name: &str) -> io::Result<Self> {
-        ListenerOptions::new()
-            .name(socket_name(name)?)
-            .create_tokio()
-            .map(Self)
+        let (inner, name) = backend::bind(name)?;
+        Ok(Self { inner, name })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     pub async fn accept(&self) -> io::Result<Connection> {
-        let stream = self.0.accept().await?;
+        let stream = self.inner.accept().await?;
         Ok(Connection::new(stream))
     }
 }
@@ -58,7 +68,7 @@ impl Connection {
     }
 
     pub async fn connect(name: &str) -> io::Result<Self> {
-        let stream = LocalSocketStream::connect(socket_name(name)?).await?;
+        let stream = backend::connect(name).await?;
         Ok(Self::new(stream))
     }
 

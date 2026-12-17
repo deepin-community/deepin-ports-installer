@@ -14,7 +14,7 @@ use super::platform;
 use super::protocol::{FlashPlan, FlashUpdate, Reply, Request};
 
 const HELPER_ENV: &str = "DEEPIN_PORTS_INSTALLER_HELPER";
-const HELPER_NAME: &str = "deepin-ports-installer-helper";
+pub(super) const HELPER_NAME: &str = "deepin-ports-installer-helper";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, thiserror::Error)]
@@ -46,9 +46,6 @@ pub enum Error {
 
     #[error("failed to serialize JSON: {0}")]
     SerializeJson(#[from] serde_json::Error),
-
-    #[error("launching the sidecar is not supported on this platform")]
-    UnsupportedPlatform,
 }
 
 fn default_helper_path() -> PathBuf {
@@ -93,11 +90,13 @@ fn resolve_helper_path(
     sibling.unwrap_or_else(|| PathBuf::from(binary_name))
 }
 
-fn unique_socket_name() -> Result<String, Error> {
+pub(super) fn unique_socket_name() -> Result<String, Error> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
+
     Ok(format!(
-        "{HELPER_NAME}-{}-{}",
+        "{}-{}-{}",
+        platform::SOCKET_PREFIX,
         std::process::id(),
         crate::encode_hex(&bytes)
     ))
@@ -147,15 +146,11 @@ impl Drop for Client {
 
 impl Client {
     pub async fn launch() -> Result<Self, Error> {
-        if !platform::SUPPORTED {
-            return Err(Error::UnsupportedPlatform);
-        }
-
         let program = default_helper_path();
         let name = unique_socket_name()?;
         let listener = Listener::bind(&name).map_err(Error::Io)?;
 
-        let mut process = platform::spawn(&program, &name).await?;
+        let mut process = platform::spawn(&program, listener.name()).await?;
         let conn = accept_helper(&listener, &mut process).await?;
         process.mark_connected();
 
@@ -383,5 +378,11 @@ mod tests {
             resolve_helper_path(None, Some(sibling_path.clone()), &[system_str], HELPER_NAME),
             sibling_path
         );
+    }
+
+    #[test]
+    fn unique_socket_name_is_non_empty() {
+        let name = unique_socket_name().unwrap();
+        assert!(!name.is_empty());
     }
 }

@@ -5,13 +5,12 @@ edition.workspace = true
 
 [features]
 default = ["full"]
-ipc = ["dep:interprocess", "dep:tokio", "tokio/io-util"]
+ipc = ["dep:interprocess", "dep:libc", "dep:tokio", "tokio/io-util"]
 full = [
     "ipc",
     "dep:directories",
     "dep:flate2",
     "dep:getrandom",
-    "dep:libc",
     "dep:lzma-rust2",
     "dep:reqwest",
     "dep:rustls",
