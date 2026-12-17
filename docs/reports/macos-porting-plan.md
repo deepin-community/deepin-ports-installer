@@ -13,7 +13,7 @@
 - **USB 刷写**：Fastboot/RockUSB 通过 nusb IOKit 在普通用户态访问，无需 root。
 - **D2 块设备**：`diskutil -plist` 枚举，过滤非整盘、APFS 合成卷、虚拟盘与系统盘；`/dev/diskN` 展示、`/dev/rdiskN` 写入，完成后 `F_FULLFSYNC`。
 - **D3 打包**：仅 ad-hoc 签名，关闭 App Sandbox，Release universal（arm64 + x86_64），最低 macOS 26.0。
-- **D4 标题栏**：使用系统原生标题栏，隐藏自绘窗口按钮。
+- **D4 标题栏**：全平台保持统一的隐藏标题栏与自绘窗口按钮样式，并在所有平台禁用全屏（`isFullScreenable = false`）。
 
 ## 开发与验证目标
 
@@ -50,12 +50,6 @@
 - ~~macOS Flutter 工程、关闭沙箱、双架构（Release Universal `x86_64` + `arm64`）与 ad-hoc 签名构建及 `SKIP_RUST_BUILD=1` 流程完成。~~
 - ~~应用正常加载 `libbridge.dylib` 与 `deepin-ports-installer-helper`，桌面端可启动运行，FFI 目标列表扫描与 UI 展示验证通过。~~
 
-### Phase 5：UI 与桌面行为
-
-- 使用系统原生标题栏，窗口行为与桌面交互符合 macOS 习惯。
-- 文件选择、关闭守卫、窗口缩放/最小化/全屏与刷写交互正常。
-- 静态检查、测试与 GUI 真实 USB 刷写通过。
-
 ### Phase 6：打包、CI 与文档
 
 - 产出可分发、可 ad-hoc 签名的 universal 应用包与可选 CLI 归档。
@@ -66,7 +60,7 @@
 
 - Linux/Windows 无回归。
 - macOS CLI 基础命令、目标扫描、真实 USB 刷写、Fastboot/RockUSB 与异常场景验证通过。
-- macOS GUI 启动、目标列表、文件选择、原生标题栏与真实 USB 刷写验证通过。
+- macOS GUI 启动、目标列表、文件选择、关闭守卫与真实 USB 刷写验证通过。
 - 发布产物可正常运行、授权刷写与双架构校验通过，Gatekeeper 绕过流程可用。
 
 ## 风险与注意
@@ -85,5 +79,5 @@
 | M1 | Phase 0 + 1 | CLI/helper 编译运行，基础命令与 IPC 握手/peer 校验通过 |
 | M2 | Phase 2 | 列出 USB 盘并经 `authopen` 完成真实 U 盘刷写（含 GPT） |
 | M3 | Phase 3 | Fastboot/RockUSB 识别与 smoke test 通过 |
-| M4 | Phase 4 + 5 | `.app` 加载 dylib/helper，GUI 目标列表/文件选择/标题栏/刷写可用 |
+| M4 | Phase 4 | `.app` 加载 dylib/helper，GUI 目标列表/文件选择/刷写可用 |
 | M5 | Phase 6 + 7 | 打包/CI/文档落地，验证矩阵通过 |

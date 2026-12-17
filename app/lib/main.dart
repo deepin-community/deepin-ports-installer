@@ -40,5 +40,6 @@ void _configureDesktopWindow() {
   window.contentSize = fixedSize.toNative();
   window.isResizable = false;
   window.isMaximizable = false;
+  window.isFullScreenable = false;
   window.center();
 }
