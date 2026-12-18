@@ -1,5 +1,6 @@
-//! `rk`: RockUSB driver for loading the MaskROM SPL loader (`rk-loader`) and
-//! writing `root` (`0x40000`), SPI U-Boot (`0`), or `idbloader` (`0x40`) +
+//! `rk`: RockUSB driver for loading the MaskROM SPL loader (`rk-loader`),
+//! creating a GPT partition table (`root` at `0x40000`) and writing the root
+//! filesystem (`rk-root`), or writing SPI U-Boot (`0`) / `idbloader` (`0x40`) +
 //! U-Boot (`0x4000`).
 
 use std::path::Path;
@@ -15,7 +16,7 @@ use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 use tokio::time::sleep;
 
-use super::{Progress, require_artifact};
+use super::{Progress, partitions, require_artifact};
 use crate::Error;
 
 #[cfg(target_os = "windows")]
@@ -33,7 +34,6 @@ const CODE_472: u16 = 0x472;
 const SPI_UBOOT_SECTOR: u32 = 0;
 const IDBLOADER_SECTOR: u32 = 0x40;
 const UBOOT_SECTOR: u32 = 0x4000;
-const ROOT_SECTOR: u32 = 0x40000;
 const SECTOR_SIZE: usize = rockusb::protocol::SECTOR_SIZE as usize;
 const MAX_WRITE_SECTORS: usize = 128;
 const WRITE_CHUNK_SIZE: usize = MAX_WRITE_SECTORS * SECTOR_SIZE;
@@ -44,12 +44,6 @@ pub(super) struct LbaSpec {
     role: Role,
     max_bytes: Option<u64>,
 }
-
-pub(super) const ROOT: &[LbaSpec] = &[LbaSpec {
-    sector: ROOT_SECTOR,
-    role: Role::Root,
-    max_bytes: None,
-}];
 
 pub(super) const SPI: &[LbaSpec] = &[LbaSpec {
     sector: SPI_UBOOT_SECTOR,
@@ -228,19 +222,91 @@ pub(super) async fn write_lba(
         total = total
             .checked_add(size)
             .ok_or_else(|| Error::InvalidPlan("total write size overflows".into()))?;
-        writes.push((spec.sector, &spec.artifact.path, file));
+        writes.push((
+            spec.sector,
+            spec.artifact.path.as_path(),
+            file,
+            spec.max_bytes,
+        ));
     }
 
     let mut device = open_device(&plan.target).await?;
-    let mut progress = Progress::new(Some(total), &mut progress);
+    write_images(&mut device, writes, total, &mut progress).await
+}
 
+pub(super) async fn write_root(
+    plan: &FlashPlan,
+    mut progress: impl FnMut(FlashUpdate),
+) -> Result<(), Error> {
+    let artifact = require_artifact(&plan.artifacts, Role::Root)?;
+    let file = File::open(&artifact.path)
+        .await
+        .map_err(|source| fsx::Error::read(&artifact.path, source))?;
+    let root_size = file
+        .metadata()
+        .await
+        .map_err(|source| fsx::Error::read(&artifact.path, source))?
+        .len();
+
+    let sized = Artifact {
+        size: root_size,
+        ..artifact.clone()
+    };
+    let mut device = open_device(&plan.target).await?;
+    let info = device
+        .flash_info()
+        .await
+        .map_err(|err| Error::Rockusb(format!("failed to read flash info: {err}")))?;
+    let (gpt, writes) = partitions::RK_ROOT.partition_in_memory(&[sized], info.sectors())?;
+    let [spec] = writes.as_slice() else {
+        return Err(Error::InvalidPlan(
+            "unexpected rk-root partition layout".into(),
+        ));
+    };
+    let root_sector = u32::try_from(spec.sector)
+        .map_err(|_| Error::InvalidPlan("root partition sector overflows".into()))?;
+
+    device
+        .write_lba(0, &gpt.primary)
+        .await
+        .map_err(|err| Error::Rockusb(format!("failed to write primary GPT: {err}")))?;
+    device
+        .write_lba(gpt.backup_sector, &gpt.backup)
+        .await
+        .map_err(|err| {
+            Error::Rockusb(format!(
+                "failed to write backup GPT at sector {:#x}: {err}",
+                gpt.backup_sector
+            ))
+        })?;
+
+    write_images(
+        &mut device,
+        vec![(root_sector, spec.path.as_path(), file, Some(spec.max_bytes))],
+        root_size,
+        &mut progress,
+    )
+    .await
+}
+
+async fn write_images<F>(
+    device: &mut platform::Device,
+    writes: Vec<(u32, &Path, File, Option<u64>)>,
+    total: u64,
+    progress: &mut F,
+) -> Result<(), Error>
+where
+    F: FnMut(FlashUpdate) + ?Sized,
+{
+    let mut progress = Progress::new(Some(total), progress);
     let mut buffer = vec![0u8; WRITE_CHUNK_SIZE];
-    for (sector, path, mut file) in writes {
+    for (sector, path, mut file, max_bytes) in writes {
         write_lba_file(
-            &mut device,
+            device,
             path,
             &mut file,
             sector,
+            max_bytes,
             &mut buffer,
             &mut progress,
         )
@@ -286,12 +352,14 @@ async fn write_lba_file<F>(
     path: &Path,
     file: &mut File,
     mut sector: u32,
+    max_bytes: Option<u64>,
     buffer: &mut [u8],
     progress: &mut Progress<'_, F>,
 ) -> Result<(), Error>
 where
     F: FnMut(FlashUpdate) + ?Sized,
 {
+    let mut written = 0u64;
     loop {
         let read = read_chunk(file, path, buffer).await?;
         if read == 0 {
@@ -299,6 +367,18 @@ where
         }
 
         let padded = read.next_multiple_of(SECTOR_SIZE);
+        written = written
+            .checked_add(padded as u64)
+            .ok_or_else(|| Error::InvalidPlan("total write size overflows".into()))?;
+        if let Some(limit) = max_bytes
+            && written > limit
+        {
+            return Err(Error::InvalidPlan(format!(
+                "`{}` exceeds allocated region limit ({limit} bytes)",
+                path.display()
+            )));
+        }
+
         if padded > read {
             buffer[read..padded].fill(0);
         }
@@ -351,12 +431,6 @@ mod tests {
 
     #[test]
     fn builds_writes_for_all_rk_lba_modes() {
-        let root_only = [artifact(Role::Root, 512)];
-        let writes = resolve_writes(ROOT, &root_only).unwrap();
-        assert_eq!(writes.len(), 1);
-        assert_eq!(writes[0].sector, ROOT_SECTOR);
-        assert_eq!(writes[0].max_bytes, None);
-
         let spi_only = [artifact(Role::Uboot, 512)];
         let writes = resolve_writes(SPI, &spi_only).unwrap();
         assert_eq!(writes.len(), 1);

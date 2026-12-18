@@ -10,7 +10,7 @@ mod native;
 use std::path::Path;
 
 use rockusb::device::DeviceAsync;
-use rockusb::protocol::ResetOpcode;
+use rockusb::protocol::{FlashInfo, ResetOpcode};
 use shared::targets::usb::DeviceInfo;
 
 use crate::Error;
@@ -52,6 +52,13 @@ async fn open_backend(info: DeviceInfo) -> Result<Backend, String> {
 }
 
 impl Device {
+    pub(super) async fn flash_info(&mut self) -> Result<FlashInfo, String> {
+        match &mut self.0 {
+            Backend::WinUsb(device) => device.flash_info().await.map_err(|err| err.to_string()),
+            Backend::Rockusb(device) => device.flash_info().await.map_err(|err| err.to_string()),
+        }
+    }
+
     pub(super) async fn write_maskrom_area(
         &mut self,
         area: u16,

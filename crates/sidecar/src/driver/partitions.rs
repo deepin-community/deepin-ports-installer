@@ -1,7 +1,8 @@
-//! Partitioned block-device writes (`dd-boot-root`, `dd-efi-root`, `dd-root`, `dd-th1520`, `dd-a733`):
+//! Partitioned block-device writes (`dd-boot-root`, `dd-efi-root`, `dd-root`, `dd-th1520`, `dd-a733`)
+//! and in-memory GPT buffer construction for non-block writers (such as RockUSB `rk-root`):
 //! lay out a GPT partition table, then write each partition image and any extra bootloader.
 
-use std::io::SeekFrom;
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use gptman::{GPT, GPTPartitionEntry};
@@ -26,6 +27,7 @@ const TYPE_LINUX_SWAP: [u8; 16] =
 const A733_BOOT0_OFFSET: u64 = 256 * 512;
 const A733_UBOOT_OFFSET: u64 = 24576 * 512;
 const A733_ROOT_OFFSET: u64 = 65536 * 512;
+const RK_ROOT_OFFSET: u64 = 0x40000 * 512;
 
 #[derive(Clone, Copy)]
 pub(super) struct LayoutRecipe(fn(&[Artifact], &mut LayoutBuilder) -> Result<(), Error>);
@@ -35,6 +37,7 @@ pub(super) const BOOT_ROOT: LayoutRecipe = LayoutRecipe(boot_root_layout);
 pub(super) const EFI_ROOT: LayoutRecipe = LayoutRecipe(efi_root_layout);
 pub(super) const TH1520: LayoutRecipe = LayoutRecipe(th1520_layout);
 pub(super) const A733: LayoutRecipe = LayoutRecipe(a733_layout);
+pub(super) const RK_ROOT: LayoutRecipe = LayoutRecipe(rk_root_layout);
 
 impl LayoutRecipe {
     async fn partition_target(self, plan: &FlashPlan) -> Result<PreparedDisk, Error> {
@@ -53,7 +56,9 @@ impl LayoutRecipe {
                 )));
             }
 
-            let writes = target.with_io(&plan.target, |rw| self.write_gpt_layout(&plan, rw))?;
+            let writes = target.with_io(&plan.target, |rw| {
+                self.write_gpt_layout(&plan.artifacts, sector_size, rw)
+            })?;
 
             Ok(PreparedDisk {
                 target,
@@ -65,19 +70,48 @@ impl LayoutRecipe {
         .map_err(|err| Error::Io(std::io::Error::other(err)))?
     }
 
-    fn write_gpt_layout(
+    pub(super) fn partition_in_memory(
         self,
-        plan: &FlashPlan,
-        mut rw: &mut dyn block::RawIo,
-    ) -> Result<Vec<WriteSpec>, Error> {
-        let sector_size = plan.sector_size;
+        artifacts: &[Artifact],
+        total_sectors: u32,
+    ) -> Result<(GptDisk, Vec<WriteSpec>), Error> {
+        let sector_size = SectorSize::Bytes512;
         let sector_bytes = sector_size.bytes();
+        if u64::from(total_sectors) < Layout::min_gpt_sectors(sector_size) {
+            return Err(Error::InvalidPlan(format!(
+                "target storage ({} bytes) is too small for a GPT partition table",
+                u64::from(total_sectors) * sector_bytes
+            )));
+        }
 
+        let entry_sectors = GPT_ENTRY_ARRAY_BYTES.div_ceil(sector_bytes);
+        let primary_sectors = (entry_sectors + 2) as usize;
+        let backup_sectors = (entry_sectors + 1) as u32;
+        let mut disk = GptDisk {
+            primary: vec![0u8; primary_sectors * sector_bytes as usize],
+            backup: vec![0u8; backup_sectors as usize * sector_bytes as usize],
+            backup_sector: total_sectors - backup_sectors,
+            total_bytes: u64::from(total_sectors) * sector_bytes,
+            pos: 0,
+        };
+        let writes = self.write_gpt_layout(artifacts, sector_size, &mut disk)?;
+        Ok((disk, writes))
+    }
+
+    fn write_gpt_layout<RW>(
+        self,
+        artifacts: &[Artifact],
+        sector_size: SectorSize,
+        mut rw: &mut RW,
+    ) -> Result<Vec<WriteSpec>, Error>
+    where
+        RW: Read + Write + Seek + ?Sized,
+    {
+        let sector_bytes = sector_size.bytes();
         GPT::write_protective_mbr_into(&mut rw, sector_bytes)?;
         let mut gpt = GPT::new_from(&mut rw, sector_bytes, random_guid()?)?;
-
         let Layout { partitions, writes } = self.build_layout(
-            &plan.artifacts,
+            artifacts,
             gpt.header.first_usable_lba,
             gpt.header.last_usable_lba,
             sector_size,
@@ -177,6 +211,12 @@ fn a733_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<()
     builder.add_rest("root", TYPE_LINUX_FS, root)
 }
 
+fn rk_root_layout(artifacts: &[Artifact], builder: &mut LayoutBuilder) -> Result<(), Error> {
+    let root = require_artifact(artifacts, Role::Root)?;
+    builder.seek_to_byte(RK_ROOT_OFFSET);
+    builder.add_rest("root", TYPE_LINUX_FS, root)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct PartitionSpec {
     name: &'static str,
@@ -186,10 +226,10 @@ struct PartitionSpec {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct WriteSpec {
-    sector: u64,
-    max_bytes: u64,
-    path: PathBuf,
+pub(super) struct WriteSpec {
+    pub(super) sector: u64,
+    pub(super) max_bytes: u64,
+    pub(super) path: PathBuf,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -394,6 +434,92 @@ pub(super) async fn write(
         .await
 }
 
+pub(super) struct GptDisk {
+    pub(super) primary: Vec<u8>,
+    pub(super) backup: Vec<u8>,
+    pub(super) backup_sector: u32,
+    total_bytes: u64,
+    pos: u64,
+}
+
+impl Seek for GptDisk {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        let target: i128 = match pos {
+            SeekFrom::Start(offset) => i128::from(offset),
+            SeekFrom::Current(delta) => i128::from(self.pos) + i128::from(delta),
+            SeekFrom::End(delta) => i128::from(self.total_bytes) + i128::from(delta),
+        };
+        self.pos = u64::try_from(target)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid seek position"))?;
+        Ok(self.pos)
+    }
+}
+
+impl Read for GptDisk {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() || self.pos >= self.total_bytes {
+            return Ok(0);
+        }
+        let backup_offset = self.total_bytes - self.backup.len() as u64;
+        let count = if self.pos < self.primary.len() as u64 {
+            let region = &self.primary[self.pos as usize..];
+            let count = buf.len().min(region.len());
+            buf[..count].copy_from_slice(&region[..count]);
+            count
+        } else if self.pos >= backup_offset {
+            let region = &self.backup[(self.pos - backup_offset) as usize..];
+            let count = buf.len().min(region.len());
+            buf[..count].copy_from_slice(&region[..count]);
+            count
+        } else {
+            // `gptman::GPTPartitionEntry::read_from` reads `size_of::<GPTPartitionEntry>()`
+            // bytes, so reading entry 128 in tests crosses slightly past LBA 33.
+            let gap = usize::try_from(backup_offset - self.pos).unwrap_or(buf.len());
+            let count = buf.len().min(gap);
+            buf[..count].fill(0);
+            count
+        };
+        self.pos += count as u64;
+        Ok(count)
+    }
+}
+
+impl Write for GptDisk {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let backup_offset = self.total_bytes - self.backup.len() as u64;
+        let region = if self.pos < self.primary.len() as u64 {
+            &mut self.primary[self.pos as usize..]
+        } else if self.pos >= backup_offset && self.pos < self.total_bytes {
+            &mut self.backup[(self.pos - backup_offset) as usize..]
+        } else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("unexpected GPT write at byte offset {}", self.pos),
+            ));
+        };
+        if buf.len() > region.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "GPT write of {} bytes at offset {} crosses region boundary",
+                    buf.len(),
+                    self.pos
+                ),
+            ));
+        }
+        region[..buf.len()].copy_from_slice(buf);
+        self.pos += buf.len() as u64;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 fn random_guid() -> Result<[u8; 16], Error> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes)?;
@@ -588,5 +714,54 @@ mod tests {
 
         let disk = fs::read(&target_path).unwrap();
         assert_eq!(&disk[24_576..24_576 + payload.len()], payload.as_slice());
+    }
+
+    #[test]
+    fn partitions_rk_root_in_memory_with_primary_and_backup_gpt() {
+        let sector_bytes = SectorSize::Bytes512.bytes();
+        let start_sector = RK_ROOT_OFFSET / sector_bytes;
+        let total_sectors = 120_832_000u32;
+        let root = [artifact(Role::Root, 4 * 1024 * 1024)];
+
+        let (mut disk, writes) = RK_ROOT.partition_in_memory(&root, total_sectors).unwrap();
+        assert_eq!(disk.backup_sector, total_sectors - 33);
+        assert_eq!(writes.len(), 1);
+        assert_eq!(writes[0].sector, start_sector);
+        assert_eq!(
+            writes[0].max_bytes,
+            (u64::from(total_sectors) - 34 - start_sector + 1) * sector_bytes
+        );
+
+        let gpt = GPT::read_from(&mut disk, sector_bytes).unwrap();
+        assert_eq!(gpt.header.primary_lba, 1);
+        assert_eq!(gpt[1].starting_lba, start_sector);
+        assert_eq!(gpt[1].ending_lba, u64::from(total_sectors) - 34);
+        assert_eq!(gpt[1].partition_name.as_str(), "root");
+
+        // Corrupt primary GPT header to verify backup GPT recovery.
+        disk.primary[512..520].fill(0);
+        let recovered = GPT::read_from(&mut disk, sector_bytes).unwrap();
+        assert_eq!(recovered.header.primary_lba, u64::from(total_sectors) - 1);
+        assert_eq!(recovered[1], gpt[1]);
+
+        let (mut max_disk, _) = RK_ROOT
+            .partition_in_memory(&[artifact(Role::Root, 512)], u32::MAX)
+            .unwrap();
+        let max_gpt = GPT::read_from(&mut max_disk, sector_bytes).unwrap();
+        assert_eq!(max_gpt[1].ending_lba, u64::from(u32::MAX) - 34);
+
+        let min_fit = start_sector as u32 + 33 + 10;
+        assert!(matches!(
+            RK_ROOT.partition_in_memory(&[artifact(Role::Root, 512)], 0),
+            Err(Error::InvalidPlan(_))
+        ));
+        assert!(matches!(
+            RK_ROOT.partition_in_memory(&[artifact(Role::Root, 512)], start_sector as u32 + 33),
+            Err(Error::InvalidPlan(_))
+        ));
+        assert!(matches!(
+            RK_ROOT.partition_in_memory(&[artifact(Role::Root, 10 * sector_bytes + 1)], min_fit),
+            Err(Error::InvalidPlan(_))
+        ));
     }
 }

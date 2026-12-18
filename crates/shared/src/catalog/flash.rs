@@ -48,7 +48,7 @@ pub enum FlashVia {
     FastbootSpacemit,
     /// Load the Rockchip MaskROM SPL loader (`rk35XX_spl_loader_*.bin`) over RockUSB.
     RkLoader,
-    /// Write the Rockchip root image (`0x40000`) over RockUSB.
+    /// Create a GPT partition table (`root` at `0x40000`) and write the Rockchip root image over RockUSB.
     RkRoot,
     /// Write the Rockchip SPI bootloader (`u-boot-rockchip-spi.bin` at sector `0`) over RockUSB.
     RkSpi,

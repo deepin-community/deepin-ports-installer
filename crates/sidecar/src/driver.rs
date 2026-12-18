@@ -79,7 +79,7 @@ pub(crate) async fn write(
             fastboot::write(fastboot::SPACEMIT, plan, &mut progress).await
         }
         FlashVia::RkLoader => rk::load_loader(plan, &mut progress).await,
-        FlashVia::RkRoot => rk::write_lba(rk::ROOT, plan, &mut progress).await,
+        FlashVia::RkRoot => rk::write_root(plan, &mut progress).await,
         FlashVia::RkSpi => rk::write_lba(rk::SPI, plan, &mut progress).await,
         FlashVia::RkIdbloaderUboot => rk::write_lba(rk::IDBLOADER_UBOOT, plan, &mut progress).await,
     }
