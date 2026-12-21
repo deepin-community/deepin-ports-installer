@@ -138,7 +138,7 @@ devices = [
 links = [
     "https://deepin-community.github.io/sig-deepin-ports/docs/install/q6a",
 ]
-flash_via = ["dd-efi-root"]
+flash_via = ["dd-whole"]
 
 # TODO: dshanpi-a1
 [[devices]]
