@@ -54,8 +54,8 @@ TargetDeviceDto mockTarget({
 MockRustLibApi initMockRustApi({
   Future<ManifestStatusDto> Function()? onEnsureManifest,
   Future<ManifestStatusDto> Function()? onRefreshManifest,
-  Future<List<DeviceGroupDto>> Function()? onListDeviceGroups,
-  Future<List<String>> Function()? onImageFileExtensions,
+  List<DeviceGroupDto> Function()? onListDeviceGroups,
+  List<String> Function()? onImageFileExtensions,
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
   Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
@@ -110,8 +110,8 @@ class MockRustLibApi implements RustLibApi {
 
   final Future<ManifestStatusDto> Function()? onEnsureManifest;
   final Future<ManifestStatusDto> Function()? onRefreshManifest;
-  final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
-  final Future<List<String>> Function()? onImageFileExtensions;
+  final List<DeviceGroupDto> Function()? onListDeviceGroups;
+  final List<String> Function()? onImageFileExtensions;
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
   onListImages;
   final Future<List<TargetDeviceDto>> Function()? onListTargets;
@@ -507,13 +507,13 @@ class MockRustLibApi implements RustLibApi {
   }
 
   @override
-  Future<List<DeviceGroupDto>> crateApiCatalogListDeviceGroups() async {
+  List<DeviceGroupDto> crateApiCatalogListDeviceGroups() {
     if (onListDeviceGroups != null) return onListDeviceGroups!();
     return defaultGroups;
   }
 
   @override
-  Future<List<String>> crateApiCatalogImageFileExtensions() async {
+  List<String> crateApiCatalogImageFileExtensions() {
     if (onImageFileExtensions != null) return onImageFileExtensions!();
     return defaultImageFileExtensions;
   }

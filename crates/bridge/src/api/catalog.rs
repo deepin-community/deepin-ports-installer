@@ -137,6 +137,7 @@ impl ExtraRequirementDto {
     }
 }
 
+#[flutter_rust_bridge::frb(sync)]
 pub fn image_file_extensions() -> Vec<String> {
     shared::flash::image_file_extensions()
 }
@@ -269,12 +270,13 @@ pub async fn refresh_manifest() -> Result<ManifestStatusDto, String> {
     manifest_status("refresh image manifest", manifest::refresh().await)
 }
 
-pub fn list_device_groups() -> Result<Vec<DeviceGroupDto>, String> {
-    Ok(DeviceIndex::embedded()
+#[flutter_rust_bridge::frb(sync)]
+pub fn list_device_groups() -> Vec<DeviceGroupDto> {
+    DeviceIndex::embedded()
         .groups()
         .iter()
         .map(DeviceGroupDto::from)
-        .collect())
+        .collect()
 }
 
 pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, String> {
@@ -291,7 +293,7 @@ mod tests {
 
     #[test]
     fn lists_embedded_device_groups() {
-        let groups = list_device_groups().expect("embedded devices.toml should parse");
+        let groups = list_device_groups();
         assert!(!groups.is_empty());
 
         let jh7110 = groups

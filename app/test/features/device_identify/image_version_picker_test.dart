@@ -70,7 +70,7 @@ void main() {
     (tester) async {
       setDesktopWindowSize(tester);
       const core = RustInstallerCore();
-      final groups = (await core.listDeviceGroups()).getOrThrow();
+      final groups = core.listDeviceGroups();
       final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
       final images = (await core.listImages(
         arch: DeviceArchDto.riscv,

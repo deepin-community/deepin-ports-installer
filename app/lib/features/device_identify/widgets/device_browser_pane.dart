@@ -7,7 +7,6 @@ import '../../../l10n/app_localizations.dart';
 import '../../../l10n/catalog_l10n.dart';
 import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
-import '../../../widgets/async_state_switcher.dart';
 import 'underline_tab_bar.dart';
 
 enum _ArchTab {
@@ -106,7 +105,7 @@ class _DeviceBrowserPaneState extends ConsumerState<DeviceBrowserPane> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final asyncGroups = ref.watch(deviceGroupsProvider);
+    final visibleGroups = _filterGroups(ref.watch(deviceGroupsProvider), l10n);
 
     return Column(
       children: [
@@ -128,87 +127,49 @@ class _DeviceBrowserPaneState extends ConsumerState<DeviceBrowserPane> {
           onSelect: (tab) => setState(() => _activeTab = tab),
         ),
         Expanded(
-          child: AsyncValueSwitcher<List<DeviceGroupDto>>(
-            value: asyncGroups,
-            minLoadingDuration: const Duration(milliseconds: 280),
-            loading: (_) => const Center(
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-            error: (_, error) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.failedToLoadDevices(error.message),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: palette.textSoft),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => ref.invalidate(deviceGroupsProvider),
-                      child: Text(l10n.retryLabel),
-                    ),
+          child: visibleGroups.isEmpty
+              ? Center(
+                  child: Text(
+                    l10n.noMatchingDevices,
+                    style: TextStyle(fontSize: 12, color: palette.textFaint),
+                  ),
+                )
+              : CustomScrollView(
+                  slivers: [
+                    for (final group in visibleGroups)
+                      SliverMainAxisGroup(
+                        slivers: [
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: _SocHeaderDelegate(
+                              title: l10n.devicePlatformLabel(group.soc),
+                              backgroundColor: palette.surface,
+                              textColor: palette.textSecondary,
+                              borderColor: palette.border,
+                            ),
+                          ),
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate((
+                              context,
+                              index,
+                            ) {
+                              final model = group.devices[index];
+                              final isSelected =
+                                  widget.selectedGroup?.arch == group.arch &&
+                                  widget.selectedGroup?.soc == group.soc &&
+                                  widget.selectedModel == model;
+                              return _DeviceListTile(
+                                label: l10n.deviceModelLabel(model),
+                                isSelected: isSelected,
+                                onTap: () =>
+                                    widget.onSelectDevice(group, model),
+                              );
+                            }, childCount: group.devices.length),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
-              ),
-            ),
-            data: (_, groups) {
-              final visibleGroups = _filterGroups(groups, l10n);
-              return visibleGroups.isEmpty
-                  ? Center(
-                      child: Text(
-                        l10n.noMatchingDevices,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.textFaint,
-                        ),
-                      ),
-                    )
-                  : CustomScrollView(
-                      slivers: [
-                        for (final group in visibleGroups)
-                          SliverMainAxisGroup(
-                            slivers: [
-                              SliverPersistentHeader(
-                                pinned: true,
-                                delegate: _SocHeaderDelegate(
-                                  title: l10n.devicePlatformLabel(group.soc),
-                                  backgroundColor: palette.surface,
-                                  textColor: palette.textSecondary,
-                                  borderColor: palette.border,
-                                ),
-                              ),
-                              SliverList(
-                                delegate: SliverChildBuilderDelegate((
-                                  context,
-                                  index,
-                                ) {
-                                  final model = group.devices[index];
-                                  final isSelected =
-                                      widget.selectedGroup?.arch ==
-                                          group.arch &&
-                                      widget.selectedGroup?.soc == group.soc &&
-                                      widget.selectedModel == model;
-                                  return _DeviceListTile(
-                                    label: l10n.deviceModelLabel(model),
-                                    isSelected: isSelected,
-                                    onTap: () =>
-                                        widget.onSelectDevice(group, model),
-                                  );
-                                }, childCount: group.devices.length),
-                              ),
-                            ],
-                          ),
-                      ],
-                    );
-            },
-          ),
         ),
       ],
     );

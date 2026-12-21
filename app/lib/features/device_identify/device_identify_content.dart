@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/error/app_error.dart';
 import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
@@ -237,18 +236,10 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     });
   }
 
-  Future<void> _pickLocalImage() async {
-    final List<String> allowedExtensions;
-    try {
-      allowedExtensions = await ref.read(imageFileExtensionsProvider.future);
-    } on AppError catch (error) {
-      if (mounted) _showErrorSnackBar(error.message);
-      return;
-    }
-    if (!mounted) return;
+  Future<void> _pickLocalImage() {
     return _runFilePick(
       dialogTitle: context.l10n.selectLocalImageDialogTitle,
-      allowedExtensions: allowedExtensions,
+      allowedExtensions: ref.read(imageFileExtensionsProvider),
       onPicked: (path) => _localImagePath = path,
     );
   }

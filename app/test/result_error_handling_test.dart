@@ -430,52 +430,6 @@ void main() {
 
   group('UI Result error handling', () {
     testWidgets(
-      'DeviceBrowserPane displays CatalogError and recovers on Retry',
-      (tester) async {
-        setDesktopWindowSize(tester);
-        var attempts = 0;
-        initMockRustApi(
-          onListDeviceGroups: () async {
-            attempts++;
-            if (attempts == 1) {
-              throw AnyhowException('devices.toml unreadable');
-            }
-            return MockRustLibApi.defaultGroups;
-          },
-        );
-
-        await tester.pumpWidget(
-          testProviderScope(
-            child: MaterialApp(
-              theme: buildAppTheme(),
-              localizationsDelegates: appLocalizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: Scaffold(
-                body: SizedBox(
-                  width: 672,
-                  height: 384,
-                  child: DeviceIdentifyContent(onConfirm: (_) {}),
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.text('Failed to load devices: devices.toml unreadable'),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.text('Retry'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('VisionFive 2'), findsOneWidget);
-        expect(attempts, 2);
-      },
-    );
-
-    testWidgets(
       'DeviceIdentifyContent surfaces FilePickError and ignores FilePickCancelled',
       (tester) async {
         setDesktopWindowSize(tester);

@@ -42,19 +42,9 @@ class RustInstallerCore {
     );
   }
 
-  AsyncAppResult<List<DeviceGroupDto>> listDeviceGroups() {
-    return _runBridgeCall(
-      rust_catalog.listDeviceGroups,
-      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
-    );
-  }
+  List<DeviceGroupDto> listDeviceGroups() => rust_catalog.listDeviceGroups();
 
-  AsyncAppResult<List<String>> imageFileExtensions() {
-    return _runBridgeCall(
-      rust_catalog.imageFileExtensions,
-      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
-    );
-  }
+  List<String> imageFileExtensions() => rust_catalog.imageFileExtensions();
 
   bool imageFilePathValid(String path) =>
       rust_catalog.imageFilePathValid(path: path);

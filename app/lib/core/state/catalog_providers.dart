@@ -12,24 +12,14 @@ part 'catalog_providers.g.dart';
 @Riverpod(keepAlive: true)
 RustInstallerCore installerCore(Ref ref) => const RustInstallerCore();
 
-@riverpod
-Future<List<DeviceGroupDto>> deviceGroups(Ref ref) async {
-  final core = ref.watch(installerCoreProvider);
-  final groups = (await core.listDeviceGroups()).getOrThrow();
-  if (ref.mounted) {
-    ref.keepAlive();
-  }
-  return groups;
+@Riverpod(keepAlive: true)
+List<DeviceGroupDto> deviceGroups(Ref ref) {
+  return ref.watch(installerCoreProvider).listDeviceGroups();
 }
 
-@riverpod
-Future<List<String>> imageFileExtensions(Ref ref) async {
-  final core = ref.watch(installerCoreProvider);
-  final extensions = (await core.imageFileExtensions()).getOrThrow();
-  if (ref.mounted) {
-    ref.keepAlive();
-  }
-  return extensions;
+@Riverpod(keepAlive: true)
+List<String> imageFileExtensions(Ref ref) {
+  return ref.watch(installerCoreProvider).imageFileExtensions();
 }
 
 @riverpod

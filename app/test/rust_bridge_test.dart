@@ -10,6 +10,7 @@ import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart'
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
 import 'package:deepin_ports_installer/rust/frb_generated.dart';
+import 'package:deepin_ports_installer/rust/rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -51,7 +52,7 @@ Future<SelectedDevice> _localJh7110Device(
   RustInstallerCore core,
   String localImagePath,
 ) async {
-  final groups = (await core.listDeviceGroups()).getOrThrow();
+  final groups = core.listDeviceGroups();
   final jh7110 = groups.firstWhere((g) => g.soc == 'jh7110');
   return SelectedDevice(
     group: jh7110,
@@ -63,6 +64,10 @@ Future<SelectedDevice> _localJh7110Device(
 
 void main() {
   const core = RustInstallerCore();
+
+  setUpAll(() async {
+    (await ensureRustBridgeInitialized()).getOrThrow();
+  });
 
   tearDownAll(() {
     if (RustLib.instance.initialized) {
@@ -109,8 +114,8 @@ void main() {
     expect(record.message, contains('flash failed'));
   });
 
-  test('listDeviceGroups loads real embedded devices.toml via FFI', () async {
-    final groups = (await core.listDeviceGroups()).getOrThrow();
+  test('listDeviceGroups loads real embedded devices.toml via FFI', () {
+    final groups = core.listDeviceGroups();
 
     expect(groups, hasLength(12));
 
@@ -188,7 +193,7 @@ void main() {
   test(
     'every catalog platform and model has EN and ZH localizations',
     () async {
-      final groups = (await core.listDeviceGroups()).getOrThrow();
+      final groups = core.listDeviceGroups();
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       final zh = await AppLocalizations.delegate.load(const Locale('zh'));
 
@@ -293,7 +298,7 @@ void main() {
     });
 
     test('fails with FlashError when extras-only method is missing required extra file', () async {
-      final groups = (await core.listDeviceGroups()).getOrThrow();
+      final groups = core.listDeviceGroups();
       final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
       final selected = SelectedDevice(
         group: rockchip,

@@ -25,7 +25,7 @@ void main() {
 
   test('AppProviderObserver logs CatalogError, TargetScanError, and CacheError on failure', () async {
     initMockRustApi(
-      onListDeviceGroups: () async => throw AnyhowException('catalog boom'),
+      onListImages: (_, _) async => throw AnyhowException('catalog boom'),
       onListTargets: () async => throw AnyhowException('targets boom'),
       onGetCacheInfo: () async => throw AnyhowException('cache boom'),
     );
@@ -45,7 +45,9 @@ void main() {
     );
 
     await expectLater(
-      container.read(deviceGroupsProvider.future),
+      container.read(
+        deviceImagesProvider(arch: DeviceArchDto.riscv, soc: 'jh7110').future,
+      ),
       throwsA(isA<CatalogError>()),
     );
     await expectLater(
@@ -63,48 +65,6 @@ void main() {
       '[CacheError] cache boom',
     ]);
   });
-
-  test(
-    'deviceGroupsProvider auto-disposes on failure and keeps alive on success',
-    () async {
-      var calls = 0;
-      initMockRustApi(
-        onListDeviceGroups: () async {
-          calls++;
-          if (calls == 1) {
-            throw AnyhowException('temporary error');
-          }
-          return MockRustLibApi.defaultGroups;
-        },
-      );
-
-      final container = ProviderContainer.test(
-        retry: noProviderRetry,
-        observers: const [AppProviderObserver()],
-      );
-
-      // First listen fails -> auto-disposes once listener closes.
-      final firstSub = container.listen(deviceGroupsProvider, (_, _) {});
-      await expectLater(
-        container.read(deviceGroupsProvider.future),
-        throwsA(isA<CatalogError>()),
-      );
-      firstSub.close();
-      await container.pump();
-
-      // Second listen retries automatically and succeeds, then stays alive.
-      final secondSub = container.listen(deviceGroupsProvider, (_, _) {});
-      final groups = await container.read(deviceGroupsProvider.future);
-      expect(groups, hasLength(MockRustLibApi.defaultGroups.length));
-      secondSub.close();
-      await container.pump();
-
-      // Third read after all listeners closed reuses cached value without refetching.
-      final cachedGroups = await container.read(deviceGroupsProvider.future);
-      expect(cachedGroups, hasLength(MockRustLibApi.defaultGroups.length));
-      expect(calls, 2);
-    },
-  );
 
   test('deviceImagesProvider auto-disposes when listeners leave', () async {
     var calls = 0;
