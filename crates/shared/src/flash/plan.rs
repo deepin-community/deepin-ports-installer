@@ -93,7 +93,7 @@ impl PlanRequest<'_> {
                 return Err(Error::DuplicateExtra { role: *role });
             }
 
-            resolved.push(super::validate_extra_file(*role, path)?);
+            resolved.push(role.validate_extra_file(path)?);
         }
 
         Ok(resolved)

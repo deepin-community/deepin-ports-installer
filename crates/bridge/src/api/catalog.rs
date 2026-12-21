@@ -138,18 +138,21 @@ impl ExtraRequirementDto {
 }
 
 #[flutter_rust_bridge::frb(sync)]
+#[flutter_rust_bridge::frb(sync)]
 pub fn image_file_extensions() -> Vec<String> {
-    shared::flash::image_file_extensions()
+    shared::flash::Source::image_file_extensions()
 }
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn image_file_path_valid(path: String) -> bool {
-    shared::flash::validate_image_file(Path::new(&path)).is_ok()
+    shared::flash::Source::validate_image_file(Path::new(&path)).is_ok()
 }
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn extra_file_path_valid(path: String, role: ExtraRoleDto) -> bool {
-    shared::flash::validate_extra_file(Role::from(role), Path::new(&path)).is_ok()
+    Role::from(role)
+        .validate_extra_file(Path::new(&path))
+        .is_ok()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,5 +1,5 @@
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
@@ -113,6 +113,12 @@ impl Role {
         self.extensions()
             .iter()
             .any(|extension| crate::fsx::has_extension(file_name, extension))
+    }
+
+    pub fn matches_path(self, path: &Path) -> bool {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| self.matches_file_name(name))
     }
 
     pub fn from_file_name(file_name: &str) -> Option<Self> {

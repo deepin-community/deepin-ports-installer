@@ -20,63 +20,26 @@ pub use source::{RemoteSource, Source};
 pub use crate::catalog::SectorSize;
 pub use crate::sidecar::FlashPlan;
 
-pub fn image_file_extensions() -> Vec<String> {
-    let mut extensions = Vec::new();
-    for role in Role::ALL.iter().filter(|role| !role.is_extra()) {
-        for &extension in role.extensions() {
-            push_extension(&mut extensions, extension);
+impl Role {
+    pub fn validate_extra_file(self, path: &Path) -> Result<Artifact, Error> {
+        let metadata = crate::fsx::metadata(path)?;
+        if !metadata.is_file() {
+            return Err(Error::NotAFile {
+                path: path.to_path_buf(),
+            });
         }
-    }
-    for &extension in &crate::archive::EXTENSIONS {
-        push_extension(&mut extensions, extension);
-    }
-    extensions
-}
+        if !self.matches_path(path) {
+            return Err(Error::UnsupportedExtraExtension {
+                role: self,
+                path: path.to_path_buf(),
+            });
+        }
 
-pub fn validate_image_file(path: &Path) -> Result<(), Error> {
-    let supported = crate::archive::Archive::new(path).is_some()
-        || path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(Role::from_file_name)
-            .is_some();
-    if supported {
-        Ok(())
-    } else {
-        Err(Error::NoArtifacts {
+        Ok(Artifact {
             path: path.to_path_buf(),
+            role: self,
+            size: metadata.len(),
         })
-    }
-}
-
-pub fn validate_extra_file(role: Role, path: &Path) -> Result<Artifact, Error> {
-    let metadata = crate::fsx::metadata(path)?;
-    if !metadata.is_file() {
-        return Err(Error::NotAFile {
-            path: path.to_path_buf(),
-        });
-    }
-    let matching_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| role.matches_file_name(name));
-    if !matching_name {
-        return Err(Error::UnsupportedExtraExtension {
-            role,
-            path: path.to_path_buf(),
-        });
-    }
-
-    Ok(Artifact {
-        path: path.to_path_buf(),
-        role,
-        size: metadata.len(),
-    })
-}
-
-fn push_extension(extensions: &mut Vec<String>, extension: &str) {
-    if !extensions.iter().any(|existing| existing == extension) {
-        extensions.push(extension.to_owned());
     }
 }
 

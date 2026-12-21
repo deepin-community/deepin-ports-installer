@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::catalog::{DeviceIndex, FlashVia, Image, ImageFilter, ImageIndex};
+use crate::catalog::{DeviceIndex, FlashVia, Image, ImageFilter, ImageIndex, Role};
 use crate::flash::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +42,41 @@ pub enum Source {
 }
 
 impl Source {
+    pub fn image_file_extensions() -> Vec<String> {
+        let mut extensions = Vec::new();
+        for role in Role::ALL.iter().filter(|role| !role.is_extra()) {
+            for &extension in role.extensions() {
+                Self::push_extension(&mut extensions, extension);
+            }
+        }
+        for &extension in &crate::archive::EXTENSIONS {
+            Self::push_extension(&mut extensions, extension);
+        }
+        extensions
+    }
+
+    pub fn validate_image_file(path: &Path) -> Result<(), Error> {
+        let supported = crate::archive::Archive::new(path).is_some()
+            || path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(Role::from_file_name)
+                .is_some();
+        if supported {
+            Ok(())
+        } else {
+            Err(Error::NoArtifacts {
+                path: path.to_path_buf(),
+            })
+        }
+    }
+
+    fn push_extension(extensions: &mut Vec<String>, extension: &str) {
+        if !extensions.iter().any(|existing| existing == extension) {
+            extensions.push(extension.to_owned());
+        }
+    }
+
     pub fn is_local_path(source: &str) -> bool {
         source.chars().any(std::path::is_separator) || Path::new(source).is_file()
     }
