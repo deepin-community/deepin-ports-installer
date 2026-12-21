@@ -15,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
-class FakeEventRequest extends EventRequest {
-  FakeEventRequest() : super.borrowed(0);
+class FakeEventRequest() extends EventRequest {
+  this : super.borrowed(0);
 
   bool cancelled = false;
 
@@ -33,8 +33,8 @@ class FakeEventRequest extends EventRequest {
   bool get isPending => !cancelled;
 }
 
-class FakeWindow extends Window {
-  FakeWindow() : super.borrowed(0);
+class FakeWindow() extends Window {
+  this : super.borrowed(0);
 
   final calls = <String>[];
   final Map<ListenerId, FutureOr<void> Function(WindowEvent)> _listeners = {};

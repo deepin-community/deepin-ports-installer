@@ -19,7 +19,7 @@ class const FlashProgressBar({
   State<FlashProgressBar> createState() => _FlashProgressBarState();
 }
 
-class _FlashProgressBarState extends State<FlashProgressBar> {
+class _FlashProgressBarState() extends State<FlashProgressBar> {
   final OverlayPortalController _controller = OverlayPortalController();
   bool _isHovered = false;
   Rect? _anchorRect;
@@ -335,7 +335,10 @@ class const _ProgressBubbleContent({
   }
 }
 
-enum _BubbleSlot { bubble, tail }
+enum _BubbleSlot() {
+  bubble,
+  tail,
+}
 
 class _ProgressBubbleLayoutDelegate({
   required final Rect barRect,

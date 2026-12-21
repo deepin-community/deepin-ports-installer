@@ -33,7 +33,7 @@ class const FlashErrorDialogContent({
       _FlashErrorDialogContentState();
 }
 
-class _FlashErrorDialogContentState extends State<FlashErrorDialogContent> {
+class _FlashErrorDialogContentState() extends State<FlashErrorDialogContent> {
   final ScrollController _scrollController = ScrollController();
   bool _copied = false;
   Timer? _copiedResetTimer;

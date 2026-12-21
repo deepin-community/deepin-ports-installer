@@ -10,7 +10,7 @@ class const HelpBubbleIcon({super.key, required final String message})
   State<HelpBubbleIcon> createState() => _HelpBubbleIconState();
 }
 
-class _HelpBubbleIconState extends State<HelpBubbleIcon> {
+class _HelpBubbleIconState() extends State<HelpBubbleIcon> {
   final OverlayPortalController _controller = OverlayPortalController();
   bool _isHovered = false;
   Rect? _anchorRect;
@@ -116,7 +116,10 @@ class _HelpBubbleIconState extends State<HelpBubbleIcon> {
   }
 }
 
-enum _BubbleSlot { bubble, tail }
+enum _BubbleSlot() {
+  bubble,
+  tail,
+}
 
 class _HelpBubbleLayoutDelegate({required final Rect anchorRect})
     extends MultiChildLayoutDelegate {

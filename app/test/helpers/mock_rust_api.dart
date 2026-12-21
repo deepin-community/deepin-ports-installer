@@ -111,39 +111,23 @@ MockRustLibApi initMockRustApi({
 
 /// Mock implementation of [RustLibApi] backed by `RustLib.initMock` so tests
 /// exercise the real `RustInstallerCore` without loading `libbridge.so`.
-class MockRustLibApi implements RustLibApi {
-  MockRustLibApi({
-    this.onEnsureManifest,
-    this.onRefreshManifest,
-    this.onListDeviceGroups,
-    this.onImageFileExtensions,
-    this.onCheckFile,
-    this.onListImages,
-    this.onListTargets,
-    this.onFlash,
-    this.onCancelFlash,
-    this.onGetCacheInfo,
-    this.onSetCacheDir,
-    this.onResetCacheDir,
-    this.onClearCache,
-  });
-
-  final Future<ManifestStatusDto> Function()? onEnsureManifest;
-  final Future<ManifestStatusDto> Function()? onRefreshManifest;
-  final List<DeviceGroupDto> Function()? onListDeviceGroups;
-  final List<String> Function()? onImageFileExtensions;
+class MockRustLibApi({
+  final Future<ManifestStatusDto> Function()? onEnsureManifest,
+  final Future<ManifestStatusDto> Function()? onRefreshManifest,
+  final List<DeviceGroupDto> Function()? onListDeviceGroups,
+  final List<String> Function()? onImageFileExtensions,
   final Future<FileCheckDto> Function(String path, ExtraRoleDto? role)?
-  onCheckFile;
+  onCheckFile,
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
-  onListImages;
-  final Future<List<TargetDeviceDto>> Function()? onListTargets;
-  final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash;
-  final bool Function()? onCancelFlash;
-  final Future<CacheInfoDto> Function()? onGetCacheInfo;
-  final Future<CacheInfoDto> Function(String path)? onSetCacheDir;
-  final Future<CacheInfoDto> Function()? onResetCacheDir;
-  final Future<CacheClearResultDto> Function()? onClearCache;
-
+  onListImages,
+  final Future<List<TargetDeviceDto>> Function()? onListTargets,
+  final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
+  final bool Function()? onCancelFlash,
+  final Future<CacheInfoDto> Function()? onGetCacheInfo,
+  final Future<CacheInfoDto> Function(String path)? onSetCacheDir,
+  final Future<CacheInfoDto> Function()? onResetCacheDir,
+  final Future<CacheClearResultDto> Function()? onClearCache,
+}) implements RustLibApi {
   final List<FlashRequestDto> flashRequests = [];
   final List<String> setCacheDirPaths = [];
   int ensureManifestCalls = 0;

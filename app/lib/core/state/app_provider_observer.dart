@@ -7,9 +7,7 @@ Duration? noProviderRetry(int retryCount, Object error) => null;
 
 /// Global Riverpod observer that forwards provider initialization/async errors
 /// to [logAppError].
-final class AppProviderObserver extends ProviderObserver {
-  const AppProviderObserver();
-
+final class const AppProviderObserver() extends ProviderObserver {
   @override
   void providerDidFail(
     ProviderObserverContext context,

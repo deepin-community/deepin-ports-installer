@@ -41,7 +41,7 @@ class const SelectionState({
 }
 
 @Riverpod(keepAlive: true)
-class SelectionNotifier extends _$SelectionNotifier {
+class SelectionNotifier() extends _$SelectionNotifier {
   @override
   SelectionState build() => const SelectionState();
 

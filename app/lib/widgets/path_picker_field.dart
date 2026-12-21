@@ -2,7 +2,12 @@ import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum _PickerFieldState { empty, selected, invalid, disabled }
+enum _PickerFieldState() {
+  empty,
+  selected,
+  invalid,
+  disabled,
+}
 
 class const _PickerFieldStyle({
   required final Color background,

@@ -13,7 +13,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'flash_provider.g.dart';
 
-class _ActiveFlash {
+class _ActiveFlash() {
   bool cancelRequested = false;
   bool hasReceivedEvent = false;
   final Completer<AppResult<FlashStatus>> completer = Completer();
@@ -21,7 +21,7 @@ class _ActiveFlash {
 }
 
 @Riverpod(keepAlive: true)
-class FlashNotifier extends _$FlashNotifier {
+class FlashNotifier() extends _$FlashNotifier {
   _ActiveFlash? _active;
 
   bool get _isBusy => _active != null || (state?.phase.isActive ?? false);

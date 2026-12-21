@@ -250,11 +250,7 @@ void main() {
       final invalidIso = File('${tempDir.path}/image.iso');
       invalidIso.writeAsBytesSync(utf8.encode('not an iso'));
       final validExt4 = File('${tempDir.path}/image.root.ext4');
-      validExt4.writeAsBytesSync([
-        ...List<int>.filled(0x438, 0),
-        0x53,
-        0xEF,
-      ]);
+      validExt4.writeAsBytesSync([...List<int>.filled(0x438, 0), 0x53, 0xEF]);
       final emptyBin = File('${tempDir.path}/spl.bin')
         ..writeAsBytesSync(const []);
 
@@ -283,8 +279,10 @@ void main() {
         FileCheckDto.unreadable,
       );
       expect(
-        (await core.checkFile(emptyBin.path, role: ExtraRoleDto.loader))
-            .getOrThrow(),
+        (await core.checkFile(
+          emptyBin.path,
+          role: ExtraRoleDto.loader,
+        )).getOrThrow(),
         FileCheckDto.empty,
       );
     });

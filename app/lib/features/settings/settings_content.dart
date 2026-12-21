@@ -8,7 +8,10 @@ export 'widgets/about_pane.dart'
     show ExternalUrlOpener, openExternalUrl, sourceRepositoryUrl;
 
 /// Sections displayed in the two-pane Settings & About dialog.
-enum SettingsSection { settings, about }
+enum SettingsSection() {
+  settings,
+  about,
+}
 
 /// Split-pane content for the Settings & About dialog.
 class const SettingsContent({
@@ -20,7 +23,7 @@ class const SettingsContent({
   State<SettingsContent> createState() => _SettingsContentState();
 }
 
-class _SettingsContentState extends State<SettingsContent> {
+class _SettingsContentState() extends State<SettingsContent> {
   late SettingsSection _activeSection = widget.initialSection;
 
   @override

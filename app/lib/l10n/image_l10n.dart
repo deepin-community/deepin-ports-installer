@@ -1,6 +1,11 @@
 import 'package:deepin_ports_installer/core/models/device.dart';
 
-enum ImageLabelTone { primary, success, warning, neutral }
+enum ImageLabelTone() {
+  primary,
+  success,
+  warning,
+  neutral,
+}
 
 ImageLabelTone imageLabelToneFromColor(String? color) {
   return switch (color?.toLowerCase()) {

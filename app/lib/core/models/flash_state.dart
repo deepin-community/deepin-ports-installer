@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Lifecycle stages of an image flash operation.
-enum FlashPhase {
+enum FlashPhase() {
   preparing,
   downloading,
   extracting,

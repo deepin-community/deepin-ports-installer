@@ -43,7 +43,7 @@ final class const ManifestSkipped() extends ManifestState {
 }
 
 @Riverpod(keepAlive: true)
-class ManifestNotifier extends _$ManifestNotifier {
+class ManifestNotifier() extends _$ManifestNotifier {
   int _generation = 0;
 
   @override

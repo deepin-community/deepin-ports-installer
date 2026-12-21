@@ -16,7 +16,7 @@ class const CacheSettingsPane({super.key}) extends ConsumerStatefulWidget {
   ConsumerState<CacheSettingsPane> createState() => _CacheSettingsPaneState();
 }
 
-class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
+class _CacheSettingsPaneState() extends ConsumerState<CacheSettingsPane> {
   bool _isBusy = false;
   bool _isClearing = false;
   bool _isRefreshingManifest = false;

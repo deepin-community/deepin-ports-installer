@@ -21,7 +21,8 @@ class const DeviceIdentifyContent({
       _DeviceIdentifyContentState();
 }
 
-class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
+class _DeviceIdentifyContentState()
+    extends ConsumerState<DeviceIdentifyContent> {
   DeviceGroupDto? _selectedGroup;
   String? _selectedModel;
   String? _selectedFlashVia;

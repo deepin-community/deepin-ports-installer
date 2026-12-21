@@ -8,7 +8,7 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum _ArchTab {
+enum _ArchTab() {
   all,
   riscv,
   arm64;
@@ -39,7 +39,7 @@ class const DeviceBrowserPane({
   ConsumerState<DeviceBrowserPane> createState() => _DeviceBrowserPaneState();
 }
 
-class _DeviceBrowserPaneState extends ConsumerState<DeviceBrowserPane> {
+class _DeviceBrowserPaneState() extends ConsumerState<DeviceBrowserPane> {
   final TextEditingController _searchController = TextEditingController();
   _ArchTab _activeTab = _ArchTab.all;
   String _query = '';

@@ -18,6 +18,9 @@ analyzer:
     - linux/**
     - windows/**
     - macos/**
+    - lib/rust/api.dart
+    - lib/rust/api/**
+    - lib/rust/frb_generated*.dart
 
 linter:
   # The lint rules applied to this project can be customized in the
@@ -33,6 +36,8 @@ linter:
   rules:
     always_use_package_imports: true
     directives_ordering: true
+    unnecessary_primary_constructor_body: true
+    use_primary_constructors: true
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

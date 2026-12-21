@@ -145,7 +145,8 @@ class const ShakeBox({super.key, required final Widget child})
   State<ShakeBox> createState() => ShakeBoxState();
 }
 
-class ShakeBoxState extends State<ShakeBox>
+class ShakeBoxState()
+    extends State<ShakeBox>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _offset;
@@ -226,7 +227,7 @@ class const _FlashActionButton({
   State<_FlashActionButton> createState() => _FlashActionButtonState();
 }
 
-class _FlashActionButtonState extends State<_FlashActionButton> {
+class _FlashActionButtonState() extends State<_FlashActionButton> {
   bool _isHovered = false;
 
   @override

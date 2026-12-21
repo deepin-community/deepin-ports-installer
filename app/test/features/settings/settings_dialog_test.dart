@@ -508,7 +508,7 @@ void main() {
   });
 }
 
-class _ActiveFlashNotifier extends FlashNotifier {
+class _ActiveFlashNotifier() extends FlashNotifier {
   @override
   FlashStatus? build() => const FlashStatus(
     phase: FlashPhase.writing,

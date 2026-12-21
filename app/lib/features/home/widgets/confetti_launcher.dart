@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// Launches and tracks completion confetti overlays so they can be torn down
 /// cleanly when the owning widget disposes.
-class SuccessConfettiLauncher {
+class SuccessConfettiLauncher() {
   final List<OverlayEntry> _entries = [];
   final List<ConfettiController> _controllers = [];
 

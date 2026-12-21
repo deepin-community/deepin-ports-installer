@@ -9,7 +9,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'cache_provider.g.dart';
 
 @riverpod
-class CacheInfoNotifier extends _$CacheInfoNotifier {
+class CacheInfoNotifier() extends _$CacheInfoNotifier {
   @override
   Future<CacheInfoDto> build() async {
     final core = ref.watch(installerCoreProvider);

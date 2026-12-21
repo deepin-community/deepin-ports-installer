@@ -21,7 +21,8 @@ class FlashWindowCloseGuard({
       _FlashWindowCloseGuardState();
 }
 
-class _FlashWindowCloseGuardState extends ConsumerState<FlashWindowCloseGuard> {
+class _FlashWindowCloseGuardState()
+    extends ConsumerState<FlashWindowCloseGuard> {
   Window? _window;
   ListenerId? _windowListenerId;
   bool _isCloseDialogOpen = false;

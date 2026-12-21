@@ -67,7 +67,7 @@ class const _AppDialogTransition({
   State<_AppDialogTransition> createState() => _AppDialogTransitionState();
 }
 
-class _AppDialogTransitionState extends State<_AppDialogTransition> {
+class _AppDialogTransitionState() extends State<_AppDialogTransition> {
   final SnapshotController _snapshotController = SnapshotController();
   late CurvedAnimation _curvedAnimation;
   late Animation<double> _scaleAnimation;

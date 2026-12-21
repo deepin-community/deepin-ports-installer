@@ -19,7 +19,7 @@ class const MinLoadingAsyncBuilder<T extends Object>({
       _MinLoadingAsyncBuilderState<T>();
 }
 
-class _MinLoadingAsyncBuilderState<T extends Object>
+class _MinLoadingAsyncBuilderState<T extends Object>()
     extends State<MinLoadingAsyncBuilder<T>> {
   Timer? _timer;
   bool _holdingLoading = false;

@@ -122,7 +122,7 @@ class const _SourceUrlLink({
   State<_SourceUrlLink> createState() => _SourceUrlLinkState();
 }
 
-class _SourceUrlLinkState extends State<_SourceUrlLink> {
+class _SourceUrlLinkState() extends State<_SourceUrlLink> {
   bool _hovered = false;
 
   @override

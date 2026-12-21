@@ -106,7 +106,7 @@ class const _WindowControlButton({
   State<_WindowControlButton> createState() => _WindowControlButtonState();
 }
 
-class _WindowControlButtonState extends State<_WindowControlButton> {
+class _WindowControlButtonState() extends State<_WindowControlButton> {
   bool _hovered = false;
   bool _pressed = false;
 

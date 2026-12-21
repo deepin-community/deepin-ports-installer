@@ -27,7 +27,8 @@ class const ImageSourcePicker({
   State<ImageSourcePicker> createState() => _ImageSourcePickerState();
 }
 
-class _ImageSourcePickerState extends State<ImageSourcePicker>
+class _ImageSourcePickerState()
+    extends State<ImageSourcePicker>
     with SingleTickerProviderStateMixin {
   final OverlayPortalController _controller = OverlayPortalController();
   late final AnimationController _menuController;

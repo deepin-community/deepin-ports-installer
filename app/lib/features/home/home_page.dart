@@ -29,7 +29,7 @@ class HomePage({super.key, final Window? window})
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends ConsumerState<HomePage> {
+class _HomePageState() extends ConsumerState<HomePage> {
   final _targetShakeKey = GlobalKey<ShakeBoxState>();
   final _flashShakeKey = GlobalKey<ShakeBoxState>();
   final _confetti = SuccessConfettiLauncher();
