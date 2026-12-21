@@ -438,6 +438,42 @@ void main() {
   );
 
   testWidgets(
+    'device dialog flags unsupported restored files and disables confirm',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final th1520 = MockRustLibApi.defaultGroups.firstWhere(
+        (g) => g.soc == 'th1520',
+      );
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
+      container
+          .read(selectionProvider.notifier)
+          .selectDevice(
+            SelectedDevice(
+              group: th1520,
+              model: 'licheepi-4a',
+              flashVia: 'fastboot-th1520',
+              localImagePath: '/tmp/image.txt',
+              extraFiles: const {'uboot': '/tmp/u-boot.txt'},
+            ),
+          );
+
+      await pumpDeviceIdentifyContent(tester, container: container);
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Unsupported file format'), findsNWidgets(2));
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm'))
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
     'device dialog localizes flash method names, hints, and role labels in zh locale',
     (tester) async {
       setDesktopWindowSize(tester);

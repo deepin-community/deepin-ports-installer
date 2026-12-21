@@ -121,3 +121,10 @@ String fileBasename(String path) {
       ? normalized.substring(idx + 1)
       : path;
 }
+
+bool matchesAllowedExtensions(String path, List<String> extensions) {
+  final name = fileBasename(path).toLowerCase();
+  return extensions.any(
+    (extension) => name.endsWith('.${extension.toLowerCase()}'),
+  );
+}

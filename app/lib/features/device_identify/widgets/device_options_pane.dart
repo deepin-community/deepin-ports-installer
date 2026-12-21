@@ -35,9 +35,11 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.asyncImages,
     required this.selectedOnlineImage,
     required this.localImagePath,
+    required this.localImageInvalid,
     required this.sectorSize,
     required this.verifyFiles,
     required this.extraFiles,
+    required this.invalidExtraSlugs,
     required this.isPickingFile,
     required this.canConfirm,
     required this.onToggleLocalImage,
@@ -60,9 +62,11 @@ class DeviceOptionsPane extends StatelessWidget {
   final AsyncValue<List<ImageDto>>? asyncImages;
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
+  final bool localImageInvalid;
   final int sectorSize;
   final bool verifyFiles;
   final Map<String, String> extraFiles;
+  final Set<String> invalidExtraSlugs;
   final bool isPickingFile;
   final bool canConfirm;
   final ValueChanged<bool> onToggleLocalImage;
@@ -163,9 +167,11 @@ class DeviceOptionsPane extends StatelessWidget {
             asyncImages: asyncImages,
             selectedOnlineImage: selectedOnlineImage,
             localImagePath: localImagePath,
+            localImageInvalid: localImageInvalid,
             sectorSize: sectorSize,
             verifyFiles: verifyFiles,
             extraFiles: extraFiles,
+            invalidExtraSlugs: invalidExtraSlugs,
             isPickingFile: isPickingFile,
             onSelectOnlineImage: onSelectOnlineImage,
             onRetryImages: onRetryImages,
@@ -192,9 +198,11 @@ class _DeviceOptionsBody extends StatelessWidget {
     required this.asyncImages,
     required this.selectedOnlineImage,
     required this.localImagePath,
+    required this.localImageInvalid,
     required this.sectorSize,
     required this.verifyFiles,
     required this.extraFiles,
+    required this.invalidExtraSlugs,
     required this.isPickingFile,
     required this.onSelectOnlineImage,
     required this.onRetryImages,
@@ -214,9 +222,11 @@ class _DeviceOptionsBody extends StatelessWidget {
   final AsyncValue<List<ImageDto>>? asyncImages;
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
+  final bool localImageInvalid;
   final int sectorSize;
   final bool verifyFiles;
   final Map<String, String> extraFiles;
+  final Set<String> invalidExtraSlugs;
   final bool isPickingFile;
   final ValueChanged<ImageDto> onSelectOnlineImage;
   final VoidCallback onRetryImages;
@@ -265,6 +275,9 @@ class _DeviceOptionsBody extends StatelessWidget {
                           placeholder: l10n.selectLocalImagePlaceholder,
                           selectedPath: localImagePath,
                           disabled: isPickingFile,
+                          errorMessage: localImageInvalid
+                              ? l10n.unsupportedFileFormat
+                              : null,
                           onPick: onPickLocalImage,
                           onClear: onClearLocalImage,
                         ),
@@ -312,6 +325,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                           _ExtraFileRow(
                             extra: extra,
                             selectedPath: extraFiles[extra.slug],
+                            invalid: invalidExtraSlugs.contains(extra.slug),
                             disabled: isPickingFile,
                             onPick: () => onPickExtraFile(extra),
                             onClear: () => onClearExtraFile(extra),
@@ -550,6 +564,7 @@ class _ExtraFileRow extends StatelessWidget {
   const _ExtraFileRow({
     required this.extra,
     required this.selectedPath,
+    required this.invalid,
     required this.disabled,
     required this.onPick,
     required this.onClear,
@@ -557,6 +572,7 @@ class _ExtraFileRow extends StatelessWidget {
 
   final ExtraRequirementDto extra;
   final String? selectedPath;
+  final bool invalid;
   final bool disabled;
   final VoidCallback onPick;
   final VoidCallback onClear;
@@ -588,6 +604,7 @@ class _ExtraFileRow extends StatelessWidget {
           placeholder: l10n.selectFilePlaceholder(extra.hint),
           selectedPath: selectedPath,
           disabled: disabled,
+          errorMessage: invalid ? l10n.unsupportedFileFormat : null,
           onPick: onPick,
           onClear: onClear,
         ),

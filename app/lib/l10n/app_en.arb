@@ -161,6 +161,7 @@
   },
   "selectLocalImagePlaceholder": "Select local image...",
   "selectLocalImageDialogTitle": "Select local image file",
+  "unsupportedFileFormat": "Unsupported file format",
   "latestBadge": "Latest",
   "loadingImageVersions": "Loading image versions...",
   "failedToLoadImages": "Failed to load image versions.",

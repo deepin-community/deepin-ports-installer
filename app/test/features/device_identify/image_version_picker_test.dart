@@ -124,7 +124,7 @@ void main() {
               String? dialogTitle,
               required List<String> allowedExtensions,
             }) async {
-              return const Success(FilePicked('/tmp/local.img'));
+              return const Success(FilePicked('/tmp/rk35XX_spl_loader.bin'));
             },
       );
       await tester.pumpAndSettle();

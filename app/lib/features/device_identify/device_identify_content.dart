@@ -99,11 +99,56 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return _resolveOnlineImage(asyncImages) == null;
   }
 
-  bool _canConfirmWith(AsyncValue<List<ImageDto>>? asyncImages) {
+  Set<String> _invalidExtraSlugs(FlashMethodDto? method) {
+    if (method == null) return const {};
+    final files = _currentExtraFiles;
+    return {
+      for (final extra in method.extras)
+        if (files[extra.slug] case final path?
+            when path.isNotEmpty &&
+                !matchesAllowedExtensions(path, extra.allowedExtensions))
+          extra.slug,
+    };
+  }
+
+  bool _usesLocalImage(FlashMethodDto? method) =>
+      method != null && method.needsImage && _useLocalImage;
+
+  bool _isLocalImageInvalid(
+    FlashMethodDto? method,
+    AsyncValue<List<String>>? extensions,
+  ) {
+    if (!_usesLocalImage(method)) return false;
+    final path = _localImagePath;
+    if (path == null || path.isEmpty) return false;
+    final allowed = extensions?.asData?.value;
+    if (allowed == null) return false;
+    return !matchesAllowedExtensions(path, allowed);
+  }
+
+  bool _hasPendingLocalImageValidation(
+    FlashMethodDto? method,
+    AsyncValue<List<String>>? extensions,
+  ) {
+    if (!_usesLocalImage(method)) return false;
+    final path = _localImagePath;
+    if (path == null || path.isEmpty) return false;
+    return extensions?.asData?.value == null;
+  }
+
+  bool _canConfirmWith(
+    AsyncValue<List<ImageDto>>? asyncImages,
+    AsyncValue<List<String>>? localImageExtensions,
+  ) {
     if (_selectedGroup == null || _selectedModel == null) return false;
-    return !_hasMissingLocalImage &&
+    final method = _activeMethod;
+    return !_isPickingFile &&
+        !_hasMissingLocalImage &&
         !_hasMissingOnlineImage(asyncImages) &&
-        !_hasMissingExtraFiles;
+        !_hasMissingExtraFiles &&
+        !_isLocalImageInvalid(method, localImageExtensions) &&
+        !_hasPendingLocalImageValidation(method, localImageExtensions) &&
+        _invalidExtraSlugs(method).isEmpty;
   }
 
   void _selectDevice(DeviceGroupDto group, String model) {
@@ -229,10 +274,15 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     ref.invalidate(deviceImagesProvider(arch: group.arch, soc: group.soc));
   }
 
-  void _handleConfirm(AsyncValue<List<ImageDto>>? asyncImages) {
+  void _handleConfirm(
+    AsyncValue<List<ImageDto>>? asyncImages,
+    AsyncValue<List<String>>? localImageExtensions,
+  ) {
     final group = _selectedGroup;
     final model = _selectedModel;
-    if (group == null || model == null || !_canConfirmWith(asyncImages)) {
+    if (group == null ||
+        model == null ||
+        !_canConfirmWith(asyncImages, localImageExtensions)) {
       return;
     }
 
@@ -293,6 +343,14 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                       deviceImagesProvider(arch: group.arch, soc: group.soc),
                     )
                   : null;
+              final shouldLoadImageExtensions =
+                  hasDevice &&
+                  activeMethod != null &&
+                  activeMethod.needsImage &&
+                  _useLocalImage;
+              final localImageExtensions = shouldLoadImageExtensions
+                  ? ref.watch(imageFileExtensionsProvider)
+                  : null;
               return DeviceOptionsPane(
                 hasDevice: hasDevice,
                 methods:
@@ -302,11 +360,16 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                 asyncImages: asyncImages,
                 selectedOnlineImage: _resolveOnlineImage(asyncImages),
                 localImagePath: _localImagePath,
+                localImageInvalid: _isLocalImageInvalid(
+                  activeMethod,
+                  localImageExtensions,
+                ),
                 sectorSize: _sectorSize,
                 verifyFiles: _verifyFiles,
                 extraFiles: _currentExtraFiles,
+                invalidExtraSlugs: _invalidExtraSlugs(activeMethod),
                 isPickingFile: _isPickingFile,
-                canConfirm: _canConfirmWith(asyncImages),
+                canConfirm: _canConfirmWith(asyncImages, localImageExtensions),
                 onToggleLocalImage: (useLocal) {
                   setState(() => _useLocalImage = useLocal);
                 },
@@ -339,7 +402,8 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                     _clearExtraFile(activeMethod, role);
                   }
                 },
-                onConfirm: () => _handleConfirm(asyncImages),
+                onConfirm: () =>
+                    _handleConfirm(asyncImages, localImageExtensions),
               );
             },
           ),
