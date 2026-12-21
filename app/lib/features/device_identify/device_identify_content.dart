@@ -1,15 +1,14 @@
 import 'dart:async';
 
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/device_identify/file_check_controller.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/device_browser_pane.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/device_options_pane.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../core/models/device.dart';
-import '../../core/state/installer_providers.dart';
-import '../../l10n/flash_l10n.dart';
-import '../../theme/app_theme.dart';
-import 'file_check_controller.dart';
-import 'widgets/device_browser_pane.dart';
-import 'widgets/device_options_pane.dart';
 
 /// Split-pane device identification view, decoupled from the dialog shell so it
 /// can be embedded either inside [AppDialog] or as a standalone surface.

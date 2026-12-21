@@ -1,8 +1,7 @@
+import 'package:deepin_ports_installer/features/settings/settings_content.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../l10n/flash_l10n.dart';
-import '../../widgets/app_dialog.dart';
-import 'settings_content.dart';
 
 const double _settingsDialogWidth = 540;
 const double _settingsDialogHeight = 340;

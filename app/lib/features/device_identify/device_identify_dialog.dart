@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../core/models/device.dart';
-import '../../l10n/flash_l10n.dart';
-import '../../widgets/app_dialog.dart';
-import 'device_identify_content.dart';
 
 const double _deviceDialogWidth = 672;
 const double _deviceDialogHeight = 384;

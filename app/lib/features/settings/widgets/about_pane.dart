@@ -1,11 +1,10 @@
 import 'dart:io';
 
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
 
 /// Canonical source repository URL shown on the About page.
 const String sourceRepositoryUrl =

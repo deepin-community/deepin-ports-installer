@@ -1,6 +1,5 @@
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../theme/app_theme.dart';
 
 /// Stadium-shaped pill button with a dashed border for the disabled
 /// "Select target" step before a device is chosen.

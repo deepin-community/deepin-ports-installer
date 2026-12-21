@@ -1,4 +1,4 @@
-import 'app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 
 extension DeviceCatalogL10n on AppLocalizations {
   /// Returns the localized display label for a `devices.toml` SoC/platform

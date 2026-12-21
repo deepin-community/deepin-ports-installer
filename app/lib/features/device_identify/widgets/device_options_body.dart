@@ -1,14 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/flash_method_selector.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/image_source_picker.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/option_controls.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import 'flash_method_selector.dart';
-import 'image_source_picker.dart';
-import 'option_controls.dart';
 
 class DeviceOptionsBody extends StatelessWidget {
   const DeviceOptionsBody({

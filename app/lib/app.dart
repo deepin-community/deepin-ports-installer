@@ -1,10 +1,9 @@
+import 'package:deepin_ports_installer/features/home/home_page.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-
-import 'features/home/home_page.dart';
-import 'l10n/app_localizations.dart';
-import 'l10n/flash_l10n.dart';
-import 'theme/app_theme.dart';
 
 class DeepinPortsInstallerApp extends StatelessWidget {
   // Non-const: holds an optional `ffi.Finalizable` Window override.

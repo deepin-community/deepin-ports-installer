@@ -1,12 +1,11 @@
 import 'dart:io';
 
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/logging/app_logging.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-import '../error/app_error.dart';
-import '../logging/app_logging.dart';
 
 part 'file_picker_provider.g.dart';
 

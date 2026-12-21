@@ -1,11 +1,10 @@
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/logging/app_logging.dart';
+import 'package:deepin_ports_installer/core/models/cache.dart';
+import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
+import 'package:deepin_ports_installer/core/state/catalog_providers.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-import '../error/app_error.dart';
-import '../logging/app_logging.dart';
-import '../models/cache.dart';
-import '../repository/rust_installer_core.dart';
-import 'catalog_providers.dart';
 
 part 'cache_provider.g.dart';
 

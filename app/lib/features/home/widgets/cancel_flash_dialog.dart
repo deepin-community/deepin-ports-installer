@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/flash_state.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import '../../../widgets/app_dialog.dart';
 
 const double _cancelDialogWidth = 460;
 

@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../theme/app_theme.dart';
 
 /// Small question-mark icon that reveals a speech-bubble annotation on hover.
 class HelpBubbleIcon extends StatefulWidget {

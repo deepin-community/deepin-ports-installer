@@ -1,4 +1,4 @@
-import '../core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
 
 enum ImageLabelTone { primary, success, warning, neutral }
 

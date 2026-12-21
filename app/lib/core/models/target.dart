@@ -1,5 +1,5 @@
-import '../../rust/api/targets.dart';
-import 'device.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/rust/api/targets.dart';
 
 export '../../rust/api/targets.dart' show TargetDeviceDto, TargetKindDto;
 

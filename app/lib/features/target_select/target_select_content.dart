@@ -1,11 +1,10 @@
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:deepin_ports_installer/widgets/async_state_switcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../core/models/target.dart';
-import '../../core/state/installer_providers.dart';
-import '../../l10n/flash_l10n.dart';
-import '../../theme/app_theme.dart';
-import '../../widgets/async_state_switcher.dart';
 
 /// Target drive selection view, decoupled from the dialog shell so it can be
 /// embedded inside [AppDialog] or hosted independently.

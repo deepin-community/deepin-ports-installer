@@ -1,12 +1,11 @@
 import 'dart:io';
 
 import 'package:collection/collection.dart';
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/rust/frb_generated.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
-
-import '../core/error/app_error.dart';
-import 'frb_generated.dart';
 
 AsyncAppResult<Unit>? _initFuture;
 

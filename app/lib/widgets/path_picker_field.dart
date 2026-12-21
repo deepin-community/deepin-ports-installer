@@ -1,7 +1,6 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../core/models/device.dart';
-import '../theme/app_theme.dart';
 
 enum _PickerFieldState { empty, selected, invalid, disabled }
 

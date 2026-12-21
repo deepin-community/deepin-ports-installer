@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/features/settings/widgets/about_pane.dart';
+import 'package:deepin_ports_installer/features/settings/widgets/cache_settings_pane.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../l10n/flash_l10n.dart';
-import '../../theme/app_theme.dart';
-import 'widgets/about_pane.dart';
-import 'widgets/cache_settings_pane.dart';
 
 export 'widgets/about_pane.dart'
     show ExternalUrlOpener, openExternalUrl, sourceRepositoryUrl;

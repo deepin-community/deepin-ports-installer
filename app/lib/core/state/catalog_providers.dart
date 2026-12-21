@@ -1,8 +1,7 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-import '../models/device.dart';
-import '../models/target.dart';
-import '../repository/rust_installer_core.dart';
 
 part 'catalog_providers.g.dart';
 

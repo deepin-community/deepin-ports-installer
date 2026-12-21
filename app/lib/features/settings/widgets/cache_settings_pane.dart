@@ -1,14 +1,13 @@
+import 'package:deepin_ports_installer/core/models/cache.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/settings/widgets/clear_cache_dialog.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:deepin_ports_installer/widgets/async_state_switcher.dart';
+import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
+import 'package:deepin_ports_installer/widgets/path_picker_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/cache.dart';
-import '../../../core/state/installer_providers.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import '../../../widgets/async_state_switcher.dart';
-import '../../../widgets/help_bubble_icon.dart';
-import '../../../widgets/path_picker_field.dart';
-import 'clear_cache_dialog.dart';
 
 typedef _Feedback = ({String message, bool isError});
 

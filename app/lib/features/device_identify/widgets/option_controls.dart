@@ -1,10 +1,9 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
+import 'package:deepin_ports_installer/widgets/path_picker_field.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import '../../../widgets/help_bubble_icon.dart';
-import '../../../widgets/path_picker_field.dart';
 
 class OptionCheckboxTile extends StatelessWidget {
   const OptionCheckboxTile({

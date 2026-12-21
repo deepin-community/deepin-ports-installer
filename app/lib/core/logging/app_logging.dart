@@ -1,9 +1,8 @@
 import 'dart:async';
 
+import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
-
-import '../error/app_error.dart';
 
 final _errorLog = Logger('app.error');
 StreamSubscription<LogRecord>? _rootSubscription;

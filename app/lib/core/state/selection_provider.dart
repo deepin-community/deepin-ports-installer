@@ -1,8 +1,7 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-import '../models/device.dart';
-import '../models/target.dart';
 
 part 'selection_provider.g.dart';
 

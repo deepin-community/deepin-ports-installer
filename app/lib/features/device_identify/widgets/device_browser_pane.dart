@@ -1,13 +1,12 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/underline_tab_bar.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../core/state/installer_providers.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../../l10n/catalog_l10n.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import 'underline_tab_bar.dart';
 
 enum _ArchTab {
   all,

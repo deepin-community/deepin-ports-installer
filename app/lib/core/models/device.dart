@@ -1,8 +1,7 @@
 import 'package:collection/collection.dart';
+import 'package:deepin_ports_installer/rust/api/catalog.dart';
+import 'package:deepin_ports_installer/rust/api/targets.dart';
 import 'package:flutter/foundation.dart';
-
-import '../../rust/api/catalog.dart';
-import '../../rust/api/targets.dart';
 
 export '../../rust/api/catalog.dart'
     show
@@ -15,7 +14,6 @@ export '../../rust/api/catalog.dart'
         ImageDto,
         ImageLabelDto,
         ManifestStatusDto;
-
 export '../../rust/api/validation.dart' show FileCheckDto;
 
 /// Default GPT logical sector size in bytes.

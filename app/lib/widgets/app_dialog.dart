@@ -1,7 +1,6 @@
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../theme/app_theme.dart';
 
 /// Shared dialog shell with sharp corners, subtle 1px border, and soft shadow.
 class AppDialog extends StatelessWidget {

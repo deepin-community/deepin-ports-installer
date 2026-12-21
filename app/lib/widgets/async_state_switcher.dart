@@ -1,9 +1,8 @@
 import 'dart:async';
 
+import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../core/error/app_error.dart';
 
 /// Holds an [AsyncValue] in [AsyncLoading] for at least [minDuration] once a
 /// loading phase begins so fast responses do not flash a spinner briefly.

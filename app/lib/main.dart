@@ -1,13 +1,12 @@
+import 'package:deepin_ports_installer/app.dart';
+import 'package:deepin_ports_installer/core/logging/app_logging.dart';
+import 'package:deepin_ports_installer/core/state/app_provider_observer.dart';
+import 'package:deepin_ports_installer/rust/rust_bridge.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:window_manager/window_manager.dart';
-
-import 'app.dart';
-import 'core/logging/app_logging.dart';
-import 'core/state/app_provider_observer.dart';
-import 'rust/rust_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

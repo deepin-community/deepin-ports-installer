@@ -1,13 +1,12 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/image_source_menu.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/image_source_summary.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:deepin_ports_installer/widgets/async_state_switcher.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import '../../../widgets/async_state_switcher.dart';
-import 'image_source_menu.dart';
-import 'image_source_summary.dart';
 
 /// Unified image source selector showing the current online/local selection
 /// and a single dropdown overlay with online builds plus a local-file action.

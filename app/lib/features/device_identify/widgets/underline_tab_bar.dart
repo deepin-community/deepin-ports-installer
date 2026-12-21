@@ -1,6 +1,5 @@
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../theme/app_theme.dart';
 
 /// Standard header height shared across search input and underline tab bars.
 const double kPaneHeaderHeight = 38;

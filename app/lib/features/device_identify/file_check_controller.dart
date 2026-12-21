@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import '../../core/error/app_error.dart';
-import '../../core/logging/app_logging.dart';
-import '../../core/models/device.dart';
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/logging/app_logging.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
 
 class _FileCheck {
   const _FileCheck({required this.path, this.result});

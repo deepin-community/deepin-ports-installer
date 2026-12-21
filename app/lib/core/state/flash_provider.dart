@@ -1,16 +1,15 @@
 import 'dart:async';
 
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/logging/app_logging.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
+import 'package:deepin_ports_installer/core/state/catalog_providers.dart';
+import 'package:deepin_ports_installer/core/state/selection_provider.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-import '../error/app_error.dart';
-import '../logging/app_logging.dart';
-import '../models/device.dart';
-import '../models/flash_state.dart';
-import '../models/target.dart';
-import '../repository/rust_installer_core.dart';
-import 'catalog_providers.dart';
-import 'selection_provider.dart';
 
 part 'flash_provider.g.dart';
 

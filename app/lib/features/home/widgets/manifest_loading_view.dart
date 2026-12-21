@@ -1,8 +1,7 @@
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/error/app_error.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
 
 class ManifestLoadingView extends StatelessWidget {
   const ManifestLoadingView({super.key});

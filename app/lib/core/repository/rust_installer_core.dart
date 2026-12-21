@@ -1,18 +1,17 @@
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/models/cache.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/rust/api/cache.dart' as rust_cache;
+import 'package:deepin_ports_installer/rust/api/catalog.dart' as rust_catalog;
+import 'package:deepin_ports_installer/rust/api/flash.dart' as rust_flash;
+import 'package:deepin_ports_installer/rust/api/targets.dart' as rust_targets;
+import 'package:deepin_ports_installer/rust/api/validation.dart' as rust_validation;
+import 'package:deepin_ports_installer/rust/frb_generated.dart';
+import 'package:deepin_ports_installer/rust/rust_bridge.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:result_dart/result_dart.dart';
-
-import '../error/app_error.dart';
-import '../models/cache.dart';
-import '../models/device.dart';
-import '../models/flash_state.dart';
-import '../models/target.dart';
-import '../../rust/api/cache.dart' as rust_cache;
-import '../../rust/api/catalog.dart' as rust_catalog;
-import '../../rust/api/flash.dart' as rust_flash;
-import '../../rust/api/targets.dart' as rust_targets;
-import '../../rust/api/validation.dart' as rust_validation;
-import '../../rust/frb_generated.dart';
-import '../../rust/rust_bridge.dart';
 
 /// Backend repository backed by `crates/shared` via `flutter_rust_bridge`.
 class RustInstallerCore {

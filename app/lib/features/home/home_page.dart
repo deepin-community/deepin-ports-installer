@@ -1,25 +1,24 @@
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/device_identify/device_identify_dialog.dart';
+import 'package:deepin_ports_installer/features/home/widgets/cancel_flash_dialog.dart';
+import 'package:deepin_ports_installer/features/home/widgets/confetti_launcher.dart';
+import 'package:deepin_ports_installer/features/home/widgets/flash_error_dialog.dart';
+import 'package:deepin_ports_installer/features/home/widgets/flash_progress_bar.dart';
+import 'package:deepin_ports_installer/features/home/widgets/flash_wizard.dart';
+import 'package:deepin_ports_installer/features/home/widgets/manifest_loading_view.dart';
+import 'package:deepin_ports_installer/features/home/widgets/mounted_target_dialog.dart';
+import 'package:deepin_ports_installer/features/home/widgets/window_close_guard.dart';
+import 'package:deepin_ports_installer/features/settings/settings_dialog.dart';
+import 'package:deepin_ports_installer/features/target_select/target_select_dialog.dart';
+import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/widgets/app_header_bar.dart';
+import 'package:deepin_ports_installer/widgets/async_state_switcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-
-import '../../core/models/flash_state.dart';
-import '../../core/models/target.dart';
-import '../../core/state/installer_providers.dart';
-import '../../l10n/catalog_l10n.dart';
-import '../../l10n/flash_l10n.dart';
-import '../../widgets/app_header_bar.dart';
-import '../../widgets/async_state_switcher.dart';
-import '../device_identify/device_identify_dialog.dart';
-import '../settings/settings_dialog.dart';
-import '../target_select/target_select_dialog.dart';
-import 'widgets/cancel_flash_dialog.dart';
-import 'widgets/confetti_launcher.dart';
-import 'widgets/flash_error_dialog.dart';
-import 'widgets/flash_progress_bar.dart';
-import 'widgets/flash_wizard.dart';
-import 'widgets/manifest_loading_view.dart';
-import 'widgets/mounted_target_dialog.dart';
-import 'widgets/window_close_guard.dart';
 
 /// Main three-step flashing wizard replicating `origin/legacy` Home.tsx.
 class HomePage extends ConsumerStatefulWidget {

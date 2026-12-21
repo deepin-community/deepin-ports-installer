@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../core/models/target.dart';
-import '../../l10n/flash_l10n.dart';
-import '../../widgets/app_dialog.dart';
-import 'target_select_content.dart';
 
 const double _targetDialogWidth = 480;
 const double _targetDialogHeight = 320;

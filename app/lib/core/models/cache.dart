@@ -1,5 +1,5 @@
-import '../../rust/api/cache.dart';
-import 'device.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/rust/api/cache.dart';
 
 export '../../rust/api/cache.dart' show CacheClearResultDto, CacheInfoDto;
 

@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/l10n/image_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../l10n/image_l10n.dart';
-import '../../../theme/app_theme.dart';
 
 class ImageSummaryColumn extends StatelessWidget {
   const ImageSummaryColumn({super.key, required this.image});

@@ -1,13 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/device_options_body.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import 'device_options_body.dart';
 
 /// Right-hand split-pane configuration view for selecting online/local image
 /// source, flash method, required extra files, and confirming selection.

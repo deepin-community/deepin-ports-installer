@@ -1,8 +1,7 @@
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
+import 'package:deepin_ports_installer/widgets/app_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import '../../../widgets/app_dialog.dart';
 
 Future<bool?> showClearCacheDialog(
   BuildContext context, {

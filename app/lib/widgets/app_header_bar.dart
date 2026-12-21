@@ -1,9 +1,8 @@
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-
-import '../l10n/flash_l10n.dart';
-import '../theme/app_theme.dart';
 
 /// Custom frameless title bar matching `origin/legacy` TitleBar.tsx:
 /// 32px height, `DragToMoveArea` title/logo region, and custom-drawn

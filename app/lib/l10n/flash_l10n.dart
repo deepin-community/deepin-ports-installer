@@ -1,10 +1,9 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations.dart';
+import 'package:deepin_ports_installer/l10n/app_localizations_en.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../core/models/device.dart';
-import '../core/models/flash_state.dart';
-import '../core/models/target.dart';
-import 'app_localizations.dart';
-import 'app_localizations_en.dart';
 
 const List<LocalizationsDelegate<dynamic>> appLocalizationsDelegates = [
   AppLocalizations.delegate,

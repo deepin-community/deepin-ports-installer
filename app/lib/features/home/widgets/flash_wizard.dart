@@ -1,11 +1,10 @@
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/features/home/widgets/dashed_pill_button.dart';
+import 'package:deepin_ports_installer/l10n/catalog_l10n.dart';
+import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/models/device.dart';
-import '../../../core/models/target.dart';
-import '../../../l10n/catalog_l10n.dart';
-import '../../../l10n/flash_l10n.dart';
-import '../../../theme/app_theme.dart';
-import 'dashed_pill_button.dart';
 
 /// Three-step wizard body: select source image/device, pick target medium, and flash.
 class FlashWizard extends StatelessWidget {

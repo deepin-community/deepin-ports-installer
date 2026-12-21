@@ -1,10 +1,9 @@
+import 'package:deepin_ports_installer/core/models/flash_state.dart';
+import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/features/home/widgets/cancel_flash_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-
-import '../../../core/models/flash_state.dart';
-import '../../../core/state/installer_providers.dart';
-import 'cancel_flash_dialog.dart';
 
 /// Intercepts desktop window close requests during active flashes and prompts
 /// confirmation before cancelling the in-flight operation.

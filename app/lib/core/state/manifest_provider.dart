@@ -1,14 +1,13 @@
 import 'dart:async';
 
+import 'package:deepin_ports_installer/core/error/app_error.dart';
+import 'package:deepin_ports_installer/core/logging/app_logging.dart';
+import 'package:deepin_ports_installer/core/models/device.dart';
+import 'package:deepin_ports_installer/core/state/catalog_providers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:result_dart/result_dart.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-
-import '../error/app_error.dart';
-import '../logging/app_logging.dart';
-import '../models/device.dart';
-import 'catalog_providers.dart';
 
 part 'manifest_provider.g.dart';
 
