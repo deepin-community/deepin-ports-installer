@@ -116,6 +116,7 @@ pub struct ExtraRequirementDto {
     pub role: ExtraRoleDto,
     pub slug: String,
     pub hint: String,
+    pub allowed_extensions: Vec<String>,
 }
 
 impl ExtraRequirementDto {
@@ -124,7 +125,32 @@ impl ExtraRequirementDto {
             role: ExtraRoleDto::from_role(spec.role)?,
             slug: spec.role.as_str().to_owned(),
             hint: spec.hint.to_owned(),
+            allowed_extensions: spec
+                .role
+                .extensions()
+                .iter()
+                .map(|extension| (*extension).to_owned())
+                .collect(),
         })
+    }
+}
+
+pub fn image_file_extensions() -> Vec<String> {
+    let mut extensions = Vec::new();
+    for role in Role::ALL.iter().filter(|role| !role.is_extra()) {
+        for &extension in role.extensions() {
+            push_extension(&mut extensions, extension);
+        }
+    }
+    for &extension in &shared::archive::EXTENSIONS {
+        push_extension(&mut extensions, extension);
+    }
+    extensions
+}
+
+fn push_extension(extensions: &mut Vec<String>, extension: &str) {
+    if !extensions.iter().any(|existing| existing == extension) {
+        extensions.push(extension.to_owned());
     }
 }
 

@@ -95,23 +95,32 @@ impl Role {
         Self::ALL.iter().copied().filter(|role| role.is_extra())
     }
 
-    pub fn from_file_name(file_name: &str) -> Option<Self> {
-        let (stem, extension) = file_name.rsplit_once('.')?;
-
-        if extension.eq_ignore_ascii_case("ext4") {
-            let is_boot = stem
-                .rsplit_once('.')
-                .is_some_and(|(_, tag)| tag.eq_ignore_ascii_case("boot"));
-            Some(if is_boot { Self::Boot } else { Self::Root })
-        } else if extension.eq_ignore_ascii_case("fat32") {
-            Some(Self::Efi)
-        } else if extension.eq_ignore_ascii_case("img") {
-            Some(Self::Disk)
-        } else if extension.eq_ignore_ascii_case("iso") {
-            Some(Self::Iso)
-        } else {
-            None
+    pub const fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Loader | Self::Bootinfo | Self::Fsbl | Self::Env | Self::Boot0 => &["bin"],
+            Self::Opensbi => &["itb"],
+            Self::Idbloader => &["img"],
+            Self::Uboot => &["bin", "itb"],
+            Self::Disk => &["img"],
+            Self::Iso => &["iso"],
+            Self::Boot => &["boot.ext4"],
+            Self::Efi => &["efi.fat32"],
+            Self::Root => &["ext4"],
         }
+    }
+
+    pub fn matches_file_name(self, file_name: &str) -> bool {
+        self.extensions()
+            .iter()
+            .any(|extension| crate::fsx::has_extension(file_name, extension))
+    }
+
+    pub fn from_file_name(file_name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .filter(|role| !role.is_extra())
+            .find(|role| role.matches_file_name(file_name))
     }
 }
 
@@ -176,6 +185,7 @@ mod tests {
             "deepin-k1-riscv64-25-desktop-installer.sha256sum",
             "deepin-k1-riscv64-25-desktop-installer.md5sum",
             "README.md",
+            "u-boot.bin",
         ] {
             assert_eq!(Role::from_file_name(name), None, "{name}");
         }

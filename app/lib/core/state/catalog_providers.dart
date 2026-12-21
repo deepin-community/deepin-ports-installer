@@ -23,6 +23,16 @@ Future<List<DeviceGroupDto>> deviceGroups(Ref ref) async {
 }
 
 @riverpod
+Future<List<String>> imageFileExtensions(Ref ref) async {
+  final core = ref.watch(installerCoreProvider);
+  final extensions = (await core.imageFileExtensions()).getOrThrow();
+  if (ref.mounted) {
+    ref.keepAlive();
+  }
+  return extensions;
+}
+
+@riverpod
 Future<List<ImageDto>> deviceImages(
   Ref ref, {
   required DeviceArchDto arch,

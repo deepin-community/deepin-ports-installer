@@ -31,6 +31,7 @@ final class FilePickCancelled extends FilePickOutcome {
 /// Injectable native file picker callback; overridden in widget tests.
 typedef FilePickerFn = AsyncAppResult<FilePickOutcome> Function({
   String? dialogTitle,
+  required List<String> allowedExtensions,
 });
 
 /// Injectable native directory picker callback; overridden in widget tests.
@@ -58,11 +59,20 @@ AsyncAppResult<FilePickOutcome> _pickPath(
   ).onFailure(logAppError);
 }
 
-AsyncAppResult<FilePickOutcome> defaultPickFile({String? dialogTitle}) {
-  return _pickPath(
-    () async => (await FilePicker.pickFile(dialogTitle: dialogTitle))?.path,
-    'Failed to pick file',
-  );
+AsyncAppResult<FilePickOutcome> defaultPickFile({
+  String? dialogTitle,
+  required List<String> allowedExtensions,
+}) {
+  return _pickPath(() async {
+    if (allowedExtensions.isEmpty) {
+      throw const FilePickError('No allowed file extensions configured');
+    }
+    return (await FilePicker.pickFile(
+      dialogTitle: dialogTitle,
+      type: FileType.custom,
+      allowedExtensions: allowedExtensions,
+    ))?.path;
+  }, 'Failed to pick file');
 }
 
 AsyncAppResult<FilePickOutcome> defaultPickDirectory({

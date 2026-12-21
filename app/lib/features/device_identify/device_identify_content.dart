@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/error/app_error.dart';
 import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
@@ -140,6 +141,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
 
   Future<void> _runFilePick({
     required String dialogTitle,
+    required List<String> allowedExtensions,
     required void Function(String path) onPicked,
   }) async {
     if (_isPickingFile) return;
@@ -149,7 +151,10 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     final expectedSoc = group.soc;
 
     setState(() => _isPickingFile = true);
-    final result = await ref.read(filePickerProvider)(dialogTitle: dialogTitle);
+    final result = await ref.read(filePickerProvider)(
+      dialogTitle: dialogTitle,
+      allowedExtensions: allowedExtensions,
+    );
     if (!mounted) return;
     setState(() => _isPickingFile = false);
 
@@ -158,22 +163,21 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       return;
     }
 
-    result.fold(
-      (outcome) {
-        switch (outcome) {
-          case FilePicked(:final path):
-            setState(() => onPicked(path));
-          case FilePickCancelled():
-            break;
-        }
-      },
-      (error) {
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        messenger
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(error.message)));
-      },
-    );
+    result.fold((outcome) {
+      switch (outcome) {
+        case FilePicked(:final path):
+          setState(() => onPicked(path));
+        case FilePickCancelled():
+          break;
+      }
+    }, (error) => _showErrorSnackBar(error.message));
+  }
+
+  void _showErrorSnackBar(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _pickExtraFile(
@@ -187,6 +191,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     );
     return _runFilePick(
       dialogTitle: dialogTitle,
+      allowedExtensions: extra.allowedExtensions,
       onPicked: (path) {
         _extraFilesByVia.putIfAbsent(method.id, () => {})[extra.slug] = path;
       },
@@ -199,9 +204,18 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     });
   }
 
-  Future<void> _pickLocalImage() {
+  Future<void> _pickLocalImage() async {
+    final List<String> allowedExtensions;
+    try {
+      allowedExtensions = await ref.read(imageFileExtensionsProvider.future);
+    } on AppError catch (error) {
+      if (mounted) _showErrorSnackBar(error.message);
+      return;
+    }
+    if (!mounted) return;
     return _runFilePick(
       dialogTitle: context.l10n.selectLocalImageDialogTitle,
+      allowedExtensions: allowedExtensions,
       onPicked: (path) => _localImagePath = path,
     );
   }

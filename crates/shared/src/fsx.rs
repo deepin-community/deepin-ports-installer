@@ -89,6 +89,14 @@ pub fn parent_or_current(path: &Path) -> &Path {
     }
 }
 
+pub(crate) fn has_extension(file_name: &str, extension: &str) -> bool {
+    let Some(dot_index) = file_name.len().checked_sub(extension.len() + 1) else {
+        return false;
+    };
+    file_name.as_bytes().get(dot_index) == Some(&b'.')
+        && file_name[dot_index + 1..].eq_ignore_ascii_case(extension)
+}
+
 /// Create the parent directories of `destination`, if it has any.
 ///
 /// A bare file name has no parent directories to create, and a path that

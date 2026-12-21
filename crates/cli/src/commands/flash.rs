@@ -61,6 +61,21 @@ pub struct FlashArgs {
     pub dry_run: bool,
 }
 
+fn plan_error(error: flash::Error) -> anyhow::Error {
+    match error {
+        flash::Error::MissingFlashVia => anyhow::anyhow!(
+            "cannot infer write method from the prepared artifacts; specify `--via`"
+        ),
+        flash::Error::MissingExtra { via, role } => {
+            anyhow::anyhow!("`{via}` requires extra `{role}` file; pass `--extra {role}=<PATH>`")
+        }
+        flash::Error::UnsupportedSectorSize { via } => anyhow::anyhow!(
+            "`{via}` does not use GPT partitioning, so `--sector-size` is not supported"
+        ),
+        error => anyhow::Error::new(error).context("failed to plan the flash job"),
+    }
+}
+
 impl FlashArgs {
     fn requested_sector_size(&self) -> Option<SectorSize> {
         if self.align_4k {
@@ -166,34 +181,22 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     }
 
     signal::run_until_ctrl_c(async {
+        let preconditions = PlanRequest {
+            source: Some(&source),
+            extras: &args.extras,
+            via: args.via,
+            target: &args.target,
+            sector_size: requested_sector_size,
+        }
+        .validate_preconditions()
+        .map_err(plan_error)?;
+
         let prepared = if needs_image {
             args.prepare_image(&downloaded, quiet).await?
         } else {
             Prepared::default()
         };
-
-        let plan = match (PlanRequest {
-            source: Some(&source),
-            prepared: &prepared,
-            extras: &args.extras,
-            via: args.via,
-            target: &args.target,
-            sector_size: requested_sector_size,
-        })
-        .build()
-        {
-            Ok(plan) => plan,
-            Err(flash::Error::MissingFlashVia) => {
-                bail!("cannot infer write method from the prepared artifacts; specify `--via`")
-            }
-            Err(flash::Error::MissingExtra { via, role }) => {
-                bail!("`{via}` requires extra `{role}` file; pass `--extra {role}=<PATH>`")
-            }
-            Err(flash::Error::UnsupportedSectorSize { via }) => {
-                bail!("`{via}` does not use GPT partitioning, so `--sector-size` is not supported")
-            }
-            Err(err) => return Err(err).context("failed to plan the flash job"),
-        };
+        let plan = preconditions.build(&prepared).map_err(plan_error)?;
 
         println!("via: {}", plan.via);
         if plan.via.supports_sector_size() {

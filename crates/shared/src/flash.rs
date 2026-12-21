@@ -1,4 +1,4 @@
-//! Frontend-agnostic flash orchestration (`Source::resolve` -> `prepare` -> `PlanRequest::build` -> `FlashPlan::execute`).
+//! Frontend-agnostic flash orchestration (`Source::resolve` -> `PlanRequest::validate_preconditions` -> `prepare` -> `Preconditions::build` -> `FlashPlan::execute`).
 //!
 //! Design constraints: never prints, initializes logging, blocks on an async
 //! runtime, or touches the network; reports progress via [`Progress`] and
@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use crate::Amount;
 use crate::catalog::Role;
 
-pub use plan::PlanRequest;
+pub use plan::{PlanRequest, Preconditions};
 pub use prepare::{PrepareOptions, Prepared, prepare, prepare_until};
 pub use source::{RemoteSource, Source};
 
@@ -78,6 +78,9 @@ pub enum Error {
 
     #[error("extra `{role}` file was specified more than once")]
     DuplicateExtra { role: Role },
+
+    #[error("extra `{role}` file `{path}` has an unsupported file extension")]
+    UnsupportedExtraExtension { role: Role, path: PathBuf },
 
     #[error("`{via}` does not use GPT partitioning, so custom sector sizes are not supported")]
     UnsupportedSectorSize { via: crate::catalog::FlashVia },

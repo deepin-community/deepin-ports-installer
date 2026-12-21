@@ -308,8 +308,10 @@ void main() {
 
       await pumpDeviceIdentifyContent(
         tester,
-        filePicker: ({String? dialogTitle}) async =>
-            const Success(FilePicked('/tmp/local.img')),
+        filePicker: ({
+          String? dialogTitle,
+          required List<String> allowedExtensions,
+        }) async => const Success(FilePicked('/tmp/local.img')),
       );
       await tester.pumpAndSettle();
 

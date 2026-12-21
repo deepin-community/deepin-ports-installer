@@ -489,6 +489,7 @@ void main() {
             overrides: [
               filePickerProvider.overrideWithValue(({
                 String? dialogTitle,
+                required List<String> allowedExtensions,
               }) async {
                 return outcomes.removeAt(0);
               }),

@@ -119,9 +119,13 @@ void main() {
       await pumpDeviceIdentifyContent(
         tester,
         onConfirm: (device) => confirmed = device,
-        filePicker: ({String? dialogTitle}) async {
-          return const Success(FilePicked('/tmp/local.img'));
-        },
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              return const Success(FilePicked('/tmp/local.img'));
+            },
       );
       await tester.pumpAndSettle();
 
@@ -228,9 +232,13 @@ void main() {
 
       await pumpDeviceIdentifyContent(
         tester,
-        filePicker: ({String? dialogTitle}) async {
-          return const Success(FilePicked('/tmp/fallback.img'));
-        },
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              return const Success(FilePicked('/tmp/fallback.img'));
+            },
       );
       await tester.pumpAndSettle();
 

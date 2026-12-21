@@ -115,6 +115,7 @@ void main() {
     (tester) async {
       setDesktopWindowSize(tester);
       final pickedTitles = <String?>[];
+      final pickedExtensions = <List<String>?>[];
       final scriptedPaths = <String?>[
         '/tmp/rk3588_spl_loader_v1.15.bin',
         '/tmp/idbloader.img',
@@ -125,12 +126,17 @@ void main() {
       await pumpDeviceIdentifyContent(
         tester,
         onConfirm: (device) => confirmed = device,
-        filePicker: ({String? dialogTitle}) async {
-          pickedTitles.add(dialogTitle);
-          final path = scriptedPaths.removeAt(0);
-          if (path == null) return const Success(FilePickCancelled());
-          return Success(FilePicked(path));
-        },
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              pickedTitles.add(dialogTitle);
+              pickedExtensions.add(allowedExtensions);
+              final path = scriptedPaths.removeAt(0);
+              if (path == null) return const Success(FilePickCancelled());
+              return Success(FilePicked(path));
+            },
       );
       await tester.pumpAndSettle();
 
@@ -301,6 +307,11 @@ void main() {
         'uboot': '/tmp/u-boot.itb',
       });
       expect(pickedTitles, hasLength(3));
+      expect(pickedExtensions, [
+        ['bin'],
+        ['img'],
+        ['bin', 'itb'],
+      ]);
     },
   );
 
@@ -309,13 +320,19 @@ void main() {
     (tester) async {
       setDesktopWindowSize(tester);
       SelectedDevice? confirmed;
+      List<String>? localImageExtensions;
 
       await pumpDeviceIdentifyContent(
         tester,
         onConfirm: (device) => confirmed = device,
-        filePicker: ({String? dialogTitle}) async {
-          return const Success(FilePicked('/tmp/deepin-jh7110.img'));
-        },
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              localImageExtensions = allowedExtensions;
+              return const Success(FilePicked('/tmp/deepin-jh7110.img'));
+            },
       );
       await tester.pumpAndSettle();
 
@@ -374,6 +391,7 @@ void main() {
       await tester.tap(find.text('Select local image...'));
       await tester.pumpAndSettle();
       expect(find.text('deepin-jh7110.img'), findsOneWidget);
+      expect(localImageExtensions, MockRustLibApi.defaultImageFileExtensions);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
       await tester.pumpAndSettle();

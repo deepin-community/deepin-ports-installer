@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use shared::Amount;
 use shared::catalog::{Arch, FlashVia, ImageFilter, Role};
 use shared::fetch::{self, DownloadOptions};
-use shared::flash::{self, Error, PlanRequest, PrepareOptions, Prepared, SectorSize, Source};
+use shared::flash::{
+    self, Error, PlanRequest, Preconditions, PrepareOptions, Prepared, SectorSize, Source,
+};
 use tokio::sync::Notify;
 
 use crate::api::flash::{FlashEventDto, FlashPhaseDto, FlashRequestDto};
@@ -223,10 +225,7 @@ impl ImageInput {
 
 struct FlashJob {
     input: ImageInput,
-    extras: Vec<(Role, PathBuf)>,
-    via: Option<FlashVia>,
-    sector_size: Option<SectorSize>,
-    target: PathBuf,
+    preconditions: Preconditions,
     skip_verify: bool,
 }
 
@@ -269,9 +268,8 @@ impl FlashJob {
             .collect();
         let target = PathBuf::from(request.target);
 
-        PlanRequest {
+        let preconditions = PlanRequest {
             source: input.source(),
-            prepared: &Prepared::default(),
             extras: &extras,
             via,
             target: &target,
@@ -282,19 +280,8 @@ impl FlashJob {
 
         Ok(Self {
             input,
-            extras,
-            via,
-            sector_size,
-            target,
+            preconditions,
             skip_verify: request.skip_verify,
-        })
-    }
-
-    fn resolved_via(&self) -> Option<FlashVia> {
-        self.via.or_else(|| {
-            self.input
-                .remote()
-                .and_then(|(remote, _, _)| remote.flash_via.first().copied())
         })
     }
 
@@ -303,7 +290,7 @@ impl FlashJob {
             self.input.image_path(),
             self.input.needs_download(),
             self.skip_verify,
-            self.resolved_via(),
+            self.preconditions.via(),
         )
     }
 
@@ -352,16 +339,7 @@ impl FlashJob {
             reporter.drop_phase(FlashPhaseDto::Verifying);
         }
 
-        let plan = PlanRequest {
-            source: self.input.source(),
-            prepared: &prepared,
-            extras: &self.extras,
-            via: self.via,
-            target: &self.target,
-            sector_size: self.sector_size,
-        }
-        .build()
-        .map_err(|e| fail(&e))?;
+        let plan = self.preconditions.build(&prepared).map_err(|e| fail(&e))?;
 
         match control
             .run_cancellable(plan.execute(|progress| reporter.flash_progress(progress)))

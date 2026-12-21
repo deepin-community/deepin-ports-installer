@@ -55,6 +55,7 @@ MockRustLibApi initMockRustApi({
   Future<ManifestStatusDto> Function()? onEnsureManifest,
   Future<ManifestStatusDto> Function()? onRefreshManifest,
   Future<List<DeviceGroupDto>> Function()? onListDeviceGroups,
+  Future<List<String>> Function()? onImageFileExtensions,
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
   Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
@@ -96,6 +97,7 @@ class MockRustLibApi implements RustLibApi {
     this.onEnsureManifest,
     this.onRefreshManifest,
     this.onListDeviceGroups,
+    this.onImageFileExtensions,
     this.onListImages,
     this.onListTargets,
     this.onFlash,
@@ -109,6 +111,7 @@ class MockRustLibApi implements RustLibApi {
   final Future<ManifestStatusDto> Function()? onEnsureManifest;
   final Future<ManifestStatusDto> Function()? onRefreshManifest;
   final Future<List<DeviceGroupDto>> Function()? onListDeviceGroups;
+  final Future<List<String>> Function()? onImageFileExtensions;
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
   onListImages;
   final Future<List<TargetDeviceDto>> Function()? onListTargets;
@@ -180,11 +183,13 @@ class MockRustLibApi implements RustLibApi {
         role: ExtraRoleDto.boot0,
         slug: 'boot0',
         hint: 'boot0_sdcard.bin',
+        allowedExtensions: ['bin'],
       ),
       ExtraRequirementDto(
         role: ExtraRoleDto.uboot,
         slug: 'uboot',
         hint: 'u-boot.bin',
+        allowedExtensions: ['bin', 'itb'],
       ),
     ],
     supportsSectorSize: true,
@@ -207,6 +212,7 @@ class MockRustLibApi implements RustLibApi {
         role: ExtraRoleDto.uboot,
         slug: 'uboot',
         hint: 'u-boot-with-spl.bin',
+        allowedExtensions: ['bin', 'itb'],
       ),
     ],
     supportsSectorSize: false,
@@ -221,22 +227,31 @@ class MockRustLibApi implements RustLibApi {
         role: ExtraRoleDto.bootinfo,
         slug: 'bootinfo',
         hint: 'bootinfo_spinor.bin',
+        allowedExtensions: ['bin'],
       ),
       ExtraRequirementDto(
         role: ExtraRoleDto.fsbl,
         slug: 'fsbl',
         hint: 'FSBL.bin',
+        allowedExtensions: ['bin'],
       ),
-      ExtraRequirementDto(role: ExtraRoleDto.env, slug: 'env', hint: 'env.bin'),
+      ExtraRequirementDto(
+        role: ExtraRoleDto.env,
+        slug: 'env',
+        hint: 'env.bin',
+        allowedExtensions: ['bin'],
+      ),
       ExtraRequirementDto(
         role: ExtraRoleDto.opensbi,
         slug: 'opensbi',
         hint: 'fw_dynamic.itb',
+        allowedExtensions: ['itb'],
       ),
       ExtraRequirementDto(
         role: ExtraRoleDto.uboot,
         slug: 'uboot',
         hint: 'u-boot.itb',
+        allowedExtensions: ['bin', 'itb'],
       ),
     ],
     supportsSectorSize: false,
@@ -259,6 +274,7 @@ class MockRustLibApi implements RustLibApi {
         role: ExtraRoleDto.loader,
         slug: 'loader',
         hint: 'rk35XX_spl_loader_*.bin',
+        allowedExtensions: ['bin'],
       ),
     ],
     supportsSectorSize: false,
@@ -273,6 +289,7 @@ class MockRustLibApi implements RustLibApi {
         role: ExtraRoleDto.uboot,
         slug: 'uboot',
         hint: 'u-boot-rockchip-spi.bin',
+        allowedExtensions: ['bin', 'itb'],
       ),
     ],
     supportsSectorSize: false,
@@ -287,11 +304,13 @@ class MockRustLibApi implements RustLibApi {
         role: ExtraRoleDto.idbloader,
         slug: 'idbloader',
         hint: 'idbloader.img',
+        allowedExtensions: ['img'],
       ),
       ExtraRequirementDto(
         role: ExtraRoleDto.uboot,
         slug: 'uboot',
         hint: 'u-boot.itb',
+        allowedExtensions: ['bin', 'itb'],
       ),
     ],
     supportsSectorSize: false,
@@ -353,6 +372,19 @@ class MockRustLibApi implements RustLibApi {
       devices: ['radxa-cubie-a7a', 'radxa-cubie-a7z'],
       flashMethods: [_ddA733],
     ),
+  ];
+
+  static const List<String> defaultImageFileExtensions = [
+    'img',
+    'iso',
+    'boot.ext4',
+    'efi.fat32',
+    'ext4',
+    'tar.xz',
+    'tar.gz',
+    'txz',
+    'tgz',
+    'tar',
   ];
 
   static final List<TargetDeviceDto> defaultTargets = [
@@ -478,6 +510,12 @@ class MockRustLibApi implements RustLibApi {
   Future<List<DeviceGroupDto>> crateApiCatalogListDeviceGroups() async {
     if (onListDeviceGroups != null) return onListDeviceGroups!();
     return defaultGroups;
+  }
+
+  @override
+  Future<List<String>> crateApiCatalogImageFileExtensions() async {
+    if (onImageFileExtensions != null) return onImageFileExtensions!();
+    return defaultImageFileExtensions;
   }
 
   @override

@@ -49,6 +49,13 @@ class RustInstallerCore {
     );
   }
 
+  AsyncAppResult<List<String>> imageFileExtensions() {
+    return _runBridgeCall(
+      rust_catalog.imageFileExtensions,
+      mapError: (msg, err, st) => CatalogError(msg, cause: err, stackTrace: st),
+    );
+  }
+
   AsyncAppResult<List<ImageDto>> listImages({
     required DeviceArchDto arch,
     required String soc,

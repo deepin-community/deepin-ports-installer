@@ -66,27 +66,29 @@ enum Compression {
     Xz,
 }
 
-impl Compression {
-    // Longest first so `.tar.gz` wins over `.tar`.
-    const SUFFIXES: [(&'static str, Self); 5] = [
-        (".tar.xz", Self::Xz),
-        (".tar.gz", Self::Gzip),
-        (".txz", Self::Xz),
-        (".tgz", Self::Gzip),
-        (".tar", Self::Tar),
-    ];
+pub const EXTENSIONS: [&str; 5] = ["tar.xz", "tar.gz", "txz", "tgz", "tar"];
 
+impl Compression {
     fn parse(name: &str) -> Option<(&str, Self)> {
         let lower = name.to_ascii_lowercase();
-        let (suffix, compression) = Self::SUFFIXES
+        let extension = EXTENSIONS
             .iter()
-            .find(|(suffix, _)| lower.ends_with(suffix))?;
+            .copied()
+            .find(|extension| crate::fsx::has_extension(&lower, extension))?;
 
-        // The suffix is ASCII, so removing its byte length cannot split a
-        // multi-byte character of `name`.
-        let stem = &name[..name.len() - suffix.len()];
+        // `extension` is ASCII, so removing its byte length preceded by the dot
+        // cannot split a multi-byte character of `name`.
+        let stem = &name[..name.len() - extension.len() - 1];
+        if stem.is_empty() {
+            return None;
+        }
 
-        (!stem.is_empty()).then_some((stem, *compression))
+        let compression = match extension {
+            "tar.xz" | "txz" => Self::Xz,
+            "tar.gz" | "tgz" => Self::Gzip,
+            _ => Self::Tar,
+        };
+        Some((stem, compression))
     }
 }
 
