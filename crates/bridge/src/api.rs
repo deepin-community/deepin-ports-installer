@@ -2,6 +2,7 @@ pub mod cache;
 pub mod catalog;
 pub mod flash;
 pub mod targets;
+pub mod validation;
 
 flutter_rust_bridge::enable_frb_rust_to_dart_logging!(
     max_level = log::LevelFilter::Warn,

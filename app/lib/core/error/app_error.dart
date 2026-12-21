@@ -63,6 +63,11 @@ final class FilePickError extends AppError {
   const FilePickError(super.message, {super.cause, super.stackTrace});
 }
 
+/// Lightweight file validation could not be invoked through the bridge.
+final class FileValidationError extends AppError {
+  const FileValidationError(super.message, {super.cause, super.stackTrace});
+}
+
 /// Image flashing failed or could not start due to invalid preconditions.
 final class FlashError extends AppError {
   const FlashError(super.message, {super.cause, super.stackTrace});

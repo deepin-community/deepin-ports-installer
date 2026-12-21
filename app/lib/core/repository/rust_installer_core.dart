@@ -10,6 +10,7 @@ import '../../rust/api/cache.dart' as rust_cache;
 import '../../rust/api/catalog.dart' as rust_catalog;
 import '../../rust/api/flash.dart' as rust_flash;
 import '../../rust/api/targets.dart' as rust_targets;
+import '../../rust/api/validation.dart' as rust_validation;
 import '../../rust/frb_generated.dart';
 import '../../rust/rust_bridge.dart';
 
@@ -44,13 +45,18 @@ class RustInstallerCore {
 
   List<DeviceGroupDto> listDeviceGroups() => rust_catalog.listDeviceGroups();
 
-  List<String> imageFileExtensions() => rust_catalog.imageFileExtensions();
+  List<String> imageFileExtensions() => rust_validation.imageFileExtensions();
 
-  bool imageFilePathValid(String path) =>
-      rust_catalog.imageFilePathValid(path: path);
-
-  bool extraFilePathValid(String path, ExtraRoleDto role) =>
-      rust_catalog.extraFilePathValid(path: path, role: role);
+  AsyncAppResult<FileCheckDto> checkFile(
+    String path, {
+    ExtraRoleDto? role,
+  }) {
+    return _runBridgeCall(
+      () => rust_validation.checkFile(path: path, role: role),
+      mapError: (msg, err, st) =>
+          FileValidationError(msg, cause: err, stackTrace: st),
+    );
+  }
 
   AsyncAppResult<List<ImageDto>> listImages({
     required DeviceArchDto arch,

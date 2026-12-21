@@ -7,11 +7,12 @@
 mod plan;
 mod prepare;
 mod source;
+pub mod validate;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::Amount;
-use crate::catalog::{Artifact, Role};
+use crate::catalog::Role;
 
 pub use plan::{PlanRequest, Preconditions};
 pub use prepare::{PrepareOptions, Prepared, prepare, prepare_until};
@@ -19,29 +20,6 @@ pub use source::{RemoteSource, Source};
 
 pub use crate::catalog::SectorSize;
 pub use crate::sidecar::FlashPlan;
-
-impl Role {
-    pub fn validate_extra_file(self, path: &Path) -> Result<Artifact, Error> {
-        let metadata = crate::fsx::metadata(path)?;
-        if !metadata.is_file() {
-            return Err(Error::NotAFile {
-                path: path.to_path_buf(),
-            });
-        }
-        if !self.matches_path(path) {
-            return Err(Error::UnsupportedExtraExtension {
-                role: self,
-                path: path.to_path_buf(),
-            });
-        }
-
-        Ok(Artifact {
-            path: path.to_path_buf(),
-            role: self,
-            size: metadata.len(),
-        })
-    }
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -51,8 +29,8 @@ pub enum Error {
     #[error(transparent)]
     Io(#[from] crate::fsx::Error),
 
-    #[error("`{path}` is not a regular file")]
-    NotAFile { path: PathBuf },
+    #[error(transparent)]
+    Validation(#[from] validate::Error),
 
     #[error("architecture, variant and date filters only apply when the source is a device model")]
     FiltersWithLocalSource,
@@ -101,9 +79,6 @@ pub enum Error {
 
     #[error("extra `{role}` file was specified more than once")]
     DuplicateExtra { role: Role },
-
-    #[error("extra `{role}` file `{path}` has an unsupported file extension")]
-    UnsupportedExtraExtension { role: Role, path: PathBuf },
 
     #[error("`{via}` does not use GPT partitioning, so custom sector sizes are not supported")]
     UnsupportedSectorSize { via: crate::catalog::FlashVia },

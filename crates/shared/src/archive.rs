@@ -60,7 +60,7 @@ fn is_corrupt_io(err: &std::io::Error) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Compression {
+pub(crate) enum Compression {
     Tar,
     Gzip,
     Xz,
@@ -113,6 +113,10 @@ impl<'a> Archive<'a> {
             stem,
             compression,
         })
+    }
+
+    pub(crate) fn compression(&self) -> Compression {
+        self.compression
     }
 
     pub fn extraction_dir(&self) -> PathBuf {

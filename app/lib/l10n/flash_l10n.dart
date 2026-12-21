@@ -16,6 +16,18 @@ extension AppL10nContext on BuildContext {
       AppLocalizations.of(this) ?? AppLocalizationsEn();
 }
 
+extension FileCheckDtoL10n on FileCheckDto {
+  String? errorMessage(AppLocalizations l10n) {
+    return switch (this) {
+      FileCheckDto.valid => null,
+      FileCheckDto.unsupportedFormat => l10n.unsupportedFileFormat,
+      FileCheckDto.unreadable => l10n.unreadableFile,
+      FileCheckDto.empty => l10n.emptyFile,
+      FileCheckDto.invalidContent => l10n.invalidFileContent,
+    };
+  }
+}
+
 extension FlashViaDtoL10n on FlashViaDto {
   String label(AppLocalizations l10n) {
     return switch (this) {

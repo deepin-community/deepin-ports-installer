@@ -35,11 +35,11 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.asyncImages,
     required this.selectedOnlineImage,
     required this.localImagePath,
-    required this.localImageInvalid,
+    required this.localImageIssue,
     required this.sectorSize,
     required this.verifyFiles,
     required this.extraFiles,
-    required this.invalidExtraSlugs,
+    required this.extraIssues,
     required this.isPickingFile,
     required this.canConfirm,
     required this.onToggleLocalImage,
@@ -62,11 +62,11 @@ class DeviceOptionsPane extends StatelessWidget {
   final AsyncValue<List<ImageDto>>? asyncImages;
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
-  final bool localImageInvalid;
+  final FileCheckDto? localImageIssue;
   final int sectorSize;
   final bool verifyFiles;
   final Map<String, String> extraFiles;
-  final Set<String> invalidExtraSlugs;
+  final Map<String, FileCheckDto> extraIssues;
   final bool isPickingFile;
   final bool canConfirm;
   final ValueChanged<bool> onToggleLocalImage;
@@ -167,11 +167,11 @@ class DeviceOptionsPane extends StatelessWidget {
             asyncImages: asyncImages,
             selectedOnlineImage: selectedOnlineImage,
             localImagePath: localImagePath,
-            localImageInvalid: localImageInvalid,
+            localImageIssue: localImageIssue,
             sectorSize: sectorSize,
             verifyFiles: verifyFiles,
             extraFiles: extraFiles,
-            invalidExtraSlugs: invalidExtraSlugs,
+            extraIssues: extraIssues,
             isPickingFile: isPickingFile,
             onSelectOnlineImage: onSelectOnlineImage,
             onRetryImages: onRetryImages,
@@ -198,11 +198,11 @@ class _DeviceOptionsBody extends StatelessWidget {
     required this.asyncImages,
     required this.selectedOnlineImage,
     required this.localImagePath,
-    required this.localImageInvalid,
+    required this.localImageIssue,
     required this.sectorSize,
     required this.verifyFiles,
     required this.extraFiles,
-    required this.invalidExtraSlugs,
+    required this.extraIssues,
     required this.isPickingFile,
     required this.onSelectOnlineImage,
     required this.onRetryImages,
@@ -222,11 +222,11 @@ class _DeviceOptionsBody extends StatelessWidget {
   final AsyncValue<List<ImageDto>>? asyncImages;
   final ImageDto? selectedOnlineImage;
   final String? localImagePath;
-  final bool localImageInvalid;
+  final FileCheckDto? localImageIssue;
   final int sectorSize;
   final bool verifyFiles;
   final Map<String, String> extraFiles;
-  final Set<String> invalidExtraSlugs;
+  final Map<String, FileCheckDto> extraIssues;
   final bool isPickingFile;
   final ValueChanged<ImageDto> onSelectOnlineImage;
   final VoidCallback onRetryImages;
@@ -275,9 +275,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                           placeholder: l10n.selectLocalImagePlaceholder,
                           selectedPath: localImagePath,
                           disabled: isPickingFile,
-                          errorMessage: localImageInvalid
-                              ? l10n.unsupportedFileFormat
-                              : null,
+                          errorMessage: localImageIssue?.errorMessage(l10n),
                           onPick: onPickLocalImage,
                           onClear: onClearLocalImage,
                         ),
@@ -325,7 +323,7 @@ class _DeviceOptionsBody extends StatelessWidget {
                           _ExtraFileRow(
                             extra: extra,
                             selectedPath: extraFiles[extra.slug],
-                            invalid: invalidExtraSlugs.contains(extra.slug),
+                            issue: extraIssues[extra.slug],
                             disabled: isPickingFile,
                             onPick: () => onPickExtraFile(extra),
                             onClear: () => onClearExtraFile(extra),
@@ -564,7 +562,7 @@ class _ExtraFileRow extends StatelessWidget {
   const _ExtraFileRow({
     required this.extra,
     required this.selectedPath,
-    required this.invalid,
+    required this.issue,
     required this.disabled,
     required this.onPick,
     required this.onClear,
@@ -572,7 +570,7 @@ class _ExtraFileRow extends StatelessWidget {
 
   final ExtraRequirementDto extra;
   final String? selectedPath;
-  final bool invalid;
+  final FileCheckDto? issue;
   final bool disabled;
   final VoidCallback onPick;
   final VoidCallback onClear;
@@ -604,7 +602,7 @@ class _ExtraFileRow extends StatelessWidget {
           placeholder: l10n.selectFilePlaceholder(extra.hint),
           selectedPath: selectedPath,
           disabled: disabled,
-          errorMessage: invalid ? l10n.unsupportedFileFormat : null,
+          errorMessage: issue?.errorMessage(l10n),
           onPick: onPick,
           onClear: onClear,
         ),

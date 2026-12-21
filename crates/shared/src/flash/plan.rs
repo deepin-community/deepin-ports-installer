@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::Amount;
 use crate::catalog::{Artifact, FlashVia, Role, SectorSize};
+use crate::flash::validate;
 use crate::flash::{Error, Phase, Prepared, Progress, Source};
 use crate::sidecar::{Client, FlashPlan, FlashUpdate};
 
@@ -93,7 +94,7 @@ impl PlanRequest<'_> {
                 return Err(Error::DuplicateExtra { role: *role });
             }
 
-            resolved.push(role.validate_extra_file(path)?);
+            resolved.push(validate::selection::extra_artifact(*role, path)?);
         }
 
         Ok(resolved)
@@ -525,7 +526,24 @@ mod tests {
                 sector_size: None,
             }
             .plan(&empty),
-            Err(Error::NotAFile { .. })
+            Err(Error::Validation(
+                validate::Error::UnsupportedExtraFormat { .. }
+            ))
+        ));
+
+        let dir_with_bin_name = root.join("dir-loader.bin");
+        std::fs::create_dir_all(&dir_with_bin_name).unwrap();
+        let dir_named_extras = [(Role::Loader, dir_with_bin_name)];
+        assert!(matches!(
+            PlanRequest {
+                source: Some(&rk_loader),
+                extras: &dir_named_extras,
+                via: None,
+                target,
+                sector_size: None,
+            }
+            .plan(&empty),
+            Err(Error::Validation(validate::Error::NotAFile { .. }))
         ));
 
         let wrong_extension = root.join("loader.txt");
@@ -540,10 +558,10 @@ mod tests {
                 sector_size: None,
             }
             .plan(&empty),
-            Err(Error::UnsupportedExtraExtension {
+            Err(Error::Validation(validate::Error::UnsupportedExtraFormat {
                 role: Role::Loader,
                 path,
-            }) if path == wrong_extension
+            })) if path == wrong_extension
         ));
     }
 

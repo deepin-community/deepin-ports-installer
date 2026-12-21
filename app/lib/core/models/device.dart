@@ -15,6 +15,8 @@ export '../../rust/api/catalog.dart'
         ImageDto,
         ManifestStatusDto;
 
+export '../../rust/api/validation.dart' show FileCheckDto;
+
 /// Default GPT logical sector size in bytes.
 const int defaultSectorSize = 512;
 

@@ -237,6 +237,58 @@ void main() {
       mountpoints: [],
     );
 
+    test('validates file names and lightweight content over FFI', () async {
+      final tempDir = Directory.systemTemp.createTempSync(
+        'deepin-ports-frb-validate-',
+      );
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      final invalidIso = File('${tempDir.path}/image.iso');
+      invalidIso.writeAsBytesSync(utf8.encode('not an iso'));
+      final validExt4 = File('${tempDir.path}/image.root.ext4');
+      validExt4.writeAsBytesSync([
+        ...List<int>.filled(0x438, 0),
+        0x53,
+        0xEF,
+      ]);
+      final emptyBin = File('${tempDir.path}/spl.bin')
+        ..writeAsBytesSync(const []);
+
+      expect(
+        (await core.checkFile('${tempDir.path}/image.txt')).getOrThrow(),
+        FileCheckDto.unsupportedFormat,
+      );
+      expect(
+        (await core.checkFile(
+          '${tempDir.path}/u-boot.bin',
+          role: ExtraRoleDto.opensbi,
+        )).getOrThrow(),
+        FileCheckDto.unsupportedFormat,
+      );
+
+      expect(
+        (await core.checkFile(invalidIso.path)).getOrThrow(),
+        FileCheckDto.invalidContent,
+      );
+      expect(
+        (await core.checkFile(validExt4.path)).getOrThrow(),
+        FileCheckDto.valid,
+      );
+      expect(
+        (await core.checkFile('${tempDir.path}/missing.img')).getOrThrow(),
+        FileCheckDto.unreadable,
+      );
+      expect(
+        (await core.checkFile(emptyBin.path, role: ExtraRoleDto.loader))
+            .getOrThrow(),
+        FileCheckDto.empty,
+      );
+    });
+
     test('fails with FlashError when local image file does not exist', () async {
       final missingPath =
           '${Directory.systemTemp.path}/nonexistent-deepin-image-${DateTime.now().microsecondsSinceEpoch}.img';

@@ -3,6 +3,7 @@ import 'package:deepin_ports_installer/rust/api/cache.dart';
 import 'package:deepin_ports_installer/rust/api/catalog.dart';
 import 'package:deepin_ports_installer/rust/api/flash.dart';
 import 'package:deepin_ports_installer/rust/api/targets.dart';
+import 'package:deepin_ports_installer/rust/api/validation.dart';
 import 'package:deepin_ports_installer/rust/frb_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +57,7 @@ MockRustLibApi initMockRustApi({
   Future<ManifestStatusDto> Function()? onRefreshManifest,
   List<DeviceGroupDto> Function()? onListDeviceGroups,
   List<String> Function()? onImageFileExtensions,
+  Future<FileCheckDto> Function(String path, ExtraRoleDto? role)? onCheckFile,
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
   Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
@@ -72,6 +74,7 @@ MockRustLibApi initMockRustApi({
     onEnsureManifest: onEnsureManifest,
     onRefreshManifest: onRefreshManifest,
     onListDeviceGroups: onListDeviceGroups,
+    onCheckFile: onCheckFile,
     onListImages: onListImages,
     onListTargets: onListTargets,
     onFlash: onFlash,
@@ -98,6 +101,7 @@ class MockRustLibApi implements RustLibApi {
     this.onRefreshManifest,
     this.onListDeviceGroups,
     this.onImageFileExtensions,
+    this.onCheckFile,
     this.onListImages,
     this.onListTargets,
     this.onFlash,
@@ -112,6 +116,8 @@ class MockRustLibApi implements RustLibApi {
   final Future<ManifestStatusDto> Function()? onRefreshManifest;
   final List<DeviceGroupDto> Function()? onListDeviceGroups;
   final List<String> Function()? onImageFileExtensions;
+  final Future<FileCheckDto> Function(String path, ExtraRoleDto? role)?
+  onCheckFile;
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
   onListImages;
   final Future<List<TargetDeviceDto>> Function()? onListTargets;
@@ -513,27 +519,32 @@ class MockRustLibApi implements RustLibApi {
   }
 
   @override
-  List<String> crateApiCatalogImageFileExtensions() {
+  List<String> crateApiValidationImageFileExtensions() {
     if (onImageFileExtensions != null) return onImageFileExtensions!();
     return defaultImageFileExtensions;
   }
 
   @override
-  bool crateApiCatalogImageFilePathValid({required String path}) =>
-      _matchesExtension(path, defaultImageFileExtensions);
-
-  @override
-  bool crateApiCatalogExtraFilePathValid({
+  Future<FileCheckDto> crateApiValidationCheckFile({
     required String path,
-    required ExtraRoleDto role,
-  }) {
-    final extensions = {
+    ExtraRoleDto? role,
+  }) async {
+    if (onCheckFile != null) return onCheckFile!(path, role);
+    final extensions = role == null
+        ? defaultImageFileExtensions
+        : _extensionsForRole(role);
+    return _matchesExtension(path, extensions)
+        ? FileCheckDto.valid
+        : FileCheckDto.unsupportedFormat;
+  }
+
+  Set<String> _extensionsForRole(ExtraRoleDto role) {
+    return {
       for (final group in defaultGroups)
         for (final method in group.flashMethods)
           for (final extra in method.extras)
             if (extra.role == role) ...extra.allowedExtensions,
     };
-    return _matchesExtension(path, extensions);
   }
 
   static bool _matchesExtension(String path, Iterable<String> extensions) {

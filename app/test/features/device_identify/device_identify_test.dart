@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:deepin_ports_installer/app.dart';
@@ -470,6 +471,118 @@ void main() {
             .onPressed,
         isNull,
       );
+    },
+  );
+
+  testWidgets(
+    'device dialog waits for async content validation and reports invalid content',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final pending = Completer<FileCheckDto>();
+      final checks = <String>[];
+      initMockRustApi(
+        onCheckFile: (path, role) {
+          checks.add(path);
+          return pending.future;
+        },
+      );
+
+      await pumpDeviceIdentifyContent(
+        tester,
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              return const Success(FilePicked('/tmp/deepin-jh7110.img'));
+            },
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Local'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select local image...'));
+      await tester.pumpAndSettle();
+
+      expect(checks, ['/tmp/deepin-jh7110.img']);
+      final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+      pending.complete(FileCheckDto.invalidContent);
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('File content does not match its format'),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+    },
+  );
+
+  testWidgets(
+    'device dialog ignores stale async validation after picking a new file',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final first = Completer<FileCheckDto>();
+      final second = Completer<FileCheckDto>();
+      var checks = 0;
+      final scripted = ['/tmp/first.img', '/tmp/second.img'];
+      initMockRustApi(
+        onCheckFile: (path, role) => (++checks == 1 ? first : second).future,
+      );
+      SelectedDevice? confirmed;
+
+      await pumpDeviceIdentifyContent(
+        tester,
+        onConfirm: (device) => confirmed = device,
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              return Success(FilePicked(scripted.removeAt(0)));
+            },
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Local'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select local image...'));
+      await tester.pumpAndSettle();
+      expect(find.text('first.img'), findsOneWidget);
+      final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+      await tester.tap(find.text('first.img'));
+      await tester.pumpAndSettle();
+      expect(find.text('second.img'), findsOneWidget);
+
+      second.complete(FileCheckDto.valid);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
+
+      first.complete(FileCheckDto.invalidContent);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('File content does not match its format'), findsNothing);
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
+
+      await tester.tap(confirmFinder);
+      await tester.pumpAndSettle();
+      expect(confirmed?.localImagePath, '/tmp/second.img');
     },
   );
 

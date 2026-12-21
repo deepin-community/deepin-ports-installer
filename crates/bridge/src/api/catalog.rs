@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use shared::catalog::{
     Arch, DeviceGroup, DeviceIndex, ExtraSpec, FlashVia, Image, ImageIndex, Role,
 };
@@ -135,24 +133,6 @@ impl ExtraRequirementDto {
                 .collect(),
         })
     }
-}
-
-#[flutter_rust_bridge::frb(sync)]
-#[flutter_rust_bridge::frb(sync)]
-pub fn image_file_extensions() -> Vec<String> {
-    shared::flash::Source::image_file_extensions()
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn image_file_path_valid(path: String) -> bool {
-    shared::flash::Source::validate_image_file(Path::new(&path)).is_ok()
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn extra_file_path_valid(path: String, role: ExtraRoleDto) -> bool {
-    Role::from(role)
-        .validate_extra_file(Path::new(&path))
-        .is_ok()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

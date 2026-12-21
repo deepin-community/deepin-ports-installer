@@ -7,6 +7,7 @@ import '../../core/models/device.dart';
 import '../../core/state/installer_providers.dart';
 import '../../l10n/flash_l10n.dart';
 import '../../theme/app_theme.dart';
+import 'file_check_controller.dart';
 import 'widgets/device_browser_pane.dart';
 import 'widgets/device_options_pane.dart';
 
@@ -33,10 +34,19 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   bool _verifyFiles = true;
   final Map<String, Map<String, String>> _extraFilesByVia = {};
   bool _isPickingFile = false;
+  late final FileCheckController _fileChecks;
 
   @override
   void initState() {
     super.initState();
+    _fileChecks = FileCheckController(
+      checkFile: (path, {role}) =>
+          ref.read(installerCoreProvider).checkFile(path, role: role),
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+
     final initial = ref.read(selectionProvider).selectedDevice;
     if (initial == null) return;
 
@@ -57,6 +67,13 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     if (via != null && initial.extraFiles.isNotEmpty) {
       _extraFilesByVia[via] = Map<String, String>.from(initial.extraFiles);
     }
+    _startRestoredChecks();
+  }
+
+  @override
+  void dispose() {
+    _fileChecks.dispose();
+    super.dispose();
   }
 
   FlashMethodDto? get _activeMethod =>
@@ -81,6 +98,22 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return method.extras.any((extra) => (extras[extra.slug] ?? '').isEmpty);
   }
 
+  void _startRestoredChecks() {
+    final path = _localImagePath;
+    if (path != null && path.isNotEmpty) {
+      _fileChecks.checkImage(path);
+    }
+
+    final method = _activeMethod;
+    if (method == null) return;
+    final files = _currentExtraFiles;
+    for (final extra in method.extras) {
+      final extraPath = files[extra.slug];
+      if (extraPath == null || extraPath.isEmpty) continue;
+      _fileChecks.checkExtra(method.id, extra.slug, extraPath, extra.role);
+    }
+  }
+
   ImageDto? _resolveOnlineImage(AsyncValue<List<ImageDto>>? asyncImages) {
     if (asyncImages == null || asyncImages.isLoading) return null;
     final list = asyncImages.asData?.value;
@@ -98,44 +131,18 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return _resolveOnlineImage(asyncImages) == null;
   }
 
-  ({bool localImageInvalid, Set<String> invalidExtraSlugs}) _fileValidation(
-    FlashMethodDto? method,
-  ) {
-    if (method == null) {
-      return (localImageInvalid: false, invalidExtraSlugs: const {});
-    }
-    final core = ref.read(installerCoreProvider);
-    final files = _currentExtraFiles;
-    final invalidExtraSlugs = <String>{
-      for (final extra in method.extras)
-        if (files[extra.slug] case final path?
-            when path.isNotEmpty && !core.extraFilePathValid(path, extra.role))
-          extra.slug,
-    };
-    final path = _localImagePath;
-    final localImageInvalid =
-        method.needsImage &&
-        _useLocalImage &&
-        path != null &&
-        path.isNotEmpty &&
-        !core.imageFilePathValid(path);
-    return (
-      localImageInvalid: localImageInvalid,
-      invalidExtraSlugs: invalidExtraSlugs,
-    );
-  }
-
   bool _canConfirmWith(
     AsyncValue<List<ImageDto>>? asyncImages,
-    ({bool localImageInvalid, Set<String> invalidExtraSlugs}) validation,
+    FileValidation validation,
   ) {
     if (_selectedGroup == null || _selectedModel == null) return false;
     return !_isPickingFile &&
         !_hasMissingLocalImage &&
         !_hasMissingOnlineImage(asyncImages) &&
         !_hasMissingExtraFiles &&
-        !validation.localImageInvalid &&
-        validation.invalidExtraSlugs.isEmpty;
+        !validation.checking &&
+        validation.localImageIssue == null &&
+        validation.extraIssues.isEmpty;
   }
 
   void _selectDevice(DeviceGroupDto group, String model) {
@@ -161,6 +168,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       _sectorSize = defaultSectorSize;
       _verifyFiles = true;
       _extraFilesByVia.clear();
+      _fileChecks.clearAll();
     });
   }
 
@@ -212,6 +220,11 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _onLocalImagePicked(String path) {
+    _localImagePath = path;
+    _fileChecks.checkImage(path);
+  }
+
   Future<void> _pickExtraFile(
     FlashMethodDto method,
     ExtraRequirementDto extra,
@@ -226,6 +239,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
       allowedExtensions: extra.allowedExtensions,
       onPicked: (path) {
         _extraFilesByVia.putIfAbsent(method.id, () => {})[extra.slug] = path;
+        _fileChecks.checkExtra(method.id, extra.slug, path, extra.role);
       },
     );
   }
@@ -233,6 +247,14 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
   void _clearExtraFile(FlashMethodDto method, ExtraRequirementDto extra) {
     setState(() {
       _extraFilesByVia[method.id]?.remove(extra.slug);
+      _fileChecks.clearExtra(method.id, extra.slug);
+    });
+  }
+
+  void _clearLocalImage() {
+    setState(() {
+      _localImagePath = null;
+      _fileChecks.clearImage();
     });
   }
 
@@ -240,7 +262,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
     return _runFilePick(
       dialogTitle: context.l10n.selectLocalImageDialogTitle,
       allowedExtensions: ref.read(imageFileExtensionsProvider),
-      onPicked: (path) => _localImagePath = path,
+      onPicked: _onLocalImagePicked,
     );
   }
 
@@ -255,7 +277,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
 
   void _handleConfirm(
     AsyncValue<List<ImageDto>>? asyncImages,
-    ({bool localImageInvalid, Set<String> invalidExtraSlugs}) validation,
+    FileValidation validation,
   ) {
     final group = _selectedGroup;
     final model = _selectedModel;
@@ -322,7 +344,12 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                       deviceImagesProvider(arch: group.arch, soc: group.soc),
                     )
                   : null;
-              final validation = _fileValidation(activeMethod);
+              final validation = _fileChecks.validate(
+                method: activeMethod,
+                useLocalImage: _useLocalImage,
+                localImagePath: _localImagePath,
+                extraFiles: _currentExtraFiles,
+              );
               return DeviceOptionsPane(
                 hasDevice: hasDevice,
                 methods:
@@ -332,11 +359,11 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                 asyncImages: asyncImages,
                 selectedOnlineImage: _resolveOnlineImage(asyncImages),
                 localImagePath: _localImagePath,
-                localImageInvalid: validation.localImageInvalid,
+                localImageIssue: validation.localImageIssue,
                 sectorSize: _sectorSize,
                 verifyFiles: _verifyFiles,
                 extraFiles: _currentExtraFiles,
-                invalidExtraSlugs: validation.invalidExtraSlugs,
+                extraIssues: validation.extraIssues,
                 isPickingFile: _isPickingFile,
                 canConfirm: _canConfirmWith(asyncImages, validation),
                 onToggleLocalImage: (useLocal) {
@@ -358,9 +385,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                   setState(() => _verifyFiles = enabled);
                 },
                 onPickLocalImage: _pickLocalImage,
-                onClearLocalImage: () {
-                  setState(() => _localImagePath = null);
-                },
+                onClearLocalImage: _clearLocalImage,
                 onPickExtraFile: (role) {
                   if (activeMethod != null) {
                     _pickExtraFile(activeMethod, role);
