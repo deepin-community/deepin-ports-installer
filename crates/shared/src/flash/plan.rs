@@ -93,26 +93,7 @@ impl PlanRequest<'_> {
                 return Err(Error::DuplicateExtra { role: *role });
             }
 
-            let metadata = crate::fsx::metadata(path)?;
-            if !metadata.is_file() {
-                return Err(Error::NotAFile { path: path.clone() });
-            }
-            let matching_name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| role.matches_file_name(name));
-            if !matching_name {
-                return Err(Error::UnsupportedExtraExtension {
-                    role: *role,
-                    path: path.clone(),
-                });
-            }
-
-            resolved.push(Artifact {
-                path: path.clone(),
-                role: *role,
-                size: metadata.len(),
-            });
+            resolved.push(super::validate_extra_file(*role, path)?);
         }
 
         Ok(resolved)

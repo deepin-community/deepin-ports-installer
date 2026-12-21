@@ -56,6 +56,12 @@ class RustInstallerCore {
     );
   }
 
+  bool imageFilePathValid(String path) =>
+      rust_catalog.imageFilePathValid(path: path);
+
+  bool extraFilePathValid(String path, ExtraRoleDto role) =>
+      rust_catalog.extraFilePathValid(path: path, role: role);
+
   AsyncAppResult<List<ImageDto>> listImages({
     required DeviceArchDto arch,
     required String soc,

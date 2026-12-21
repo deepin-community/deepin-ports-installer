@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use shared::catalog::{
     Arch, DeviceGroup, DeviceIndex, ExtraSpec, FlashVia, Image, ImageIndex, Role,
 };
@@ -136,22 +138,17 @@ impl ExtraRequirementDto {
 }
 
 pub fn image_file_extensions() -> Vec<String> {
-    let mut extensions = Vec::new();
-    for role in Role::ALL.iter().filter(|role| !role.is_extra()) {
-        for &extension in role.extensions() {
-            push_extension(&mut extensions, extension);
-        }
-    }
-    for &extension in &shared::archive::EXTENSIONS {
-        push_extension(&mut extensions, extension);
-    }
-    extensions
+    shared::flash::image_file_extensions()
 }
 
-fn push_extension(extensions: &mut Vec<String>, extension: &str) {
-    if !extensions.iter().any(|existing| existing == extension) {
-        extensions.push(extension.to_owned());
-    }
+#[flutter_rust_bridge::frb(sync)]
+pub fn image_file_path_valid(path: String) -> bool {
+    shared::flash::validate_image_file(Path::new(&path)).is_ok()
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn extra_file_path_valid(path: String, role: ExtraRoleDto) -> bool {
+    shared::flash::validate_extra_file(Role::from(role), Path::new(&path)).is_ok()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

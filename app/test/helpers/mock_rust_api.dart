@@ -519,6 +519,31 @@ class MockRustLibApi implements RustLibApi {
   }
 
   @override
+  bool crateApiCatalogImageFilePathValid({required String path}) =>
+      _matchesExtension(path, defaultImageFileExtensions);
+
+  @override
+  bool crateApiCatalogExtraFilePathValid({
+    required String path,
+    required ExtraRoleDto role,
+  }) {
+    final extensions = {
+      for (final group in defaultGroups)
+        for (final method in group.flashMethods)
+          for (final extra in method.extras)
+            if (extra.role == role) ...extra.allowedExtensions,
+    };
+    return _matchesExtension(path, extensions);
+  }
+
+  static bool _matchesExtension(String path, Iterable<String> extensions) {
+    final name = path.replaceAll('\\', '/').split('/').last.toLowerCase();
+    return extensions.any(
+      (extension) => name.endsWith('.${extension.toLowerCase()}'),
+    );
+  }
+
+  @override
   Future<List<ImageDto>> crateApiCatalogListImages({
     required DeviceArchDto arch,
     required String soc,

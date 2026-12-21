@@ -8,10 +8,10 @@ mod plan;
 mod prepare;
 mod source;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::Amount;
-use crate::catalog::Role;
+use crate::catalog::{Artifact, Role};
 
 pub use plan::{PlanRequest, Preconditions};
 pub use prepare::{PrepareOptions, Prepared, prepare, prepare_until};
@@ -19,6 +19,66 @@ pub use source::{RemoteSource, Source};
 
 pub use crate::catalog::SectorSize;
 pub use crate::sidecar::FlashPlan;
+
+pub fn image_file_extensions() -> Vec<String> {
+    let mut extensions = Vec::new();
+    for role in Role::ALL.iter().filter(|role| !role.is_extra()) {
+        for &extension in role.extensions() {
+            push_extension(&mut extensions, extension);
+        }
+    }
+    for &extension in &crate::archive::EXTENSIONS {
+        push_extension(&mut extensions, extension);
+    }
+    extensions
+}
+
+pub fn validate_image_file(path: &Path) -> Result<(), Error> {
+    let supported = crate::archive::Archive::new(path).is_some()
+        || path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(Role::from_file_name)
+            .is_some();
+    if supported {
+        Ok(())
+    } else {
+        Err(Error::NoArtifacts {
+            path: path.to_path_buf(),
+        })
+    }
+}
+
+pub fn validate_extra_file(role: Role, path: &Path) -> Result<Artifact, Error> {
+    let metadata = crate::fsx::metadata(path)?;
+    if !metadata.is_file() {
+        return Err(Error::NotAFile {
+            path: path.to_path_buf(),
+        });
+    }
+    let matching_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| role.matches_file_name(name));
+    if !matching_name {
+        return Err(Error::UnsupportedExtraExtension {
+            role,
+            path: path.to_path_buf(),
+        });
+    }
+
+    Ok(Artifact {
+        path: path.to_path_buf(),
+        role,
+        size: metadata.len(),
+    })
+}
+
+fn push_extension(extensions: &mut Vec<String>, extension: &str) {
+    if !extensions.iter().any(|existing| existing == extension) {
+        extensions.push(extension.to_owned());
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
