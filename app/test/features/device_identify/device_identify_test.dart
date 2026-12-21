@@ -91,7 +91,7 @@ void main() {
     expect(find.text('Online'), findsOneWidget);
     expect(find.text('Local'), findsOneWidget);
     expect(find.text('Image version'), findsNothing);
-    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(find.text('25 预览版'), findsOneWidget);
     expect(find.text('Latest'), findsOneWidget);
     expect(
       tester.getBottomLeft(find.byType(TextField)).dy,

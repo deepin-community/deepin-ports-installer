@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/device.dart';
 import '../../../l10n/flash_l10n.dart';
+import '../../../l10n/image_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/async_state_switcher.dart';
 
@@ -208,7 +209,6 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
         }
 
         final effective = _effectiveImage(images);
-        final isLatest = effective == images.first;
         final canExpand = images.length > 1;
 
         return OverlayPortal(
@@ -240,13 +240,7 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
                       color: palette.primaryText,
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: _ImageSummaryColumn(
-                        image: effective,
-                        isLatest: isLatest,
-                        variantColor: palette.textStrong,
-                      ),
-                    ),
+                    Expanded(child: _ImageSummaryColumn(image: effective)),
                     if (canExpand) ...[
                       const SizedBox(width: 6),
                       RotationTransition(
@@ -320,7 +314,6 @@ class _ImageVersionPickerState extends State<ImageVersionPicker>
             final isSelected = image == effective;
             return _ImageOptionRow(
               image: image,
-              isLatest: index == 0,
               isSelected: isSelected,
               onTap: () {
                 widget.onSelect(image);
@@ -380,20 +373,20 @@ class _StatusBox extends StatelessWidget {
 }
 
 class _ImageSummaryColumn extends StatelessWidget {
-  const _ImageSummaryColumn({
-    required this.image,
-    required this.isLatest,
-    required this.variantColor,
-  });
+  const _ImageSummaryColumn({required this.image});
 
   final ImageDto image;
-  final bool isLatest;
-  final Color variantColor;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
+    final chips = <Widget>[
+      if (image.typeLabel != null)
+        _ImageLabelChip(label: image.imageTypeLabel, tone: image.imageTypeTone),
+      if (image.isLatest)
+        _ImageLabelChip(label: l10n.latestBadge, tone: ImageLabelTone.primary),
+    ];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -401,35 +394,32 @@ class _ImageSummaryColumn extends StatelessWidget {
       children: [
         Row(
           children: [
-            Flexible(
-              child: Text(
-                image.variant,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: variantColor,
+            Expanded(
+              child: Tooltip(
+                message: image.fileName,
+                waitDuration: const Duration(milliseconds: 400),
+                child: Text(
+                  image.fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: palette.textStrong,
+                  ),
                 ),
               ),
             ),
-            if (isLatest) ...[
+            if (chips.isNotEmpty) ...[
               const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: palette.primarySoft,
-                  border: Border.all(color: palette.primaryBorder),
-                ),
-                child: Text(
-                  l10n.latestBadge,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    height: 1.2,
-                    color: palette.primaryText,
-                  ),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (index, chip) in chips.indexed) ...[
+                    if (index > 0) const SizedBox(width: 4),
+                    chip,
+                  ],
+                ],
               ),
             ],
           ],
@@ -446,16 +436,61 @@ class _ImageSummaryColumn extends StatelessWidget {
   }
 }
 
+class _ImageLabelChip extends StatelessWidget {
+  const _ImageLabelChip({required this.label, required this.tone});
+
+  final String label;
+  final ImageLabelTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    (Color, Color, Color) tinted(Color color) =>
+        (color, color.withValues(alpha: 0.10), color.withValues(alpha: 0.35));
+    final (foreground, background, border) = switch (tone) {
+      ImageLabelTone.primary => (
+        palette.primaryText,
+        palette.primarySoft,
+        palette.primaryBorder,
+      ),
+      ImageLabelTone.success => tinted(palette.success),
+      ImageLabelTone.warning => tinted(palette.warning),
+      ImageLabelTone.neutral => (
+        palette.textSecondary,
+        palette.surface,
+        palette.border,
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: background,
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w500,
+          height: 1.2,
+          color: foreground,
+        ),
+      ),
+    );
+  }
+}
+
 class _ImageOptionRow extends StatelessWidget {
   const _ImageOptionRow({
     required this.image,
-    required this.isLatest,
     required this.isSelected,
     required this.onTap,
   });
 
   final ImageDto image;
-  final bool isLatest;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -472,15 +507,7 @@ class _ImageOptionRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
-              Expanded(
-                child: _ImageSummaryColumn(
-                  image: image,
-                  isLatest: isLatest,
-                  variantColor: isSelected
-                      ? palette.primaryText
-                      : palette.textStrong,
-                ),
-              ),
+              Expanded(child: _ImageSummaryColumn(image: image)),
               if (isSelected) ...[
                 const SizedBox(width: 6),
                 Icon(Icons.check_rounded, size: 16, color: palette.primaryText),

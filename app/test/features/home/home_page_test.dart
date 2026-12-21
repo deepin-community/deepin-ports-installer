@@ -354,7 +354,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(api.refreshManifestCalls, 1);
-      expect(find.text('25-crimson-preview'), findsOneWidget);
+      expect(find.text('25 预览版'), findsOneWidget);
     },
   );
 }

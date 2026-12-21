@@ -24,6 +24,8 @@ pub mod fetch;
 #[cfg(feature = "full")]
 pub mod flash;
 #[cfg(feature = "full")]
+pub mod labels;
+#[cfg(feature = "full")]
 pub mod manifest;
 
 #[cfg(test)]

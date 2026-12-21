@@ -17,16 +17,32 @@ String _formatMockDate(String date) {
   return date;
 }
 
+const Map<String, ImageLabelDto> mockImageTypeLabels = {
+  '23-beige-preview': ImageLabelDto(title: '23 预览版', color: 'success'),
+  '25-beige-preview': ImageLabelDto(
+    title: '25 预览版 (仅供测试，更不稳定)',
+    color: 'warning',
+  ),
+  '25-crimson-preview': ImageLabelDto(title: '25 预览版', color: 'success'),
+  '25-crimson-immutable': ImageLabelDto(title: '25 预览版 (磐石)', color: 'success'),
+};
+
 ImageDto mockImage({
   required String variant,
   required int sizeBytes,
   required String date,
+  String? fileName,
+  ImageLabelDto? typeLabel,
+  bool isLatest = false,
 }) {
   return ImageDto(
     variant: variant,
+    fileName: fileName ?? 'deepin-$variant-$date.tar.xz',
     sizeBytes: BigInt.from(sizeBytes),
     date: date,
     formattedDate: _formatMockDate(date),
+    typeLabel: typeLabel ?? mockImageTypeLabels[variant],
+    isLatest: isLatest,
   );
 }
 
@@ -432,6 +448,7 @@ class MockRustLibApi implements RustLibApi {
         variant: '25-crimson-preview',
         sizeBytes: 3652822392,
         date: '20250603-113217',
+        isLatest: true,
       ),
       mockImage(
         variant: '25-crimson-preview',
@@ -449,6 +466,7 @@ class MockRustLibApi implements RustLibApi {
         variant: '25-crimson-preview',
         sizeBytes: 4067565040,
         date: '20250729-125156',
+        isLatest: true,
       ),
     ],
     (DeviceArchDto.riscv, 'th1520'): [
@@ -456,6 +474,7 @@ class MockRustLibApi implements RustLibApi {
         variant: '25-crimson-preview',
         sizeBytes: 4191236016,
         date: '20250928-121959',
+        isLatest: true,
       ),
     ],
     (DeviceArchDto.riscv, 'k1'): [
@@ -463,6 +482,7 @@ class MockRustLibApi implements RustLibApi {
         variant: '25-crimson-preview',
         sizeBytes: 4363217548,
         date: '20260518-104845',
+        isLatest: true,
       ),
     ],
     (DeviceArchDto.arm64, 'rockchip'): [
@@ -470,6 +490,7 @@ class MockRustLibApi implements RustLibApi {
         variant: '25-crimson-preview',
         sizeBytes: 4336263404,
         date: '20251103-114144',
+        isLatest: true,
       ),
     ],
     (DeviceArchDto.arm64, 'a733'): [
@@ -477,6 +498,7 @@ class MockRustLibApi implements RustLibApi {
         variant: '25-crimson-preview',
         sizeBytes: 4422979672,
         date: '20251121-162850',
+        isLatest: true,
       ),
     ],
   };

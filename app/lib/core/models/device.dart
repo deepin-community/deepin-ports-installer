@@ -13,6 +13,7 @@ export '../../rust/api/catalog.dart'
         FlashMethodDto,
         FlashViaDto,
         ImageDto,
+        ImageLabelDto,
         ManifestStatusDto;
 
 export '../../rust/api/validation.dart' show FileCheckDto;

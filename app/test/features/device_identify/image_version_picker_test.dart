@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,23 +37,35 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Image version'), findsNothing);
-      expect(find.text('25-crimson-preview'), findsOneWidget);
+      expect(find.text('25 预览版'), findsOneWidget);
+      expect(
+        find.text('deepin-25-crimson-preview-20250603-113217.tar.xz'),
+        findsOneWidget,
+      );
       expect(find.text('Latest'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Latest')).style?.color,
+        AppPalette.light.primaryText,
+      );
       expect(find.text('2025-06-03 11:32:17 · 3.4 GiB'), findsOneWidget);
 
       // Open the version dropdown and pick the older 23-beige-preview build.
-      await tester.tap(find.text('25-crimson-preview'));
+      await tester.tap(find.text('25 预览版'));
       await tester.pumpAndSettle();
 
-      expect(find.text('23-beige-preview'), findsOneWidget);
+      expect(find.text('23 预览版'), findsOneWidget);
       expect(find.text('2025-04-17 13:37:52 · 3.6 GiB'), findsOneWidget);
       expect(find.text('2025-01-16 16:30:34 · 3.5 GiB'), findsOneWidget);
 
-      await tester.tap(find.text('23-beige-preview'));
+      await tester.tap(find.text('23 预览版'));
       await tester.pumpAndSettle();
 
       expect(find.text('Latest'), findsNothing);
-      expect(find.text('23-beige-preview'), findsOneWidget);
+      expect(find.text('23 预览版'), findsOneWidget);
+      expect(
+        find.text('deepin-23-beige-preview-20250116-163034.tar.xz'),
+        findsOneWidget,
+      );
       expect(find.text('2025-01-16 16:30:34 · 3.5 GiB'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
@@ -100,7 +113,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(olderImage.variant), findsOneWidget);
+      expect(find.text('23 预览版'), findsOneWidget);
       expect(find.text('Latest'), findsNothing);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
@@ -138,20 +151,20 @@ void main() {
       await tester.pumpAndSettle();
 
       // Pick older jh7110 image.
-      await tester.tap(find.text('25-crimson-preview'));
+      await tester.tap(find.text('25 预览版'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('23-beige-preview'));
+      await tester.tap(find.text('23 预览版'));
       await tester.pumpAndSettle();
 
       // Toggle Local -> Online preserves the selected version.
       await tester.tap(find.text('Local'));
       await tester.pumpAndSettle();
-      expect(find.text('23-beige-preview'), findsNothing);
+      expect(find.text('23 预览版'), findsNothing);
       expect(find.text('Select local image...'), findsOneWidget);
 
       await tester.tap(find.text('Online'));
       await tester.pumpAndSettle();
-      expect(find.text('23-beige-preview'), findsOneWidget);
+      expect(find.text('23 预览版'), findsOneWidget);
       expect(find.text('Latest'), findsNothing);
 
       // Switching to another model within the same SoC preserves selection.
@@ -162,7 +175,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('23-beige-preview'), findsOneWidget);
+      expect(find.text('23 预览版'), findsOneWidget);
 
       // Switching to a different SoC (eic7700) resets to that SoC's latest version.
       await tester.tap(
@@ -172,7 +185,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('25-crimson-preview'), findsOneWidget);
+      expect(find.text('25 预览版'), findsOneWidget);
       expect(find.text('Latest'), findsOneWidget);
 
       // Switching to radxa-rock-5 and picking rk-loader (needsImage = false)
@@ -187,7 +200,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('25-crimson-preview'), findsOneWidget);
+      expect(find.text('25 预览版'), findsOneWidget);
       expect(find.text('Latest'), findsOneWidget);
 
       await tester.ensureVisible(find.text('RockUSB SPL Loader'));
@@ -195,7 +208,7 @@ void main() {
       await tester.tap(find.text('RockUSB SPL Loader'));
       await tester.pumpAndSettle();
 
-      expect(find.text('25-crimson-preview'), findsNothing);
+      expect(find.text('25 预览版'), findsNothing);
       await tester.tap(find.text('Select rk35XX_spl_loader_*.bin'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Confirm'));
@@ -293,7 +306,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('25-crimson-preview'), findsOneWidget);
+      expect(find.text('25 预览版'), findsOneWidget);
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
     },
   );
@@ -317,7 +330,7 @@ void main() {
 
     expect(find.text('镜像版本'), findsNothing);
     expect(find.text('最新'), findsOneWidget);
-    expect(find.text('25-crimson-preview'), findsOneWidget);
+    expect(find.text('25 预览版'), findsOneWidget);
   });
 
   testWidgets(
@@ -336,14 +349,14 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Loading image versions...'), findsOneWidget);
-      expect(find.text('25-crimson-preview'), findsNothing);
+      expect(find.text('25 预览版'), findsNothing);
 
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Loading image versions...'), findsOneWidget);
-      expect(find.text('25-crimson-preview'), findsNothing);
+      expect(find.text('25 预览版'), findsNothing);
 
       await tester.pumpAndSettle();
-      expect(find.text('25-crimson-preview'), findsOneWidget);
+      expect(find.text('25 预览版'), findsOneWidget);
     },
   );
 
@@ -374,7 +387,7 @@ void main() {
       );
 
       // Open menu -> starts at 0.0 and fades/rotates mid-animation before reaching full open.
-      await tester.tap(find.text('25-crimson-preview'));
+      await tester.tap(find.text('25 预览版'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 75));
 
@@ -406,7 +419,7 @@ void main() {
       );
 
       // Select an option -> menu fades out and arrow rotates back before hiding.
-      await tester.tap(find.text('23-beige-preview'));
+      await tester.tap(find.text('23 预览版'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
 
@@ -435,6 +448,71 @@ void main() {
       expect(
         tester.widget<RotationTransition>(arrowRotationFinder).turns.value,
         0.0,
+      );
+    },
+  );
+
+  testWidgets(
+    'online image labels use metadata and unknown variants show only the file name',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      initMockRustApi(
+        onListImages: (arch, soc) async => [
+          mockImage(
+            variant: '25-crimson-immutable',
+            sizeBytes: 3652822392,
+            date: '20250603-113217',
+            isLatest: true,
+          ),
+          mockImage(
+            variant: '25-beige-preview',
+            sizeBytes: 3882766480,
+            date: '20250417-133752',
+          ),
+          mockImage(
+            variant: 'custom-build',
+            sizeBytes: 3765128824,
+            date: '20250116-163034',
+          ),
+        ],
+      );
+
+      await pumpDeviceIdentifyContent(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('VisionFive 2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final immutableLabel = find.text('25 预览版 (磐石)');
+      expect(immutableLabel, findsOneWidget);
+      expect(
+        tester.widget<Text>(immutableLabel).style?.color,
+        AppPalette.light.success,
+      );
+      expect(find.text('Latest'), findsOneWidget);
+
+      await tester.tap(immutableLabel);
+      await tester.pumpAndSettle();
+
+      final warningLabel = find.text('25 预览版 (仅供测试，更不稳定)');
+      expect(warningLabel, findsOneWidget);
+      expect(
+        tester.widget<Text>(warningLabel).style?.color,
+        AppPalette.light.warning,
+      );
+
+      final fallbackName = find.text(
+        'deepin-custom-build-20250116-163034.tar.xz',
+      );
+      expect(fallbackName, findsOneWidget);
+      expect(
+        tester.widget<Text>(fallbackName).style?.color,
+        AppPalette.light.textStrong,
       );
     },
   );

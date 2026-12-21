@@ -1,6 +1,7 @@
 use shared::catalog::{
     Arch, DeviceGroup, DeviceIndex, ExtraSpec, FlashVia, Image, ImageIndex, Role,
 };
+use shared::labels::{self, ImageLabel, ImageLabels};
 use shared::manifest::{self, LoadedManifest};
 
 use crate::api::targets::TargetKindDto;
@@ -190,20 +191,48 @@ impl From<&DeviceGroup> for DeviceGroupDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageLabelDto {
+    pub title: String,
+    pub color: String,
+}
+
+impl From<&ImageLabel> for ImageLabelDto {
+    fn from(label: &ImageLabel) -> Self {
+        Self {
+            title: label.title.clone(),
+            color: label.color.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageDto {
     pub variant: String,
+    pub file_name: String,
     pub size_bytes: u64,
     pub date: String,
     pub formatted_date: String,
+    pub type_label: Option<ImageLabelDto>,
+    pub is_latest: bool,
 }
 
-impl From<&Image> for ImageDto {
-    fn from(image: &Image) -> Self {
+impl ImageDto {
+    fn from_image(image: &Image, labels: &ImageLabels, is_latest: bool) -> Self {
+        let file_name = image
+            .link
+            .rsplit(|c| c == '/' || c == '\\')
+            .next()
+            .unwrap_or(&image.link)
+            .to_owned();
+
         Self {
             variant: image.variant.clone(),
+            file_name,
             size_bytes: image.size,
             date: image.date.to_string(),
             formatted_date: image.date.formatted(),
+            type_label: labels.type_label(&image.variant).map(ImageLabelDto::from),
+            is_latest,
         }
     }
 }
@@ -239,13 +268,6 @@ fn manifest_status(
 }
 
 pub async fn ensure_manifest() -> Result<ManifestStatusDto, String> {
-    if let Ok(Some(index)) = manifest::load_cached() {
-        return Ok(ManifestStatusDto {
-            from_cache: true,
-            image_count: index.images().len() as u64,
-        });
-    }
-
     manifest_status("load image manifest", manifest::ensure().await)
 }
 
@@ -264,9 +286,11 @@ pub fn list_device_groups() -> Vec<DeviceGroupDto> {
 
 pub fn list_images(arch: DeviceArchDto, soc: String) -> Result<Vec<ImageDto>, String> {
     let index = current_image_index()?;
+    let labels = labels::load_cached().ok().flatten().unwrap_or_default();
     Ok(index
         .images_for(Arch::from(arch), &soc)
-        .map(ImageDto::from)
+        .enumerate()
+        .map(|(index, image)| ImageDto::from_image(image, &labels, index == 0))
         .collect())
 }
 

@@ -37,6 +37,9 @@ pub enum Error {
         #[source]
         source: crate::catalog::Error,
     },
+
+    #[error(transparent)]
+    Labels(#[from] crate::labels::Error),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,7 +98,10 @@ fn write_atomic(path: &Path, raw_json: &str) -> Result<(), Error> {
 
 pub async fn refresh() -> Result<LoadedManifest, Error> {
     let path = path()?;
-    let raw_json = crate::fetch::get(URL).await?;
+    let (raw_json, _) = tokio::try_join!(
+        async { crate::fetch::get(URL).await.map_err(Error::from) },
+        async { crate::labels::refresh().await.map_err(Error::from) },
+    )?;
     let index = ImageIndex::parse(&raw_json).map_err(|source| Error::ParseRemote {
         url: URL.to_owned(),
         source,
@@ -111,14 +117,20 @@ pub async fn refresh() -> Result<LoadedManifest, Error> {
 
 pub async fn ensure() -> Result<LoadedManifest, Error> {
     let path = path()?;
-    match load_cached_from(&path) {
-        Ok(Some(index)) => Ok(LoadedManifest {
+    let cached_index = load_cached_from(&path);
+    let cached_labels = crate::labels::load_cached();
+
+    match (cached_index, cached_labels) {
+        (Ok(Some(index)), Ok(Some(_))) => Ok(LoadedManifest {
             index,
             from_cache: true,
             path,
         }),
-        Ok(None) | Err(Error::Parse { .. }) => refresh().await,
-        Err(err) => Err(err),
+        (Err(err), _) if !matches!(err, Error::Parse { .. }) => Err(err),
+        (_, Err(err)) if !matches!(err, crate::labels::Error::Parse { .. }) => {
+            Err(Error::Labels(err))
+        }
+        _ => refresh().await,
     }
 }
 
