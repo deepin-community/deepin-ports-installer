@@ -466,18 +466,14 @@ void main() {
 
         await tester.tap(find.text('VisionFive 2'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Local'));
-        await tester.pumpAndSettle();
 
-        // First tap: cancelled -> no error, still placeholder.
-        await tester.tap(find.text('Select local image...'));
-        await tester.pumpAndSettle();
-        expect(find.text('Select local image...'), findsOneWidget);
+        // First tap: cancelled -> no error, menu closes without selecting local.
+        await pickLocalImageFromMenu(tester);
+        expect(find.text('Select local image...'), findsNothing);
         expect(find.byType(SnackBar), findsNothing);
 
         // Second tap: Failure(FilePickError) -> shows SnackBar message.
-        await tester.tap(find.text('Select local image...'));
-        await tester.pumpAndSettle();
+        await pickLocalImageFromMenu(tester);
         expect(
           find.descendant(
             of: find.byType(SnackBar),

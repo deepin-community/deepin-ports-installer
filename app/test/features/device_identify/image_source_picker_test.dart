@@ -124,7 +124,7 @@ void main() {
   );
 
   testWidgets(
-    'online image selection persists across Online/Local toggle, resets across SoCs, and hides when needsImage is false',
+    'online image selection persists across source switch, resets across SoCs, and hides when needsImage is false',
     (tester) async {
       setDesktopWindowSize(tester);
       SelectedDevice? confirmed;
@@ -137,7 +137,14 @@ void main() {
               String? dialogTitle,
               required List<String> allowedExtensions,
             }) async {
-              return const Success(FilePicked('/tmp/rk35XX_spl_loader.bin'));
+              final isLocalImage = dialogTitle == 'Select local image file';
+              return Success(
+                FilePicked(
+                  isLocalImage
+                      ? '/tmp/local.img'
+                      : '/tmp/rk35XX_spl_loader.bin',
+                ),
+              );
             },
       );
       await tester.pumpAndSettle();
@@ -156,13 +163,13 @@ void main() {
       await tester.tap(find.text('23 预览版'));
       await tester.pumpAndSettle();
 
-      // Toggle Local -> Online preserves the selected version.
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
+      // Switch to a local file and back to the preserved online version.
+      await pickLocalImageFromMenu(tester);
       expect(find.text('23 预览版'), findsNothing);
-      expect(find.text('Select local image...'), findsOneWidget);
+      expect(find.text('local.img'), findsOneWidget);
 
-      await tester.tap(find.text('Online'));
+      await openImageSourceMenu(tester);
+      await tester.tap(find.text('23 预览版'));
       await tester.pumpAndSettle();
       expect(find.text('23 预览版'), findsOneWidget);
       expect(find.text('Latest'), findsNothing);
@@ -289,15 +296,10 @@ void main() {
       );
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
 
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Select local image...'));
-      await tester.pumpAndSettle();
+      await pickLocalImageFromMenu(tester);
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
 
-      // Switch back to Online, switch device to trigger a fresh load on Retry/next SoC.
-      await tester.tap(find.text('Online'));
-      await tester.pumpAndSettle();
+      // Switching device resets to online mode and triggers a fresh load.
       await tester.tap(
         find.descendant(
           of: find.byType(CustomScrollView),

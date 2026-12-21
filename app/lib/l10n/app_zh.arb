@@ -47,8 +47,6 @@
   "failedToLoadDevices": "加载设备列表失败：{error}",
   "noMatchingDevices": "没有匹配的设备。",
   "searchDevicesHint": "搜索设备，例如 昉·星光 2、瑞莎 ROCK 5",
-  "imageSourceOnline": "在线",
-  "imageSourceLocal": "本地",
   "selectDeviceToContinue": "请选择设备以继续",
   "flashMethodSectionTitle": "刷写方式",
   "align4kLabel": "启用 4K 对齐",

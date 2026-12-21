@@ -249,7 +249,7 @@ void main() {
   });
 
   testWidgets(
-    'DeviceIdentifyContent skips listImages when Local mode or needsImage is false',
+    'DeviceIdentifyContent skips listImages when needsImage is false',
     (tester) async {
       setDesktopWindowSize(tester);
       final requestedImages = <(DeviceArchDto, String)>[];
@@ -287,11 +287,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
 
-      // Switch to rk-loader (needsImage = false) and pick another device? Instead,
-      // verify toggling Local and switching to another SoC while Local is selected
-      // or choosing rk-loader before switching back does not trigger extra calls.
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
+      // Picking a local image reuses the loaded online list and triggers no extra calls.
+      await pickLocalImageFromMenu(tester);
       expect(requestedImages, [(DeviceArchDto.arm64, 'rockchip')]);
 
       // Switch to rk-loader (needsImage = false) -> no additional listImages calls.

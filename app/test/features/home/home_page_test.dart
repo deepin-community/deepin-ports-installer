@@ -101,8 +101,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('在线'), findsOneWidget);
-      expect(find.text('本地'), findsOneWidget);
+      expect(find.text('最新'), findsOneWidget);
       expect(find.text('刷写方式'), findsOneWidget);
 
       await tester.ensureVisible(find.text('确认'));
@@ -355,6 +354,48 @@ void main() {
 
       expect(api.refreshManifestCalls, 1);
       expect(find.text('25 预览版'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'first device dialog open does not reload images after unchanged background manifest refresh',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final refresh = Completer<ManifestStatusDto>();
+      var imageLoads = 0;
+      initMockRustApi(
+        onEnsureManifest: () async =>
+            ManifestStatusDto(fromCache: true, imageCount: BigInt.from(205)),
+        onRefreshManifest: () => refresh.future,
+        onListImages: (arch, soc) async {
+          imageLoads++;
+          return [
+            mockImage(
+              variant: '25-crimson-preview',
+              sizeBytes: 3652822392,
+              date: '20250603-113217',
+              isLatest: true,
+            ),
+          ];
+        },
+      );
+
+      await tester.pumpWidget(
+        testProviderScope(child: DeepinPortsInstallerApp()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Select device'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('VisionFive 2'));
+      await tester.pumpAndSettle();
+      expect(imageLoads, 1);
+
+      refresh.complete(
+        ManifestStatusDto(fromCache: false, imageCount: BigInt.from(205)),
+      );
+      await tester.pumpAndSettle();
+      expect(imageLoads, 1);
     },
   );
 }

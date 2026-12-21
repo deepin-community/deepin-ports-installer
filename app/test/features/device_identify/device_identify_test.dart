@@ -88,22 +88,11 @@ void main() {
     expect(find.text('SoC'), findsNothing);
     expect(find.text('Flash method'), findsNothing);
     expect(find.text('dd-whole'), findsNothing);
-    expect(find.text('Online'), findsOneWidget);
-    expect(find.text('Local'), findsOneWidget);
+    expect(find.text('Online'), findsNothing);
+    expect(find.text('Local'), findsNothing);
     expect(find.text('Image version'), findsNothing);
     expect(find.text('25 预览版'), findsOneWidget);
     expect(find.text('Latest'), findsOneWidget);
-    expect(
-      tester.getBottomLeft(find.byType(TextField)).dy,
-      tester
-          .getBottomLeft(
-            find.ancestor(
-              of: find.text('Online'),
-              matching: find.byType(InkWell),
-            ),
-          )
-          .dy,
-    );
 
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
@@ -172,8 +161,8 @@ void main() {
       );
       expect(find.byIcon(Icons.radio_button_checked), findsNothing);
       expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
-      expect(find.text('Online'), findsOneWidget);
-      expect(find.text('Local'), findsOneWidget);
+      expect(find.text('Online'), findsNothing);
+      expect(find.text('Local'), findsNothing);
       expect(find.text('Required files'), findsNothing);
       expect(
         find.text('Write root partition image over RockUSB'),
@@ -377,17 +366,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
+      await openImageSourceMenu(tester);
       expect(find.text('Local image'), findsNothing);
       expect(find.text('Select local image...'), findsOneWidget);
       expect(find.text('Select a local image to continue'), findsNothing);
-      expect(
-        tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirm'))
-            .onPressed,
-        isNull,
-      );
 
       await tester.tap(find.text('Select local image...'));
       await tester.pumpAndSettle();
@@ -506,10 +488,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Select local image...'));
-      await tester.pumpAndSettle();
+      await pickLocalImageFromMenu(tester);
 
       expect(checks, ['/tmp/deepin-jh7110.img']);
       final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
@@ -558,17 +537,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Select local image...'));
-      await tester.pumpAndSettle();
+      await pickLocalImageFromMenu(tester);
       expect(find.text('first.img'), findsOneWidget);
       final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
 
-      await tester.tap(find.text('first.img'));
-      await tester.pumpAndSettle();
+      await pickLocalImageFromMenu(tester);
       expect(find.text('second.img'), findsOneWidget);
 
       second.complete(FileCheckDto.valid);
@@ -577,7 +551,10 @@ void main() {
 
       first.complete(FileCheckDto.invalidContent);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('File content does not match its format'), findsNothing);
+      expect(
+        find.byTooltip('File content does not match its format'),
+        findsNothing,
+      );
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
 
       await tester.tap(confirmFinder);

@@ -74,13 +74,14 @@ class ManifestNotifier extends _$ManifestNotifier {
 
     result.fold(
       (status) {
+        final imageCount = status.imageCount.toInt();
+        final previous = state.value;
         state = AsyncData(
-          ManifestReady(
-            fromCache: false,
-            imageCount: status.imageCount.toInt(),
-          ),
+          ManifestReady(fromCache: false, imageCount: imageCount),
         );
-        ref.invalidate(deviceImagesProvider);
+        if (previous is! ManifestReady || previous.imageCount != imageCount) {
+          ref.invalidate(deviceImagesProvider);
+        }
       },
       (error) {
         _manifestLog.warning(

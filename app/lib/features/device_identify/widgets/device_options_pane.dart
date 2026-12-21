@@ -10,18 +10,7 @@ import '../../../l10n/flash_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/help_bubble_icon.dart';
 import '../../../widgets/path_picker_field.dart';
-import 'image_version_picker.dart';
-import 'underline_tab_bar.dart';
-
-enum _ImageSourceTab {
-  online,
-  local;
-
-  String label(AppLocalizations l10n) => switch (this) {
-    _ImageSourceTab.online => l10n.imageSourceOnline,
-    _ImageSourceTab.local => l10n.imageSourceLocal,
-  };
-}
+import 'image_source_picker.dart';
 
 /// Right-hand split-pane configuration view for selecting online/local image
 /// source, flash method, required extra files, and confirming selection.
@@ -42,7 +31,6 @@ class DeviceOptionsPane extends StatelessWidget {
     required this.extraIssues,
     required this.isPickingFile,
     required this.canConfirm,
-    required this.onToggleLocalImage,
     required this.onSelectOnlineImage,
     required this.onRetryImages,
     required this.onSelectMethod,
@@ -69,7 +57,6 @@ class DeviceOptionsPane extends StatelessWidget {
   final Map<String, FileCheckDto> extraIssues;
   final bool isPickingFile;
   final bool canConfirm;
-  final ValueChanged<bool> onToggleLocalImage;
   final ValueChanged<ImageDto> onSelectOnlineImage;
   final VoidCallback onRetryImages;
   final ValueChanged<String> onSelectMethod;
@@ -145,47 +132,29 @@ class DeviceOptionsPane extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (activeMethod != null && activeMethod!.needsImage)
-          UnderlineTabBar<_ImageSourceTab>(
-            tabs: [
-              for (final tab in _ImageSourceTab.values)
-                (value: tab, label: tab.label(l10n)),
-            ],
-            activeTab: useLocalImage
-                ? _ImageSourceTab.local
-                : _ImageSourceTab.online,
-            onSelect: (tab) => onToggleLocalImage(tab == _ImageSourceTab.local),
-          ),
-        Expanded(
-          child: _DeviceOptionsBody(
-            methods: methods,
-            activeMethod: activeMethod,
-            useLocalImage: useLocalImage,
-            asyncImages: asyncImages,
-            selectedOnlineImage: selectedOnlineImage,
-            localImagePath: localImagePath,
-            localImageIssue: localImageIssue,
-            sectorSize: sectorSize,
-            verifyFiles: verifyFiles,
-            extraFiles: extraFiles,
-            extraIssues: extraIssues,
-            isPickingFile: isPickingFile,
-            onSelectOnlineImage: onSelectOnlineImage,
-            onRetryImages: onRetryImages,
-            onSelectMethod: onSelectMethod,
-            onSelectSectorSize: onSelectSectorSize,
-            onToggleVerifyFiles: onToggleVerifyFiles,
-            onPickLocalImage: onPickLocalImage,
-            onClearLocalImage: onClearLocalImage,
-            onPickExtraFile: onPickExtraFile,
-            onClearExtraFile: onClearExtraFile,
-            confirmButton: _buildConfirmButton(l10n),
-          ),
-        ),
-      ],
+    return _DeviceOptionsBody(
+      methods: methods,
+      activeMethod: activeMethod,
+      useLocalImage: useLocalImage,
+      asyncImages: asyncImages,
+      selectedOnlineImage: selectedOnlineImage,
+      localImagePath: localImagePath,
+      localImageIssue: localImageIssue,
+      sectorSize: sectorSize,
+      verifyFiles: verifyFiles,
+      extraFiles: extraFiles,
+      extraIssues: extraIssues,
+      isPickingFile: isPickingFile,
+      onSelectOnlineImage: onSelectOnlineImage,
+      onRetryImages: onRetryImages,
+      onSelectMethod: onSelectMethod,
+      onSelectSectorSize: onSelectSectorSize,
+      onToggleVerifyFiles: onToggleVerifyFiles,
+      onPickLocalImage: onPickLocalImage,
+      onClearLocalImage: onClearLocalImage,
+      onPickExtraFile: onPickExtraFile,
+      onClearExtraFile: onClearExtraFile,
+      confirmButton: _buildConfirmButton(l10n),
     );
   }
 }
@@ -245,13 +214,10 @@ class _DeviceOptionsBody extends StatelessWidget {
     final l10n = context.l10n;
     final method = activeMethod;
     final showMethodSelector = methods.length > 1;
-    final showOnlineVersionPicker =
-        method != null && method.needsImage && !useLocalImage;
-    final showLocalImagePicker =
-        method != null && method.needsImage && useLocalImage;
-    final showVerifyFilesOption = showOnlineVersionPicker;
+    final showImagePicker = method != null && method.needsImage;
+    final showVerifyFilesOption = showImagePicker && !useLocalImage;
     final showSectorSizeSelector = method != null && method.supportsSectorSize;
-    final hasImageSection = showLocalImagePicker || showOnlineVersionPicker;
+    final hasImageSection = showImagePicker;
     final hasOptionsSection = showVerifyFilesOption || showSectorSizeSelector;
 
     return LayoutBuilder(
@@ -270,23 +236,20 @@ class _DeviceOptionsBody extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (method != null) ...[
-                      if (showLocalImagePicker) ...[
-                        PathPickerField(
-                          placeholder: l10n.selectLocalImagePlaceholder,
-                          selectedPath: localImagePath,
-                          disabled: isPickingFile,
-                          errorMessage: localImageIssue?.errorMessage(l10n),
-                          onPick: onPickLocalImage,
-                          onClear: onClearLocalImage,
-                        ),
-                      ] else if (showOnlineVersionPicker) ...[
-                        ImageVersionPicker(
+                      if (showImagePicker) ...[
+                        ImageSourcePicker(
                           asyncImages:
                               asyncImages ??
                               const AsyncLoading<List<ImageDto>>(),
                           selectedImage: selectedOnlineImage,
-                          onSelect: onSelectOnlineImage,
+                          useLocalImage: useLocalImage,
+                          localImagePath: localImagePath,
+                          localImageIssue: localImageIssue,
+                          disabled: isPickingFile,
+                          onSelectOnlineImage: onSelectOnlineImage,
                           onRetry: onRetryImages,
+                          onPickLocalImage: onPickLocalImage,
+                          onClearLocalImage: onClearLocalImage,
                         ),
                       ],
                       if (showMethodSelector) ...[

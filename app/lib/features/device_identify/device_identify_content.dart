@@ -222,6 +222,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
 
   void _onLocalImagePicked(String path) {
     _localImagePath = path;
+    _useLocalImage = true;
     _fileChecks.checkImage(path);
   }
 
@@ -335,10 +336,7 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
           child: Consumer(
             builder: (context, ref, _) {
               final shouldLoadImages =
-                  hasDevice &&
-                  activeMethod != null &&
-                  activeMethod.needsImage &&
-                  !_useLocalImage;
+                  hasDevice && activeMethod != null && activeMethod.needsImage;
               final asyncImages = shouldLoadImages
                   ? ref.watch(
                       deviceImagesProvider(arch: group.arch, soc: group.soc),
@@ -366,11 +364,11 @@ class _DeviceIdentifyContentState extends ConsumerState<DeviceIdentifyContent> {
                 extraIssues: validation.extraIssues,
                 isPickingFile: _isPickingFile,
                 canConfirm: _canConfirmWith(asyncImages, validation),
-                onToggleLocalImage: (useLocal) {
-                  setState(() => _useLocalImage = useLocal);
-                },
                 onSelectOnlineImage: (image) {
-                  setState(() => _selectedOnlineImage = image);
+                  setState(() {
+                    _selectedOnlineImage = image;
+                    _useLocalImage = false;
+                  });
                 },
                 onRetryImages: () {
                   if (group != null) {

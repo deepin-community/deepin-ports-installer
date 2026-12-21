@@ -85,8 +85,6 @@
   },
   "noMatchingDevices": "No matching devices.",
   "searchDevicesHint": "Search devices, e.g. visionfive-2, radxa-rock-5",
-  "imageSourceOnline": "Online",
-  "imageSourceLocal": "Local",
   "selectDeviceToContinue": "Select a device to continue",
   "flashMethodSectionTitle": "Flash method",
   "align4kLabel": "4K sector alignment",

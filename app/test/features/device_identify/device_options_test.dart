@@ -3,6 +3,7 @@ import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:result_dart/result_dart.dart';
 
 import '../../helpers/mock_rust_api.dart';
 import '../../helpers/widget_test_helpers.dart';
@@ -111,7 +112,7 @@ void main() {
   });
 
   testWidgets(
-    'device dialog shows verify files option only in Online mode and tracks toggle',
+    'device dialog shows verify files option only for online images and tracks toggle',
     (tester) async {
       setDesktopWindowSize(tester);
       SelectedDevice? confirmed;
@@ -129,6 +130,13 @@ void main() {
       await pumpDeviceIdentifyContent(
         tester,
         onConfirm: (device) => confirmed = device,
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              return const Success(FilePicked('/tmp/local.img'));
+            },
       );
       await tester.pumpAndSettle();
 
@@ -147,11 +155,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isFalse);
 
-      await tester.tap(find.text('Local'));
-      await tester.pumpAndSettle();
+      await pickLocalImageFromMenu(tester);
       expect(find.text('Verify file checksums'), findsNothing);
 
-      await tester.tap(find.text('Online'));
+      await openImageSourceMenu(tester);
+      await tester.tap(
+        find.text('deepin-25-crimson-preview-20250603-113217.tar.xz'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Verify file checksums'), findsOneWidget);
       expect(tester.widget<Checkbox>(verifyCheckboxFinder()).value, isFalse);

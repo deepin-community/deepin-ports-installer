@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
 import 'package:deepin_ports_installer/features/device_identify/device_identify_content.dart';
+import 'package:deepin_ports_installer/features/device_identify/widgets/image_source_picker.dart';
 import 'package:deepin_ports_installer/features/target_select/target_select_content.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
@@ -131,6 +132,20 @@ Future<void> pumpDeviceIdentifyContent(
             child: app,
           ),
   );
+}
+
+Future<void> openImageSourceMenu(WidgetTester tester) async {
+  await tester.tap(find.byType(ImageSourcePicker));
+  await tester.pumpAndSettle();
+}
+
+Future<void> pickLocalImageFromMenu(
+  WidgetTester tester, {
+  String label = 'Select local image...',
+}) async {
+  await openImageSourceMenu(tester);
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
 }
 
 Future<void> pumpTargetSelectContent(
