@@ -5,18 +5,12 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
-class FlashMethodButtonGroup extends StatelessWidget {
-  const FlashMethodButtonGroup({
-    super.key,
-    required this.methods,
-    required this.selectedId,
-    required this.onSelectMethod,
-  });
-
-  final List<FlashMethodDto> methods;
-  final String selectedId;
-  final ValueChanged<String> onSelectMethod;
-
+class const FlashMethodButtonGroup({
+  super.key,
+  required final List<FlashMethodDto> methods,
+  required final String selectedId,
+  required final ValueChanged<String> onSelectMethod,
+}) extends StatelessWidget {
   Border _borderFor(AppPalette palette, int index) {
     final isSelected = methods[index].id == selectedId;
     final nextSelected =
@@ -57,20 +51,13 @@ class FlashMethodButtonGroup extends StatelessWidget {
   }
 }
 
-class FlashMethodOptionTile extends StatelessWidget {
-  const FlashMethodOptionTile({
-    super.key,
-    required this.method,
-    required this.isSelected,
-    required this.border,
-    required this.onTap,
-  });
-
-  final FlashMethodDto method;
-  final bool isSelected;
-  final Border border;
-  final VoidCallback onTap;
-
+class const FlashMethodOptionTile({
+  super.key,
+  required final FlashMethodDto method,
+  required final bool isSelected,
+  required final Border border,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   IconData _methodIcon() {
     return method.targetKind.isUsb ? Icons.usb_rounded : Icons.storage_outlined;
   }

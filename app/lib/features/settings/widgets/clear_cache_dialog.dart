@@ -16,11 +16,10 @@ Future<bool?> showClearCacheDialog(
   );
 }
 
-class ClearCacheDialogContent extends StatelessWidget {
-  const ClearCacheDialogContent({super.key, required this.formattedSize});
-
-  final String formattedSize;
-
+class const ClearCacheDialogContent({
+  super.key,
+  required final String formattedSize,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

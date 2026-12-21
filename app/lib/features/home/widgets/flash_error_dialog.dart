@@ -24,11 +24,10 @@ Future<void> showFlashErrorDialog(
 }
 
 /// Content for the flash error details dialog.
-class FlashErrorDialogContent extends StatefulWidget {
-  const FlashErrorDialogContent({super.key, required this.status});
-
-  final FlashStatus status;
-
+class const FlashErrorDialogContent({
+  super.key,
+  required final FlashStatus status,
+}) extends StatefulWidget {
   @override
   State<FlashErrorDialogContent> createState() =>
       _FlashErrorDialogContentState();

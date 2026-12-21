@@ -28,18 +28,13 @@ enum _ArchTab {
 
 /// Left-hand split-pane browser for searching, filtering by architecture,
 /// and selecting a device model grouped by SoC.
-class DeviceBrowserPane extends ConsumerStatefulWidget {
-  const DeviceBrowserPane({
-    super.key,
-    required this.selectedGroup,
-    required this.selectedModel,
-    required this.onSelectDevice,
-  });
-
-  final DeviceGroupDto? selectedGroup;
-  final String? selectedModel;
-  final void Function(DeviceGroupDto group, String model) onSelectDevice;
-
+class const DeviceBrowserPane({
+  super.key,
+  required final DeviceGroupDto? selectedGroup,
+  required final String? selectedModel,
+  required final void Function(DeviceGroupDto group, String model)
+  onSelectDevice,
+}) extends ConsumerStatefulWidget {
   @override
   ConsumerState<DeviceBrowserPane> createState() => _DeviceBrowserPaneState();
 }
@@ -175,19 +170,12 @@ class _DeviceBrowserPaneState extends ConsumerState<DeviceBrowserPane> {
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({
-    required this.controller,
-    required this.query,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  final TextEditingController controller;
-  final String query;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
+class const _SearchField({
+  required final TextEditingController controller,
+  required final String query,
+  required final ValueChanged<String> onChanged,
+  required final VoidCallback onClear,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -305,17 +293,11 @@ class _SocHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 }
 
-class _DeviceListTile extends StatelessWidget {
-  const _DeviceListTile({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
+class const _DeviceListTile({
+  required final String label,
+  required final bool isSelected,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

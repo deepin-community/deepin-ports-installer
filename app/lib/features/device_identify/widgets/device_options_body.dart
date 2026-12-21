@@ -9,56 +9,31 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-class DeviceOptionsBody extends StatelessWidget {
-  const DeviceOptionsBody({
-    super.key,
-    required this.methods,
-    required this.activeMethod,
-    required this.useLocalImage,
-    required this.asyncImages,
-    required this.selectedOnlineImage,
-    required this.localImagePath,
-    required this.localImageIssue,
-    required this.sectorSize,
-    required this.verifyFiles,
-    required this.extraFiles,
-    required this.extraIssues,
-    required this.isPickingFile,
-    required this.onSelectOnlineImage,
-    required this.onRetryImages,
-    required this.onSelectMethod,
-    required this.onSelectSectorSize,
-    required this.onToggleVerifyFiles,
-    required this.onPickLocalImage,
-    required this.onClearLocalImage,
-    required this.onPickExtraFile,
-    required this.onClearExtraFile,
-    required this.confirmButton,
-  });
-
-  final List<FlashMethodDto> methods;
-  final FlashMethodDto? activeMethod;
-  final bool useLocalImage;
-  final AsyncValue<List<ImageDto>>? asyncImages;
-  final ImageDto? selectedOnlineImage;
-  final String? localImagePath;
-  final FileCheckDto? localImageIssue;
-  final int sectorSize;
-  final bool verifyFiles;
-  final Map<String, String> extraFiles;
-  final Map<String, FileCheckDto> extraIssues;
-  final bool isPickingFile;
-  final ValueChanged<ImageDto> onSelectOnlineImage;
-  final VoidCallback onRetryImages;
-  final ValueChanged<String> onSelectMethod;
-  final ValueChanged<int> onSelectSectorSize;
-  final ValueChanged<bool> onToggleVerifyFiles;
-  final VoidCallback onPickLocalImage;
-  final VoidCallback onClearLocalImage;
-  final ValueChanged<ExtraRequirementDto> onPickExtraFile;
-  final ValueChanged<ExtraRequirementDto> onClearExtraFile;
-  final Widget confirmButton;
-
+class const DeviceOptionsBody({
+  super.key,
+  required final List<FlashMethodDto> methods,
+  required final FlashMethodDto? activeMethod,
+  required final bool useLocalImage,
+  required final AsyncValue<List<ImageDto>>? asyncImages,
+  required final ImageDto? selectedOnlineImage,
+  required final String? localImagePath,
+  required final FileCheckDto? localImageIssue,
+  required final int sectorSize,
+  required final bool verifyFiles,
+  required final Map<String, String> extraFiles,
+  required final Map<String, FileCheckDto> extraIssues,
+  required final bool isPickingFile,
+  required final ValueChanged<ImageDto> onSelectOnlineImage,
+  required final VoidCallback onRetryImages,
+  required final ValueChanged<String> onSelectMethod,
+  required final ValueChanged<int> onSelectSectorSize,
+  required final ValueChanged<bool> onToggleVerifyFiles,
+  required final VoidCallback onPickLocalImage,
+  required final VoidCallback onClearLocalImage,
+  required final ValueChanged<ExtraRequirementDto> onPickExtraFile,
+  required final ValueChanged<ExtraRequirementDto> onClearExtraFile,
+  required final Widget confirmButton,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

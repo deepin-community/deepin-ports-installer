@@ -8,11 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Target drive selection view, decoupled from the dialog shell so it can be
 /// embedded inside [AppDialog] or hosted independently.
-class TargetSelectContent extends ConsumerWidget {
-  const TargetSelectContent({super.key, required this.onConfirm});
-
-  final ValueChanged<TargetDeviceDto> onConfirm;
-
+class const TargetSelectContent({
+  super.key,
+  required final ValueChanged<TargetDeviceDto> onConfirm,
+}) extends ConsumerWidget {
   List<TargetDeviceDto> _filterTargets(
     List<TargetDeviceDto> allTargets,
     TargetKindDto? requiredKind,
@@ -161,17 +160,11 @@ class TargetSelectContent extends ConsumerWidget {
   }
 }
 
-class _TargetOptionTile extends StatelessWidget {
-  const _TargetOptionTile({
-    required this.target,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final TargetDeviceDto target;
-  final bool isSelected;
-  final VoidCallback onTap;
-
+class const _TargetOptionTile({
+  required final TargetDeviceDto target,
+  required final bool isSelected,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   IconData _targetIcon() {
     if (target.busType == 'MMC') {
       return Icons.sd_storage_outlined;

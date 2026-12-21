@@ -3,18 +3,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shared dialog shell with sharp corners, subtle 1px border, and soft shadow.
-class AppDialog extends StatelessWidget {
-  const AppDialog({
-    super.key,
-    required this.width,
-    this.height,
-    required this.child,
-  });
-
-  final double width;
-  final double? height;
-  final Widget child;
-
+class const AppDialog({
+  super.key,
+  required final double width,
+  final double? height,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -65,12 +59,10 @@ Future<T?> showAppDialog<T>({
   );
 }
 
-class _AppDialogTransition extends StatefulWidget {
-  const _AppDialogTransition({required this.animation, required this.child});
-
-  final Animation<double> animation;
-  final Widget child;
-
+class const _AppDialogTransition({
+  required final Animation<double> animation,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<_AppDialogTransition> createState() => _AppDialogTransitionState();
 }

@@ -12,11 +12,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Split-pane device identification view, decoupled from the dialog shell so it
 /// can be embedded either inside [AppDialog] or as a standalone surface.
-class DeviceIdentifyContent extends ConsumerStatefulWidget {
-  const DeviceIdentifyContent({super.key, required this.onConfirm});
-
-  final ValueChanged<SelectedDevice> onConfirm;
-
+class const DeviceIdentifyContent({
+  super.key,
+  required final ValueChanged<SelectedDevice> onConfirm,
+}) extends ConsumerStatefulWidget {
   @override
   ConsumerState<DeviceIdentifyContent> createState() =>
       _DeviceIdentifyContentState();

@@ -7,32 +7,19 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Three-step wizard body: select source image/device, pick target medium, and flash.
-class FlashWizard extends StatelessWidget {
-  const FlashWizard({
-    super.key,
-    required this.device,
-    required this.target,
-    required this.isFlashing,
-    required this.isCancelling,
-    required this.targetShakeKey,
-    required this.flashShakeKey,
-    required this.onSelectDevice,
-    required this.onSelectTarget,
-    required this.onFlash,
-    required this.onCancel,
-  });
-
-  final SelectedDevice? device;
-  final TargetDeviceDto? target;
-  final bool isFlashing;
-  final bool isCancelling;
-  final GlobalKey<ShakeBoxState> targetShakeKey;
-  final GlobalKey<ShakeBoxState> flashShakeKey;
-  final VoidCallback onSelectDevice;
-  final VoidCallback onSelectTarget;
-  final VoidCallback onFlash;
-  final VoidCallback onCancel;
-
+class const FlashWizard({
+  super.key,
+  required final SelectedDevice? device,
+  required final TargetDeviceDto? target,
+  required final bool isFlashing,
+  required final bool isCancelling,
+  required final GlobalKey<ShakeBoxState> targetShakeKey,
+  required final GlobalKey<ShakeBoxState> flashShakeKey,
+  required final VoidCallback onSelectDevice,
+  required final VoidCallback onSelectTarget,
+  required final VoidCallback onFlash,
+  required final VoidCallback onCancel,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -152,11 +139,8 @@ IconData _targetIconFor(TargetDeviceDto? target) {
 }
 
 /// Horizontal shake container used to draw attention to prerequisite steps.
-class ShakeBox extends StatefulWidget {
-  const ShakeBox({super.key, required this.child});
-
-  final Widget child;
-
+class const ShakeBox({super.key, required final Widget child})
+    extends StatefulWidget {
   @override
   State<ShakeBox> createState() => ShakeBoxState();
 }
@@ -204,17 +188,11 @@ class ShakeBoxState extends State<ShakeBox>
   }
 }
 
-class _StepSelectButton extends StatelessWidget {
-  const _StepSelectButton({
-    required this.label,
-    required this.isSelected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback? onPressed;
-
+class const _StepSelectButton({
+  required final String label,
+  required final bool isSelected,
+  required final VoidCallback? onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -238,19 +216,12 @@ class _StepSelectButton extends StatelessWidget {
   }
 }
 
-class _FlashActionButton extends StatefulWidget {
-  const _FlashActionButton({
-    required this.isFlashing,
-    required this.isCancelling,
-    required this.onFlash,
-    required this.onCancel,
-  });
-
-  final bool isFlashing;
-  final bool isCancelling;
-  final VoidCallback onFlash;
-  final VoidCallback onCancel;
-
+class const _FlashActionButton({
+  required final bool isFlashing,
+  required final bool isCancelling,
+  required final VoidCallback onFlash,
+  required final VoidCallback onCancel,
+}) extends StatefulWidget {
   @override
   State<_FlashActionButton> createState() => _FlashActionButtonState();
 }
@@ -321,19 +292,12 @@ class _FlashActionButtonState extends State<_FlashActionButton> {
   }
 }
 
-class _WizardStep extends StatelessWidget {
-  const _WizardStep({
-    required this.icon,
-    required this.iconColor,
-    required this.semanticsLabel,
-    required this.child,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String semanticsLabel;
-  final Widget child;
-
+class const _WizardStep({
+  required final IconData icon,
+  required final Color iconColor,
+  required final String semanticsLabel,
+  required final Widget child,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(

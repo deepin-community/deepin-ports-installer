@@ -5,20 +5,13 @@ import 'package:deepin_ports_installer/widgets/help_bubble_icon.dart';
 import 'package:deepin_ports_installer/widgets/path_picker_field.dart';
 import 'package:material_ui/material_ui.dart';
 
-class OptionCheckboxTile extends StatelessWidget {
-  const OptionCheckboxTile({
-    super.key,
-    required this.label,
-    required this.helpMessage,
-    required this.checked,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String helpMessage;
-  final bool checked;
-  final ValueChanged<bool> onChanged;
-
+class const OptionCheckboxTile({
+  super.key,
+  required final String label,
+  required final String helpMessage,
+  required final bool checked,
+  required final ValueChanged<bool> onChanged,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -73,24 +66,15 @@ class OptionCheckboxTile extends StatelessWidget {
   }
 }
 
-class ExtraFileRow extends StatelessWidget {
-  const ExtraFileRow({
-    super.key,
-    required this.extra,
-    required this.selectedPath,
-    required this.issue,
-    required this.disabled,
-    required this.onPick,
-    required this.onClear,
-  });
-
-  final ExtraRequirementDto extra;
-  final String? selectedPath;
-  final FileCheckDto? issue;
-  final bool disabled;
-  final VoidCallback onPick;
-  final VoidCallback onClear;
-
+class const ExtraFileRow({
+  super.key,
+  required final ExtraRequirementDto extra,
+  required final String? selectedPath,
+  required final FileCheckDto? issue,
+  required final bool disabled,
+  required final VoidCallback onPick,
+  required final VoidCallback onClear,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

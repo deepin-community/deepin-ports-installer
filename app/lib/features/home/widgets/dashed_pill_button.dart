@@ -3,16 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// Stadium-shaped pill button with a dashed border for the disabled
 /// "Select target" step before a device is chosen.
-class DashedPillButton extends StatelessWidget {
-  const DashedPillButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-
+class const DashedPillButton({
+  super.key,
+  required final String label,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

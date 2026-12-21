@@ -7,18 +7,16 @@ import 'package:window_manager/window_manager.dart';
 /// Custom frameless title bar matching `origin/legacy` TitleBar.tsx:
 /// 32px height, `DragToMoveArea` title/logo region, and custom-drawn
 /// minimize/close buttons backed by `window_manager`.
-class AppHeaderBar extends StatelessWidget {
-  // Non-const: holds an optional `ffi.Finalizable` Window override.
-  // ignore: prefer_const_constructors_in_immutables
-  AppHeaderBar({super.key, this.window, this.onOpenSettings});
-
-  /// Optional window override for widget tests; defaults to the current native
-  /// window when omitted.
-  final Window? window;
-
-  /// Callback invoked when the top-right settings icon button is pressed.
-  final VoidCallback? onOpenSettings;
-
+///
+/// [window] optionally overrides the current native window for widget tests;
+/// [onOpenSettings] is invoked when the top-right settings button is pressed.
+// Non-const: holds an optional `ffi.Finalizable` Window override.
+// ignore: prefer_const_constructors_in_immutables
+class AppHeaderBar({
+  super.key,
+  final Window? window,
+  final VoidCallback? onOpenSettings,
+}) extends StatelessWidget {
   Window? _resolveWindow() {
     if (window != null) return window;
     try {

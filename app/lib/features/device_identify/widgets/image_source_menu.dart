@@ -7,32 +7,19 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ImageSourceMenu extends StatelessWidget {
-  const ImageSourceMenu({
-    super.key,
-    required this.anchorRect,
-    required this.overlaySize,
-    required this.isOpen,
-    required this.menuCurve,
-    required this.asyncImages,
-    required this.effectiveImage,
-    required this.useLocalImage,
-    required this.onClose,
-    required this.onSelectOnlineImage,
-    required this.onPickLocalImage,
-  });
-
-  final Rect anchorRect;
-  final Size overlaySize;
-  final bool isOpen;
-  final Animation<double> menuCurve;
-  final AsyncValue<List<ImageDto>> asyncImages;
-  final ImageDto? effectiveImage;
-  final bool useLocalImage;
-  final VoidCallback onClose;
-  final ValueChanged<ImageDto> onSelectOnlineImage;
-  final VoidCallback onPickLocalImage;
-
+class const ImageSourceMenu({
+  super.key,
+  required final Rect anchorRect,
+  required final Size overlaySize,
+  required final bool isOpen,
+  required final Animation<double> menuCurve,
+  required final AsyncValue<List<ImageDto>> asyncImages,
+  required final ImageDto? effectiveImage,
+  required final bool useLocalImage,
+  required final VoidCallback onClose,
+  required final ValueChanged<ImageDto> onSelectOnlineImage,
+  required final VoidCallback onPickLocalImage,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -185,11 +172,8 @@ class ImageSourceMenu extends StatelessWidget {
   }
 }
 
-class _OverlayStatusRow extends StatelessWidget {
-  const _OverlayStatusRow({required this.child});
-
-  final Widget child;
-
+class const _OverlayStatusRow({required final Widget child})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -199,17 +183,11 @@ class _OverlayStatusRow extends StatelessWidget {
   }
 }
 
-class _LocalImageOptionRow extends StatelessWidget {
-  const _LocalImageOptionRow({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
+class const _LocalImageOptionRow({
+  required final String label,
+  required final bool isSelected,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -253,17 +231,11 @@ class _LocalImageOptionRow extends StatelessWidget {
   }
 }
 
-class _ImageOptionRow extends StatelessWidget {
-  const _ImageOptionRow({
-    required this.image,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final ImageDto image;
-  final bool isSelected;
-  final VoidCallback onTap;
-
+class const _ImageOptionRow({
+  required final ImageDto image,
+  required final bool isSelected,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

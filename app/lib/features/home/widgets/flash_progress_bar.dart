@@ -9,18 +9,12 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Reveals a floating speech bubble on hover displaying the active step,
 /// step counter, percentage, and detail message.
-class FlashProgressBar extends StatefulWidget {
-  const FlashProgressBar({
-    super.key,
-    required this.status,
-    this.suppressBubble = false,
-    this.onTap,
-  });
-
-  final FlashStatus? status;
-  final bool suppressBubble;
-  final VoidCallback? onTap;
-
+class const FlashProgressBar({
+  super.key,
+  required final FlashStatus? status,
+  final bool suppressBubble = false,
+  final VoidCallback? onTap,
+}) extends StatefulWidget {
   @override
   State<FlashProgressBar> createState() => _FlashProgressBarState();
 }
@@ -226,17 +220,11 @@ class _FlashProgressBarState extends State<FlashProgressBar> {
   }
 }
 
-class _ProgressBubbleContent extends StatelessWidget {
-  const _ProgressBubbleContent({
-    required this.status,
-    required this.effectiveProgress,
-    required this.fillColor,
-  });
-
-  final FlashStatus status;
-  final double? effectiveProgress;
-  final Color fillColor;
-
+class const _ProgressBubbleContent({
+  required final FlashStatus status,
+  required final double? effectiveProgress,
+  required final Color fillColor,
+}) extends StatelessWidget {
   Widget _buildStatusIndicator(AppPalette palette) {
     final (icon, color) = switch (status.phase) {
       FlashPhase.preparing => (

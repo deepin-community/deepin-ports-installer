@@ -71,32 +71,19 @@ class _PickerFieldStyle {
 
 /// Compact single-line file or folder picker field showing the selected path,
 /// optional full-path tooltip, and a trailing clear button.
-class PathPickerField extends StatelessWidget {
-  const PathPickerField({
-    super.key,
-    required this.placeholder,
-    required this.selectedPath,
-    required this.disabled,
-    required this.onPick,
-    required this.onClear,
-    this.icon = Icons.insert_drive_file_outlined,
-    this.showBasename = true,
-    this.placeholderTooltip,
-    this.clearTooltip,
-    this.errorMessage,
-  });
-
-  final String placeholder;
-  final String? selectedPath;
-  final bool disabled;
-  final VoidCallback onPick;
-  final VoidCallback onClear;
-  final IconData icon;
-  final bool showBasename;
-  final String? placeholderTooltip;
-  final String? clearTooltip;
-  final String? errorMessage;
-
+class const PathPickerField({
+  super.key,
+  required final String placeholder,
+  required final String? selectedPath,
+  required final bool disabled,
+  required final VoidCallback onPick,
+  required final VoidCallback onClear,
+  final IconData icon = Icons.insert_drive_file_outlined,
+  final bool showBasename = true,
+  final String? placeholderTooltip,
+  final String? clearTooltip,
+  final String? errorMessage,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

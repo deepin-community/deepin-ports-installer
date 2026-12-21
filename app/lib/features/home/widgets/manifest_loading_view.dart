@@ -3,9 +3,7 @@ import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ManifestLoadingView extends StatelessWidget {
-  const ManifestLoadingView({super.key});
-
+class const ManifestLoadingView({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -32,18 +30,12 @@ class ManifestLoadingView extends StatelessWidget {
   }
 }
 
-class ManifestErrorView extends StatelessWidget {
-  const ManifestErrorView({
-    super.key,
-    required this.error,
-    required this.onRetry,
-    required this.onContinueOffline,
-  });
-
-  final AppError error;
-  final VoidCallback onRetry;
-  final VoidCallback onContinueOffline;
-
+class const ManifestErrorView({
+  super.key,
+  required final AppError error,
+  required final VoidCallback onRetry,
+  required final VoidCallback onContinueOffline,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

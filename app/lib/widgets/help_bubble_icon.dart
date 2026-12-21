@@ -4,11 +4,8 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Small question-mark icon that reveals a speech-bubble annotation on hover.
-class HelpBubbleIcon extends StatefulWidget {
-  const HelpBubbleIcon({super.key, required this.message});
-
-  final String message;
-
+class const HelpBubbleIcon({super.key, required final String message})
+    extends StatefulWidget {
   @override
   State<HelpBubbleIcon> createState() => _HelpBubbleIconState();
 }

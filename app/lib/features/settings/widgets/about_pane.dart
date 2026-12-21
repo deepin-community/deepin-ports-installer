@@ -34,11 +34,8 @@ Future<bool> openExternalUrl(Uri url) async {
   }
 }
 
-class AboutPane extends StatelessWidget {
-  const AboutPane({super.key, required this.onOpenUrl});
-
-  final ExternalUrlOpener onOpenUrl;
-
+class const AboutPane({super.key, required final ExternalUrlOpener onOpenUrl})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -117,12 +114,10 @@ class AboutPane extends StatelessWidget {
   }
 }
 
-class _SourceUrlLink extends StatefulWidget {
-  const _SourceUrlLink({required this.url, required this.onTap});
-
-  final String url;
-  final VoidCallback onTap;
-
+class const _SourceUrlLink({
+  required final String url,
+  required final VoidCallback onTap,
+}) extends StatefulWidget {
   @override
   State<_SourceUrlLink> createState() => _SourceUrlLinkState();
 }

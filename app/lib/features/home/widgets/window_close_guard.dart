@@ -7,22 +7,15 @@ import 'package:window_manager/window_manager.dart';
 
 /// Intercepts desktop window close requests during active flashes and prompts
 /// confirmation before cancelling the in-flight operation.
-class FlashWindowCloseGuard extends ConsumerStatefulWidget {
-  // Non-const: holds an optional `ffi.Finalizable` Window override.
-  // ignore: prefer_const_constructors_in_immutables
-  FlashWindowCloseGuard({
-    super.key,
-    this.window,
-    this.onExitStarted,
-    this.confirmExit,
-    required this.child,
-  });
-
-  final Window? window;
-  final VoidCallback? onExitStarted;
-  final Future<bool> Function(FlashPhase phase)? confirmExit;
-  final Widget child;
-
+// Non-const: holds an optional `ffi.Finalizable` Window override.
+// ignore: prefer_const_constructors_in_immutables
+class FlashWindowCloseGuard({
+  super.key,
+  final Window? window,
+  final VoidCallback? onExitStarted,
+  final Future<bool> Function(FlashPhase phase)? confirmExit,
+  required final Widget child,
+}) extends ConsumerStatefulWidget {
   @override
   ConsumerState<FlashWindowCloseGuard> createState() =>
       _FlashWindowCloseGuardState();

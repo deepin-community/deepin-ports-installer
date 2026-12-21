@@ -11,16 +11,11 @@ export 'widgets/about_pane.dart'
 enum SettingsSection { settings, about }
 
 /// Split-pane content for the Settings & About dialog.
-class SettingsContent extends StatefulWidget {
-  const SettingsContent({
-    super.key,
-    this.initialSection = SettingsSection.settings,
-    this.onOpenUrl,
-  });
-
-  final SettingsSection initialSection;
-  final ExternalUrlOpener? onOpenUrl;
-
+class const SettingsContent({
+  super.key,
+  final SettingsSection initialSection = SettingsSection.settings,
+  final ExternalUrlOpener? onOpenUrl,
+}) extends StatefulWidget {
   @override
   State<SettingsContent> createState() => _SettingsContentState();
 }
@@ -77,19 +72,12 @@ class _SettingsContentState extends State<SettingsContent> {
   }
 }
 
-class _SettingsNavTile extends StatelessWidget {
-  const _SettingsNavTile({
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
+class const _SettingsNavTile({
+  required final IconData icon,
+  required final String label,
+  required final bool isSelected,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

@@ -4,11 +4,8 @@ import 'package:deepin_ports_installer/l10n/image_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ImageSummaryColumn extends StatelessWidget {
-  const ImageSummaryColumn({super.key, required this.image});
-
-  final ImageDto image;
-
+class const ImageSummaryColumn({super.key, required final ImageDto image})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -68,12 +65,11 @@ class ImageSummaryColumn extends StatelessWidget {
   }
 }
 
-class ImageLabelChip extends StatelessWidget {
-  const ImageLabelChip({super.key, required this.label, required this.tone});
-
-  final String label;
-  final ImageLabelTone tone;
-
+class const ImageLabelChip({
+  super.key,
+  required final String label,
+  required final ImageLabelTone tone,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

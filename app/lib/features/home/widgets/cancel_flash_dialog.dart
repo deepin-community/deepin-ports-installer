@@ -23,16 +23,11 @@ Future<bool?> showCancelFlashDialog(
 }
 
 /// Content for the flash cancellation confirmation dialog.
-class CancelFlashDialogContent extends StatelessWidget {
-  const CancelFlashDialogContent({
-    super.key,
-    required this.phase,
-    required this.exitApp,
-  });
-
-  final FlashPhase phase;
-  final bool exitApp;
-
+class const CancelFlashDialogContent({
+  super.key,
+  required final FlashPhase phase,
+  required final bool exitApp,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

@@ -10,32 +10,19 @@ import 'package:material_ui/material_ui.dart';
 
 /// Unified image source selector showing the current online/local selection
 /// and a single dropdown overlay with online builds plus a local-file action.
-class ImageSourcePicker extends StatefulWidget {
-  const ImageSourcePicker({
-    super.key,
-    required this.asyncImages,
-    required this.selectedImage,
-    required this.useLocalImage,
-    required this.localImagePath,
-    required this.localImageIssue,
-    required this.disabled,
-    required this.onSelectOnlineImage,
-    required this.onRetry,
-    required this.onPickLocalImage,
-    required this.onClearLocalImage,
-  });
-
-  final AsyncValue<List<ImageDto>> asyncImages;
-  final ImageDto? selectedImage;
-  final bool useLocalImage;
-  final String? localImagePath;
-  final FileCheckDto? localImageIssue;
-  final bool disabled;
-  final ValueChanged<ImageDto> onSelectOnlineImage;
-  final VoidCallback onRetry;
-  final VoidCallback onPickLocalImage;
-  final VoidCallback onClearLocalImage;
-
+class const ImageSourcePicker({
+  super.key,
+  required final AsyncValue<List<ImageDto>> asyncImages,
+  required final ImageDto? selectedImage,
+  required final bool useLocalImage,
+  required final String? localImagePath,
+  required final FileCheckDto? localImageIssue,
+  required final bool disabled,
+  required final ValueChanged<ImageDto> onSelectOnlineImage,
+  required final VoidCallback onRetry,
+  required final VoidCallback onPickLocalImage,
+  required final VoidCallback onClearLocalImage,
+}) extends StatefulWidget {
   @override
   State<ImageSourcePicker> createState() => _ImageSourcePickerState();
 }

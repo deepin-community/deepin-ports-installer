@@ -5,14 +5,13 @@ import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
-class DeepinPortsInstallerApp extends StatelessWidget {
-  // Non-const: holds an optional `ffi.Finalizable` Window override.
-  // ignore: prefer_const_constructors_in_immutables
-  DeepinPortsInstallerApp({super.key, this.window, this.locale});
-
-  final Window? window;
-  final Locale? locale;
-
+// Non-const: holds an optional `ffi.Finalizable` Window override.
+// ignore: prefer_const_constructors_in_immutables
+class DeepinPortsInstallerApp({
+  super.key,
+  final Window? window,
+  final Locale? locale,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(

@@ -6,20 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 /// Holds an [AsyncValue] in [AsyncLoading] for at least [minDuration] once a
 /// loading phase begins so fast responses do not flash a spinner briefly.
-class MinLoadingAsyncBuilder<T extends Object> extends StatefulWidget {
-  const MinLoadingAsyncBuilder({
-    super.key,
-    required this.value,
-    this.minDuration = const Duration(milliseconds: 280),
-    this.skipLoadingOnRefresh = false,
-    required this.builder,
-  });
-
-  final AsyncValue<T> value;
-  final Duration minDuration;
-  final bool skipLoadingOnRefresh;
-  final Widget Function(BuildContext context, AsyncValue<T> value) builder;
-
+class const MinLoadingAsyncBuilder<T extends Object>({
+  super.key,
+  required final AsyncValue<T> value,
+  final Duration minDuration = const Duration(milliseconds: 280),
+  final bool skipLoadingOnRefresh = false,
+  required final Widget Function(BuildContext context, AsyncValue<T> value)
+  builder,
+}) extends StatefulWidget {
   @override
   State<MinLoadingAsyncBuilder<T>> createState() =>
       _MinLoadingAsyncBuilderState<T>();
@@ -100,28 +94,17 @@ class _MinLoadingAsyncBuilderState<T extends Object>
 /// Sets `skipLoadingOnRefresh: false` by default so explicit refresh/retry
 /// actions visibly enter the loading state instead of appearing frozen on the
 /// previous state.
-class AsyncValueSwitcher<T extends Object> extends StatelessWidget {
-  const AsyncValueSwitcher({
-    super.key,
-    required this.value,
-    required this.loading,
-    required this.error,
-    required this.data,
-    this.alignment = Alignment.center,
-    this.duration = const Duration(milliseconds: 150),
-    this.minLoadingDuration = Duration.zero,
-    this.skipLoadingOnRefresh = false,
-  });
-
-  final AsyncValue<T> value;
-  final WidgetBuilder loading;
-  final Widget Function(BuildContext context, AppError error) error;
-  final Widget Function(BuildContext context, T data) data;
-  final AlignmentGeometry alignment;
-  final Duration duration;
-  final Duration minLoadingDuration;
-  final bool skipLoadingOnRefresh;
-
+class const AsyncValueSwitcher<T extends Object>({
+  super.key,
+  required final AsyncValue<T> value,
+  required final WidgetBuilder loading,
+  required final Widget Function(BuildContext context, AppError error) error,
+  required final Widget Function(BuildContext context, T data) data,
+  final AlignmentGeometry alignment = Alignment.center,
+  final Duration duration = const Duration(milliseconds: 150),
+  final Duration minLoadingDuration = Duration.zero,
+  final bool skipLoadingOnRefresh = false,
+}) extends StatelessWidget {
   Widget _buildSwitcher(BuildContext context, AsyncValue<T> effectiveValue) {
     final showLoading = skipLoadingOnRefresh
         ? effectiveValue.isLoading &&

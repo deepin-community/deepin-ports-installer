@@ -5,18 +5,12 @@ import 'package:material_ui/material_ui.dart';
 const double kPaneHeaderHeight = 38;
 
 /// Horizontal underline tab bar used across the device identification panes.
-class UnderlineTabBar<T> extends StatelessWidget {
-  const UnderlineTabBar({
-    super.key,
-    required this.tabs,
-    required this.activeTab,
-    required this.onSelect,
-  });
-
-  final List<({T value, String label})> tabs;
-  final T activeTab;
-  final ValueChanged<T> onSelect;
-
+class const UnderlineTabBar<T>({
+  super.key,
+  required final List<({T value, String label})> tabs,
+  required final T activeTab,
+  required final ValueChanged<T> onSelect,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

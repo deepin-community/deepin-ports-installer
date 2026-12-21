@@ -19,11 +19,8 @@ Future<bool?> showMountedTargetDialog(
   );
 }
 
-class _MountedTargetDialogContent extends StatelessWidget {
-  const _MountedTargetDialogContent({required this.target});
-
-  final TargetDeviceDto target;
-
+class const _MountedTargetDialogContent({required final TargetDeviceDto target})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

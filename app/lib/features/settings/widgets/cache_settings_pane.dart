@@ -11,9 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 typedef _Feedback = ({String message, bool isError});
 
-class CacheSettingsPane extends ConsumerStatefulWidget {
-  const CacheSettingsPane({super.key});
-
+class const CacheSettingsPane({super.key}) extends ConsumerStatefulWidget {
   @override
   ConsumerState<CacheSettingsPane> createState() => _CacheSettingsPaneState();
 }
@@ -345,17 +343,11 @@ class _CacheSettingsPaneState extends ConsumerState<CacheSettingsPane> {
   }
 }
 
-class _InlineStatusNote extends StatelessWidget {
-  const _InlineStatusNote({
-    required this.icon,
-    required this.color,
-    required this.message,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String message;
-
+class const _InlineStatusNote({
+  required final IconData icon,
+  required final Color color,
+  required final String message,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(

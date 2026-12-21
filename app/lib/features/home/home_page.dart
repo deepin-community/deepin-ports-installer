@@ -21,13 +21,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Main three-step flashing wizard replicating `origin/legacy` Home.tsx.
-class HomePage extends ConsumerStatefulWidget {
-  // Non-const: holds an optional `ffi.Finalizable` Window override.
-  // ignore: prefer_const_constructors_in_immutables
-  HomePage({super.key, this.window});
-
-  final Window? window;
-
+// Non-const: holds an optional `ffi.Finalizable` Window override.
+// ignore: prefer_const_constructors_in_immutables
+class HomePage({super.key, final Window? window})
+    extends ConsumerStatefulWidget {
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
 }
