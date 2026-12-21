@@ -221,8 +221,6 @@ class const _LocalImageOptionRow({
                   ),
                 ),
               ),
-              if (isSelected)
-                Icon(Icons.check_rounded, size: 16, color: palette.primaryText),
             ],
           ),
         ),
@@ -250,10 +248,6 @@ class const _ImageOptionRow({
           child: Row(
             children: [
               Expanded(child: ImageSummaryColumn(image: image)),
-              if (isSelected) ...[
-                const SizedBox(width: 6),
-                Icon(Icons.check_rounded, size: 16, color: palette.primaryText),
-              ],
             ],
           ),
         ),
