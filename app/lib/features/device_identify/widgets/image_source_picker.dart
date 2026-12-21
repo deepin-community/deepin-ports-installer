@@ -1,14 +1,13 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/device.dart';
 import '../../../l10n/flash_l10n.dart';
-import '../../../l10n/image_l10n.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/async_state_switcher.dart';
+import 'image_source_menu.dart';
+import 'image_source_summary.dart';
 
 /// Unified image source selector showing the current online/local selection
 /// and a single dropdown overlay with online builds plus a local-file action.
@@ -176,7 +175,7 @@ class _ImageSourcePickerState extends State<ImageSourcePicker>
             ? _buildLocalContent(context)
             : images.isEmpty
             ? _buildEmptyContent(context)
-            : _ImageSummaryColumn(image: _effectiveImage(images)),
+            : ImageSummaryColumn(image: _effectiveImage(images)),
       ),
     );
   }
@@ -368,370 +367,24 @@ class _ImageSourcePickerState extends State<ImageSourcePicker>
   Widget _buildMenuOverlay(BuildContext context) {
     final anchorRect = _anchorRect;
     if (anchorRect == null) return const SizedBox.shrink();
-
-    final palette = context.palette;
-    final l10n = context.l10n;
-    const edgeMargin = 8.0;
-    const verticalGap = 2.0;
-
-    final availableBelow = math.max(
-      0.0,
-      _overlaySize.height - anchorRect.bottom - verticalGap - edgeMargin,
-    );
-    final availableAbove = math.max(
-      0.0,
-      anchorRect.top - verticalGap - edgeMargin,
-    );
-    final openAbove = availableBelow < 140 && availableAbove > availableBelow;
-    final maxMenuHeight = math.max(
-      72.0,
-      math.min(240.0, openAbove ? availableAbove : availableBelow),
-    );
-
     final images = widget.asyncImages.asData?.value ?? const <ImageDto>[];
-    final hasOnlineItems = images.isNotEmpty;
-    final effective = hasOnlineItems ? _effectiveImage(images) : null;
-    final onlineRowCount = hasOnlineItems ? images.length : 1;
-
-    final menu = Material(
-      color: palette.canvas,
-      child: Container(
-        constraints: BoxConstraints(maxHeight: maxMenuHeight),
-        decoration: BoxDecoration(
-          color: palette.canvas,
-          border: Border.all(color: palette.borderStrong),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: ListView.separated(
-          padding: EdgeInsets.zero,
-          shrinkWrap: true,
-          itemCount: onlineRowCount + 1,
-          separatorBuilder: (_, _) =>
-              Divider(height: 1, thickness: 1, color: palette.border),
-          itemBuilder: (_, index) {
-            if (index == onlineRowCount) {
-              return _LocalImageOptionRow(
-                label: l10n.selectLocalImagePlaceholder,
-                isSelected: widget.useLocalImage,
-                onTap: () {
-                  _closeMenu();
-                  widget.onPickLocalImage();
-                },
-              );
-            }
-
-            if (!hasOnlineItems) {
-              return _OverlayStatusRow(
-                child: _buildOverlayStatusContent(context),
-              );
-            }
-
-            final image = images[index];
-            final isSelected = !widget.useLocalImage && image == effective;
-            return _ImageOptionRow(
-              image: image,
-              isSelected: isSelected,
-              onTap: () {
-                widget.onSelectOnlineImage(image);
-                _closeMenu();
-              },
-            );
-          },
-        ),
-      ),
-    );
-
-    return IgnorePointer(
-      ignoring: !_isOpen,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: _closeMenu,
-            ),
-          ),
-          Positioned(
-            left: anchorRect.left,
-            width: anchorRect.width,
-            top: openAbove ? null : anchorRect.bottom + verticalGap,
-            bottom: openAbove
-                ? _overlaySize.height - anchorRect.top + verticalGap
-                : null,
-            child: FadeTransition(opacity: _menuCurve, child: menu),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOverlayStatusContent(BuildContext context) {
-    final palette = context.palette;
-    final l10n = context.l10n;
-
-    if (widget.asyncImages.isLoading) {
-      return Row(
-        children: [
-          const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 1.8),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              l10n.loadingImageVersions,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: palette.textSoft),
-            ),
-          ),
-        ],
-      );
-    }
-    if (widget.asyncImages.hasError) {
-      return Row(
-        children: [
-          Icon(Icons.error_outline_rounded, size: 16, color: palette.danger),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              l10n.failedToLoadImages,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: palette.textSecondary),
-            ),
-          ),
-        ],
-      );
-    }
-    return Text(
-      l10n.noOnlineImagesAvailable,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 12, color: palette.textSoft),
-    );
-  }
-}
-
-class _OverlayStatusRow extends StatelessWidget {
-  const _OverlayStatusRow({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      child: child,
-    );
-  }
-}
-
-class _LocalImageOptionRow extends StatelessWidget {
-  const _LocalImageOptionRow({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Material(
-      color: isSelected ? palette.primarySoft : palette.canvas,
-      child: InkWell(
-        onTap: onTap,
-        hoverColor: isSelected ? palette.primarySoft : palette.surface,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                Icons.insert_drive_file_outlined,
-                size: 16,
-                color: isSelected ? palette.primaryText : palette.textMuted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: isSelected
-                        ? palette.primaryText
-                        : palette.textStrong,
-                  ),
-                ),
-              ),
-              if (isSelected)
-                Icon(Icons.check_rounded, size: 16, color: palette.primaryText),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ImageSummaryColumn extends StatelessWidget {
-  const _ImageSummaryColumn({required this.image});
-
-  final ImageDto image;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final l10n = context.l10n;
-    final chips = <Widget>[
-      if (image.typeLabel != null)
-        _ImageLabelChip(label: image.imageTypeLabel, tone: image.imageTypeTone),
-      if (image.isLatest)
-        _ImageLabelChip(label: l10n.latestBadge, tone: ImageLabelTone.primary),
-    ];
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Tooltip(
-                message: image.fileName,
-                waitDuration: const Duration(milliseconds: 400),
-                child: Text(
-                  image.fileName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: palette.textStrong,
-                  ),
-                ),
-              ),
-            ),
-            if (chips.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (index, chip) in chips.indexed) ...[
-                    if (index > 0) const SizedBox(width: 4),
-                    chip,
-                  ],
-                ],
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          '${image.formattedDate} · ${image.formattedSize}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11.5, color: palette.textSoft),
-        ),
-      ],
-    );
-  }
-}
-
-class _ImageLabelChip extends StatelessWidget {
-  const _ImageLabelChip({required this.label, required this.tone});
-
-  final String label;
-  final ImageLabelTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    (Color, Color, Color) tinted(Color color) =>
-        (color, color.withValues(alpha: 0.10), color.withValues(alpha: 0.35));
-    final (foreground, background, border) = switch (tone) {
-      ImageLabelTone.primary => (
-        palette.primaryText,
-        palette.primarySoft,
-        palette.primaryBorder,
-      ),
-      ImageLabelTone.success => tinted(palette.success),
-      ImageLabelTone.warning => tinted(palette.warning),
-      ImageLabelTone.neutral => (
-        palette.textSecondary,
-        palette.surface,
-        palette.border,
-      ),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: background,
-        border: Border.all(color: border),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
-          height: 1.2,
-          color: foreground,
-        ),
-      ),
-    );
-  }
-}
-
-class _ImageOptionRow extends StatelessWidget {
-  const _ImageOptionRow({
-    required this.image,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final ImageDto image;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Material(
-      color: isSelected ? palette.primarySoft : palette.canvas,
-      child: InkWell(
-        onTap: onTap,
-        hoverColor: isSelected ? palette.primarySoft : palette.surface,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Expanded(child: _ImageSummaryColumn(image: image)),
-              if (isSelected) ...[
-                const SizedBox(width: 6),
-                Icon(Icons.check_rounded, size: 16, color: palette.primaryText),
-              ],
-            ],
-          ),
-        ),
-      ),
+    return ImageSourceMenu(
+      anchorRect: anchorRect,
+      overlaySize: _overlaySize,
+      isOpen: _isOpen,
+      menuCurve: _menuCurve,
+      asyncImages: widget.asyncImages,
+      effectiveImage: images.isEmpty ? null : _effectiveImage(images),
+      useLocalImage: widget.useLocalImage,
+      onClose: _closeMenu,
+      onSelectOnlineImage: (image) {
+        widget.onSelectOnlineImage(image);
+        _closeMenu();
+      },
+      onPickLocalImage: () {
+        _closeMenu();
+        widget.onPickLocalImage();
+      },
     );
   }
 }
