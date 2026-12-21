@@ -14,16 +14,12 @@ part 'manifest_provider.g.dart';
 final _manifestLog = Logger('app.manifest');
 
 @immutable
-sealed class ManifestState {
-  const ManifestState();
-}
+sealed class const ManifestState();
 
-final class ManifestReady extends ManifestState {
-  const ManifestReady({required this.fromCache, required this.imageCount});
-
-  final bool fromCache;
-  final int imageCount;
-
+final class const ManifestReady({
+  required final bool fromCache,
+  required final int imageCount,
+}) extends ManifestState {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -36,9 +32,7 @@ final class ManifestReady extends ManifestState {
   int get hashCode => Object.hash(runtimeType, fromCache, imageCount);
 }
 
-final class ManifestSkipped extends ManifestState {
-  const ManifestSkipped();
-
+final class const ManifestSkipped() extends ManifestState {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

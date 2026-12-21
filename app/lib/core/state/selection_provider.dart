@@ -8,12 +8,10 @@ part 'selection_provider.g.dart';
 const Object _unset = Object();
 
 @immutable
-class SelectionState {
-  const SelectionState({this.selectedDevice, this.selectedTarget});
-
-  final SelectedDevice? selectedDevice;
-  final TargetDeviceDto? selectedTarget;
-
+class const SelectionState({
+  final SelectedDevice? selectedDevice,
+  final TargetDeviceDto? selectedTarget,
+}) {
   TargetKindDto? get requiredTargetKind => selectedDevice?.requiredTargetKind;
 
   SelectionState copyWith({

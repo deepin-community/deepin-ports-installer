@@ -97,17 +97,11 @@ class AppHeaderBar({
   }
 }
 
-class _WindowControlButton extends StatefulWidget {
-  const _WindowControlButton({
-    required this.tooltip,
-    required this.onPressed,
-    required this.child,
-  });
-
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Widget child;
-
+class const _WindowControlButton({
+  required final String tooltip,
+  required final VoidCallback onPressed,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State<_WindowControlButton> createState() => _WindowControlButtonState();
 }
@@ -153,11 +147,8 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
   }
 }
 
-class _MinimizeIconPainter extends CustomPainter {
-  const _MinimizeIconPainter({required this.color});
-
-  final Color color;
-
+class const _MinimizeIconPainter({required final Color color})
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -175,11 +166,8 @@ class _MinimizeIconPainter extends CustomPainter {
   }
 }
 
-class _CloseIconPainter extends CustomPainter {
-  const _CloseIconPainter({required this.color});
-
-  final Color color;
-
+class const _CloseIconPainter({required final Color color})
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()

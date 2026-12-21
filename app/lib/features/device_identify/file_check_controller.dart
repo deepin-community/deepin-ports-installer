@@ -4,37 +4,28 @@ import 'package:deepin_ports_installer/core/error/app_error.dart';
 import 'package:deepin_ports_installer/core/logging/app_logging.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 
-class _FileCheck {
-  const _FileCheck({required this.path, this.result});
+class const _FileCheck({
+  required final String path,
+  final FileCheckDto? result,
+}) {}
 
-  final String path;
-  final FileCheckDto? result;
-}
-
-class FileValidation {
-  const FileValidation({
-    required this.localImageIssue,
-    required this.extraIssues,
-    required this.checking,
-  });
-
-  final FileCheckDto? localImageIssue;
-  final Map<String, FileCheckDto> extraIssues;
-  final bool checking;
-}
+class const FileValidation({
+  required final FileCheckDto? localImageIssue,
+  required final Map<String, FileCheckDto> extraIssues,
+  required final bool checking,
+}) {}
 
 typedef FileCheckCall = AsyncAppResult<FileCheckDto> Function(
   String path, {
   ExtraRoleDto? role,
 });
 
-class FileCheckController {
-  FileCheckController({required this.checkFile, required this.onChanged});
-
+class FileCheckController({
+  required final FileCheckCall checkFile,
+  required final void Function() onChanged,
+}) {
   static const _imageKey = 'image';
 
-  final FileCheckCall checkFile;
-  final void Function() onChanged;
   final Map<String, _FileCheck> _checks = {};
   bool _disposed = false;
 

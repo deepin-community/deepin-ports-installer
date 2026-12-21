@@ -231,19 +231,12 @@ class const _SearchField({
   }
 }
 
-class _SocHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _SocHeaderDelegate({
-    required this.title,
-    required this.backgroundColor,
-    required this.textColor,
-    required this.borderColor,
-  });
-
-  final String title;
-  final Color backgroundColor;
-  final Color textColor;
-  final Color borderColor;
-
+class const _SocHeaderDelegate({
+  required final String title,
+  required final Color backgroundColor,
+  required final Color textColor,
+  required final Color borderColor,
+}) extends SliverPersistentHeaderDelegate {
   @override
   double get minExtent => 36;
 

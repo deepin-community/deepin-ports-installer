@@ -14,13 +14,11 @@ typedef AsyncAppResult<T extends Object> = AsyncResultDart<T, AppError>;
 /// Implements [Exception] so failures remain interoperable with
 /// `result_dart`'s [Result]/[AsyncResult] typedefs as well as [AppResult].
 @immutable
-sealed class AppError implements Exception {
-  const AppError(this.message, {this.cause, this.stackTrace});
-
-  final String message;
-  final Object? cause;
-  final StackTrace? stackTrace;
-
+sealed class const AppError(
+  final String message, {
+  final Object? cause,
+  final StackTrace? stackTrace,
+}) implements Exception {
   /// Wraps an arbitrary thrown [error] into an [AppError] without double-wrapping
   /// existing [AppError] instances.
   factory AppError.fromObject(Object error, [StackTrace? stackTrace]) {
@@ -44,44 +42,48 @@ sealed class AppError implements Exception {
 }
 
 /// Rust FFI runtime initialization failed.
-final class BridgeInitError extends AppError {
-  const BridgeInitError(super.message, {super.cause, super.stackTrace});
-}
+final class const BridgeInitError(
+  super.message, {
+  super.cause,
+  super.stackTrace,
+}) extends AppError;
 
 /// Failed to load device catalog or online image metadata.
-final class CatalogError extends AppError {
-  const CatalogError(super.message, {super.cause, super.stackTrace});
-}
+final class const CatalogError(super.message, {super.cause, super.stackTrace})
+    extends AppError;
 
 /// Failed to enumerate removable storage or USB flashing targets.
-final class TargetScanError extends AppError {
-  const TargetScanError(super.message, {super.cause, super.stackTrace});
-}
+final class const TargetScanError(
+  super.message, {
+  super.cause,
+  super.stackTrace,
+}) extends AppError;
 
 /// Native file picker invocation failed.
-final class FilePickError extends AppError {
-  const FilePickError(super.message, {super.cause, super.stackTrace});
-}
+final class const FilePickError(super.message, {super.cause, super.stackTrace})
+    extends AppError;
 
 /// Lightweight file validation could not be invoked through the bridge.
-final class FileValidationError extends AppError {
-  const FileValidationError(super.message, {super.cause, super.stackTrace});
-}
+final class const FileValidationError(
+  super.message, {
+  super.cause,
+  super.stackTrace,
+}) extends AppError;
 
 /// Image flashing failed or could not start due to invalid preconditions.
-final class FlashError extends AppError {
-  const FlashError(super.message, {super.cause, super.stackTrace});
-}
+final class const FlashError(super.message, {super.cause, super.stackTrace})
+    extends AppError;
 
 /// Cache inspection, directory configuration, or cleanup failed.
-final class CacheError extends AppError {
-  const CacheError(super.message, {super.cause, super.stackTrace});
-}
+final class const CacheError(super.message, {super.cause, super.stackTrace})
+    extends AppError;
 
 /// Unexpected error captured at a boundary.
-final class UnexpectedError extends AppError {
-  const UnexpectedError(super.message, {super.cause, super.stackTrace});
-}
+final class const UnexpectedError(
+  super.message, {
+  super.cause,
+  super.stackTrace,
+}) extends AppError;
 
 Failure<T, AppError> _toFailure<T extends Object>(
   Object error,

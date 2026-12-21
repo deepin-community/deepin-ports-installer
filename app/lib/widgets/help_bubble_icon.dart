@@ -118,11 +118,8 @@ class _HelpBubbleIconState extends State<HelpBubbleIcon> {
 
 enum _BubbleSlot { bubble, tail }
 
-class _HelpBubbleLayoutDelegate extends MultiChildLayoutDelegate {
-  _HelpBubbleLayoutDelegate({required this.anchorRect});
-
-  final Rect anchorRect;
-
+class _HelpBubbleLayoutDelegate({required final Rect anchorRect})
+    extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final bubbleSize = layoutChild(
@@ -171,12 +168,10 @@ class _HelpBubbleLayoutDelegate extends MultiChildLayoutDelegate {
   }
 }
 
-class _BubbleTailPainter extends CustomPainter {
-  const _BubbleTailPainter({required this.color, required this.pointUp});
-
-  final Color color;
-  final bool pointUp;
-
+class const _BubbleTailPainter({
+  required final Color color,
+  required final bool pointUp,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = Path();

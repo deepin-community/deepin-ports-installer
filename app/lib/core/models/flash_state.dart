@@ -28,21 +28,13 @@ enum FlashPhase {
 
 /// Progress update emitted during flashing.
 @immutable
-class FlashStatus {
-  const FlashStatus({
-    required this.phase,
-    this.progress,
-    this.stepIndex,
-    this.totalSteps,
-    required this.message,
-  });
-
-  final FlashPhase phase;
-  final double? progress;
-  final int? stepIndex;
-  final int? totalSteps;
-  final String message;
-
+class const FlashStatus({
+  required final FlashPhase phase,
+  final double? progress,
+  final int? stepIndex,
+  final int? totalSteps,
+  required final String message,
+}) {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

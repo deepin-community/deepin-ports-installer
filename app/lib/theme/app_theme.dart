@@ -2,57 +2,31 @@ import 'package:material_ui/material_ui.dart';
 
 /// Semantic color tokens ported from `origin/legacy:gui/src/app/index.css`.
 @immutable
-class AppPalette extends ThemeExtension<AppPalette> {
-  const AppPalette({
-    required this.canvas,
-    required this.surface,
-    required this.surfaceHover,
-    required this.surfaceActive,
-    required this.surfaceStrong,
-    required this.border,
-    required this.borderStrong,
-    required this.borderHover,
-    required this.textStrong,
-    required this.text,
-    required this.textSecondary,
-    required this.textMuted,
-    required this.textSoft,
-    required this.textFaint,
-    required this.textInverse,
-    required this.primary,
-    required this.primarySoft,
-    required this.primaryBorder,
-    required this.primaryText,
-    required this.warning,
-    required this.success,
-    required this.danger,
-    required this.overlay,
-  });
-
-  final Color canvas;
-  final Color surface;
-  final Color surfaceHover;
-  final Color surfaceActive;
-  final Color surfaceStrong;
-  final Color border;
-  final Color borderStrong;
-  final Color borderHover;
-  final Color textStrong;
-  final Color text;
-  final Color textSecondary;
-  final Color textMuted;
-  final Color textSoft;
-  final Color textFaint;
-  final Color textInverse;
-  final Color primary;
-  final Color primarySoft;
-  final Color primaryBorder;
-  final Color primaryText;
-  final Color warning;
-  final Color success;
-  final Color danger;
-  final Color overlay;
-
+class const AppPalette({
+  required final Color canvas,
+  required final Color surface,
+  required final Color surfaceHover,
+  required final Color surfaceActive,
+  required final Color surfaceStrong,
+  required final Color border,
+  required final Color borderStrong,
+  required final Color borderHover,
+  required final Color textStrong,
+  required final Color text,
+  required final Color textSecondary,
+  required final Color textMuted,
+  required final Color textSoft,
+  required final Color textFaint,
+  required final Color textInverse,
+  required final Color primary,
+  required final Color primarySoft,
+  required final Color primaryBorder,
+  required final Color primaryText,
+  required final Color warning,
+  required final Color success,
+  required final Color danger,
+  required final Color overlay,
+}) extends ThemeExtension<AppPalette> {
   static const light = AppPalette(
     canvas: Color(0xFFFFFFFF),
     surface: Color(0xFFF9FAFB),

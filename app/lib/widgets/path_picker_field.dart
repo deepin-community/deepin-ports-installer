@@ -4,17 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 enum _PickerFieldState { empty, selected, invalid, disabled }
 
-class _PickerFieldStyle {
-  const _PickerFieldStyle({
-    required this.background,
-    required this.border,
-    required this.text,
-    required this.icon,
-    required this.hover,
-    required this.clearIcon,
-    required this.leadingIcon,
-  });
-
+class const _PickerFieldStyle({
+  required final Color background,
+  required final Color border,
+  required final Color text,
+  required final Color icon,
+  required final Color hover,
+  required final Color clearIcon,
+  required final IconData leadingIcon,
+}) {
   factory _PickerFieldStyle.of(
     _PickerFieldState state,
     AppPalette palette,
@@ -59,14 +57,6 @@ class _PickerFieldStyle {
       ),
     };
   }
-
-  final Color background;
-  final Color border;
-  final Color text;
-  final Color icon;
-  final Color hover;
-  final Color clearIcon;
-  final IconData leadingIcon;
 }
 
 /// Compact single-line file or folder picker field showing the selected path,

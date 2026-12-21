@@ -58,27 +58,16 @@ extension ImageDtoX on ImageDto {
 
 /// A concrete device model and flash configuration chosen from a [DeviceGroupDto].
 @immutable
-class SelectedDevice {
-  const SelectedDevice({
-    required this.group,
-    required this.model,
-    this.flashVia,
-    this.onlineImage,
-    this.localImagePath,
-    this.extraFiles = const {},
-    this.sectorSize = defaultSectorSize,
-    this.verifyFiles = true,
-  });
-
-  final DeviceGroupDto group;
-  final String model;
-  final String? flashVia;
-  final ImageDto? onlineImage;
-  final String? localImagePath;
-  final Map<String, String> extraFiles;
-  final int sectorSize;
-  final bool verifyFiles;
-
+class const SelectedDevice({
+  required final DeviceGroupDto group,
+  required final String model,
+  final String? flashVia,
+  final ImageDto? onlineImage,
+  final String? localImagePath,
+  final Map<String, String> extraFiles = const {},
+  final int sectorSize = defaultSectorSize,
+  final bool verifyFiles = true,
+}) {
   static const _extraFilesEquality = MapEquality<String, String>();
 
   FlashMethodDto? get selectedFlashMethod => group.resolveFlashMethod(flashVia);

@@ -337,15 +337,10 @@ class const _ProgressBubbleContent({
 
 enum _BubbleSlot { bubble, tail }
 
-class _ProgressBubbleLayoutDelegate extends MultiChildLayoutDelegate {
-  _ProgressBubbleLayoutDelegate({
-    required this.barRect,
-    required this.pointerX,
-  });
-
-  final Rect barRect;
-  final double pointerX;
-
+class _ProgressBubbleLayoutDelegate({
+  required final Rect barRect,
+  required final double pointerX,
+}) extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final bubbleSize = layoutChild(
@@ -381,11 +376,8 @@ class _ProgressBubbleLayoutDelegate extends MultiChildLayoutDelegate {
   }
 }
 
-class _BubbleTailPainter extends CustomPainter {
-  const _BubbleTailPainter({required this.color});
-
-  final Color color;
-
+class const _BubbleTailPainter({required final Color color})
+    extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = Path()

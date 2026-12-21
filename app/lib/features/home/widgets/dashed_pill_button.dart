@@ -42,12 +42,10 @@ class const DashedPillButton({
   }
 }
 
-class _DashedStadiumPainter extends CustomPainter {
-  const _DashedStadiumPainter({required this.color, required this.strokeWidth});
-
-  final Color color;
-  final double strokeWidth;
-
+class const _DashedStadiumPainter({
+  required final Color color,
+  required final double strokeWidth,
+}) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;

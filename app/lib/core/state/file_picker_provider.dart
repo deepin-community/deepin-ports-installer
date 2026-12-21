@@ -11,21 +11,13 @@ part 'file_picker_provider.g.dart';
 
 /// Outcome of invoking a native file or directory picker dialog.
 @immutable
-sealed class FilePickOutcome {
-  const FilePickOutcome();
-}
+sealed class const FilePickOutcome();
 
 /// User selected a file or directory at [path].
-final class FilePicked extends FilePickOutcome {
-  const FilePicked(this.path);
-
-  final String path;
-}
+final class const FilePicked(final String path) extends FilePickOutcome;
 
 /// User dismissed the picker without choosing a path.
-final class FilePickCancelled extends FilePickOutcome {
-  const FilePickCancelled();
-}
+final class const FilePickCancelled() extends FilePickOutcome;
 
 /// Injectable native file picker callback; overridden in widget tests.
 typedef FilePickerFn = AsyncAppResult<FilePickOutcome> Function({
