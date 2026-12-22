@@ -25,19 +25,19 @@ jobs:
     name: Linux
     uses: ./.github/workflows/linux.yml
     with:
-      skip_tests: ${{ inputs.skip_tests }}
+      skip_tests: ${{ inputs.skip_tests || false }}
       skip_package: ${{ github.event_name == 'push' || inputs.skip_package }}
 
   windows:
     name: Windows
     uses: ./.github/workflows/windows.yml
     with:
-      skip_tests: ${{ inputs.skip_tests }}
+      skip_tests: ${{ inputs.skip_tests || false }}
       skip_package: ${{ github.event_name == 'push' || inputs.skip_package }}
 
   macos:
     name: macOS
     uses: ./.github/workflows/macos.yml
     with:
-      skip_tests: ${{ inputs.skip_tests }}
+      skip_tests: ${{ inputs.skip_tests || false }}
       skip_package: ${{ github.event_name == 'push' || inputs.skip_package }}
