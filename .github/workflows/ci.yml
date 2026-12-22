@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       skip_tests:
@@ -18,15 +21,18 @@ jobs:
     uses: ./.github/workflows/linux.yml
     with:
       skip_tests: ${{ inputs.skip_tests }}
+      package: ${{ github.event_name != 'push' }}
 
   windows:
     name: Windows
     uses: ./.github/workflows/windows.yml
     with:
       skip_tests: ${{ inputs.skip_tests }}
+      package: ${{ github.event_name != 'push' }}
 
   macos:
     name: macOS
     uses: ./.github/workflows/macos.yml
     with:
       skip_tests: ${{ inputs.skip_tests }}
+      package: ${{ github.event_name != 'push' }}

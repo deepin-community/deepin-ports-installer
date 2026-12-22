@@ -8,12 +8,22 @@ on:
         required: false
         default: false
         type: boolean
+      package:
+        description: "Run packaging jobs"
+        required: false
+        default: true
+        type: boolean
   workflow_dispatch:
     inputs:
       skip_tests:
         description: "Skip tests and build directly"
         required: false
         default: false
+        type: boolean
+      package:
+        description: "Run packaging jobs"
+        required: false
+        default: true
         type: boolean
 
 permissions:
@@ -42,7 +52,7 @@ jobs:
     name: macOS App (.dmg)
     runs-on: macos-26
     needs: [test]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -126,7 +136,7 @@ jobs:
     name: Universal CLI
     runs-on: macos-26
     needs: [test]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 

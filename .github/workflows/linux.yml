@@ -8,12 +8,22 @@ on:
         required: false
         default: false
         type: boolean
+      package:
+        description: "Run packaging jobs"
+        required: false
+        default: true
+        type: boolean
   workflow_dispatch:
     inputs:
       skip_tests:
         description: "Skip tests and build directly"
         required: false
         default: false
+        type: boolean
+      package:
+        description: "Run packaging jobs"
+        required: false
+        default: true
         type: boolean
 
 permissions:
@@ -47,7 +57,7 @@ jobs:
     name: Ubuntu (.deb)
     runs-on: ubuntu-22.04
     needs: [test]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -120,7 +130,7 @@ jobs:
     name: AppImage
     runs-on: ubuntu-22.04
     needs: [test]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -227,7 +237,7 @@ jobs:
     name: Static CLI
     runs-on: ubuntu-22.04
     needs: [test]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
