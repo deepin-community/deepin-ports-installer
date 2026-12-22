@@ -8,10 +8,10 @@ on:
         required: false
         default: false
         type: boolean
-      package:
-        description: "Run packaging jobs"
+      skip_package:
+        description: "Skip packaging jobs"
         required: false
-        default: true
+        default: false
         type: boolean
   workflow_dispatch:
     inputs:
@@ -20,10 +20,10 @@ on:
         required: false
         default: false
         type: boolean
-      package:
-        description: "Run packaging jobs"
+      skip_package:
+        description: "Skip packaging jobs"
         required: false
-        default: true
+        default: false
         type: boolean
 
 permissions:
@@ -52,7 +52,7 @@ jobs:
     name: macOS App (.dmg)
     runs-on: macos-26
     needs: [test]
-    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ !inputs.skip_package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -136,7 +136,7 @@ jobs:
     name: Universal CLI
     runs-on: macos-26
     needs: [test]
-    if: ${{ inputs.package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
+    if: ${{ !inputs.skip_package && !cancelled() && (needs.test.result == 'success' || (inputs.skip_tests && needs.test.result == 'skipped')) }}
     steps:
       - uses: actions/checkout@v7
 

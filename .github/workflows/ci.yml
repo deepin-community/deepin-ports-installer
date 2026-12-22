@@ -11,6 +11,11 @@ on:
         required: false
         default: false
         type: boolean
+      skip_package:
+        description: "Skip packaging jobs"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -21,18 +26,18 @@ jobs:
     uses: ./.github/workflows/linux.yml
     with:
       skip_tests: ${{ inputs.skip_tests }}
-      package: ${{ github.event_name != 'push' }}
+      skip_package: ${{ github.event_name == 'push' || inputs.skip_package }}
 
   windows:
     name: Windows
     uses: ./.github/workflows/windows.yml
     with:
       skip_tests: ${{ inputs.skip_tests }}
-      package: ${{ github.event_name != 'push' }}
+      skip_package: ${{ github.event_name == 'push' || inputs.skip_package }}
 
   macos:
     name: macOS
     uses: ./.github/workflows/macos.yml
     with:
       skip_tests: ${{ inputs.skip_tests }}
-      package: ${{ github.event_name != 'push' }}
+      skip_package: ${{ github.event_name == 'push' || inputs.skip_package }}
