@@ -30,7 +30,7 @@ pub enum Error {
     },
 
     #[error("invalid TOML: {0}")]
-    ParseToml(#[from] toml::de::Error),
+    ParseToml(#[from] Box<toml::de::Error>),
 
     #[error("invalid JSON: {0}")]
     ParseJson(#[from] serde_json::Error),

@@ -76,7 +76,7 @@ pub struct DeviceIndex {
 
 impl DeviceIndex {
     pub fn parse(document: &str) -> Result<Self, Error> {
-        let file: DevicesFile = toml::from_str(document)?;
+        let file: DevicesFile = toml::from_str(document).map_err(Box::new)?;
         Ok(Self {
             groups: file.devices,
         })

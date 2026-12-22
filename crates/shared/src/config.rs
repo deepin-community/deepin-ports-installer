@@ -23,11 +23,11 @@ pub enum Error {
     Parse {
         path: PathBuf,
         #[source]
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
 
     #[error("failed to serialize configuration")]
-    Serialize(#[source] toml::ser::Error),
+    Serialize(#[source] Box<toml::ser::Error>),
 
     #[error("cache directory path must not be empty")]
     EmptyCacheDir,
@@ -122,13 +122,14 @@ impl Config {
 
         toml::from_str(&content).map_err(|source| Error::Parse {
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         })
     }
 
     pub fn save_to(&self, path: &Path) -> Result<(), Error> {
         crate::fsx::create_parents(path)?;
-        let content = toml::to_string_pretty(self).map_err(Error::Serialize)?;
+        let content =
+            toml::to_string_pretty(self).map_err(|source| Error::Serialize(Box::new(source)))?;
         let temp = crate::fsx::Sibling::new(path, crate::fsx::Mode::Discard);
         crate::fsx::write(temp.path(), content)?;
         temp.commit_file()?;
