@@ -220,7 +220,7 @@ impl ImageDto {
     fn from_image(image: &Image, labels: &ImageLabels, is_latest: bool) -> Self {
         let file_name = image
             .link
-            .rsplit(|c| c == '/' || c == '\\')
+            .rsplit(['/', '\\'])
             .next()
             .unwrap_or(&image.link)
             .to_owned();
