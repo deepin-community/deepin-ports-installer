@@ -13,15 +13,17 @@ class const DeviceOptionsBody({
   super.key,
   required final List<FlashMethodDto> methods,
   required final FlashMethodDto? activeMethod,
-  required final bool useLocalImage,
+  required final ImageSourceMode sourceMode,
   required final AsyncValue<List<ImageDto>>? asyncImages,
   required final ImageDto? selectedOnlineImage,
   required final String? localImagePath,
   required final FileCheckDto? localImageIssue,
+  required final Map<ArtifactRoleDto, String> customImageFiles,
+  required final Map<ArtifactRoleDto, FileCheckDto> customImageIssues,
   required final int sectorSize,
   required final bool verifyFiles,
-  required final Map<String, String> extraFiles,
-  required final Map<String, FileCheckDto> extraIssues,
+  required final Map<ArtifactRoleDto, String> extraFiles,
+  required final Map<ArtifactRoleDto, FileCheckDto> extraIssues,
   required final bool isPickingFile,
   required final ValueChanged<ImageDto> onSelectOnlineImage,
   required final VoidCallback onRetryImages,
@@ -30,8 +32,11 @@ class const DeviceOptionsBody({
   required final ValueChanged<bool> onToggleVerifyFiles,
   required final VoidCallback onPickLocalImage,
   required final VoidCallback onClearLocalImage,
-  required final ValueChanged<ExtraRequirementDto> onPickExtraFile,
-  required final ValueChanged<ExtraRequirementDto> onClearExtraFile,
+  required final VoidCallback onSelectCustomFiles,
+  required final ValueChanged<FileRequirementDto> onPickCustomImageFile,
+  required final ValueChanged<FileRequirementDto> onClearCustomImageFile,
+  required final ValueChanged<FileRequirementDto> onPickExtraFile,
+  required final ValueChanged<FileRequirementDto> onClearExtraFile,
   required final Widget confirmButton,
 }) extends StatelessWidget {
   @override
@@ -41,8 +46,17 @@ class const DeviceOptionsBody({
     final method = activeMethod;
     final showMethodSelector = methods.length > 1;
     final showImagePicker = method != null && method.needsImage;
-    final showVerifyFilesOption = showImagePicker && !useLocalImage;
+    final showVerifyFilesOption =
+        showImagePicker && sourceMode == ImageSourceMode.online;
     final showSectorSizeSelector = method != null && method.supportsSectorSize;
+    final customFileRows =
+        showImagePicker &&
+            method.supportsCustomFiles &&
+            sourceMode == ImageSourceMode.customFiles
+        ? method.imageFiles
+        : const <FileRequirementDto>[];
+    final hasRequiredFilesSection =
+        customFileRows.isNotEmpty || (method != null && method.extras.isNotEmpty);
     final hasImageSection = showImagePicker;
     final hasOptionsSection = showVerifyFilesOption || showSectorSizeSelector;
 
@@ -68,7 +82,9 @@ class const DeviceOptionsBody({
                               asyncImages ??
                               const AsyncLoading<List<ImageDto>>(),
                           selectedImage: selectedOnlineImage,
-                          useLocalImage: useLocalImage,
+                          sourceMode: sourceMode,
+                          supportsCustomFiles: method.supportsCustomFiles,
+                          imageFiles: method.imageFiles,
                           localImagePath: localImagePath,
                           localImageIssue: localImageIssue,
                           disabled: isPickingFile,
@@ -76,6 +92,7 @@ class const DeviceOptionsBody({
                           onRetry: onRetryImages,
                           onPickLocalImage: onPickLocalImage,
                           onClearLocalImage: onClearLocalImage,
+                          onSelectCustomFiles: onSelectCustomFiles,
                         ),
                       ],
                       if (showMethodSelector) ...[
@@ -95,7 +112,7 @@ class const DeviceOptionsBody({
                           onSelectMethod: onSelectMethod,
                         ),
                       ],
-                      if (method.extras.isNotEmpty) ...[
+                      if (hasRequiredFilesSection) ...[
                         if (hasImageSection || showMethodSelector)
                           const SizedBox(height: 14),
                         Text(
@@ -107,12 +124,24 @@ class const DeviceOptionsBody({
                           ),
                         ),
                         const SizedBox(height: 6),
-                        for (final (i, extra) in method.extras.indexed) ...[
+                        for (final (i, file) in customFileRows.indexed) ...[
                           if (i > 0) const SizedBox(height: 8),
-                          ExtraFileRow(
-                            extra: extra,
-                            selectedPath: extraFiles[extra.slug],
-                            issue: extraIssues[extra.slug],
+                          FileRequirementRow(
+                            requirement: file,
+                            selectedPath: customImageFiles[file.role],
+                            issue: customImageIssues[file.role],
+                            disabled: isPickingFile,
+                            onPick: () => onPickCustomImageFile(file),
+                            onClear: () => onClearCustomImageFile(file),
+                          ),
+                        ],
+                        for (final (i, extra) in method.extras.indexed) ...[
+                          if (i > 0 || customFileRows.isNotEmpty)
+                            const SizedBox(height: 8),
+                          FileRequirementRow(
+                            requirement: extra,
+                            selectedPath: extraFiles[extra.role],
+                            issue: extraIssues[extra.role],
                             disabled: isPickingFile,
                             onPick: () => onPickExtraFile(extra),
                             onClear: () => onClearExtraFile(extra),
@@ -122,7 +151,7 @@ class const DeviceOptionsBody({
                       if (hasOptionsSection) ...[
                         if (hasImageSection ||
                             showMethodSelector ||
-                            method.extras.isNotEmpty)
+                            hasRequiredFilesSection)
                           const SizedBox(height: 14),
                         if (showVerifyFilesOption)
                           OptionCheckboxTile(

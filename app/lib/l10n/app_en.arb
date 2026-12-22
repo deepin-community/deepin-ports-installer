@@ -138,6 +138,11 @@
   "extraRoleBoot0Label": "Boot0",
   "extraRoleIdbloaderLabel": "IDBLoader",
   "extraRoleUbootLabel": "U-Boot",
+  "artifactRoleDiskLabel": "Disk Image",
+  "artifactRoleIsoLabel": "ISO Image",
+  "artifactRoleBootLabel": "Boot Partition",
+  "artifactRoleEfiLabel": "EFI Partition",
+  "artifactRoleRootLabel": "Root Partition",
   "selectFilePlaceholder": "Select {hint}",
   "@selectFilePlaceholder": {
     "placeholders": {
@@ -146,8 +151,8 @@
       }
     }
   },
-  "selectExtraFileDialogTitle": "Select {label} ({hint})",
-  "@selectExtraFileDialogTitle": {
+  "selectFileDialogTitle": "Select {label} ({hint})",
+  "@selectFileDialogTitle": {
     "placeholders": {
       "label": {
         "type": "String"
@@ -157,8 +162,11 @@
       }
     }
   },
-  "selectLocalImagePlaceholder": "Select local image...",
-  "selectLocalImageDialogTitle": "Select local image file",
+  "selectLocalArchiveOption": "Select local archive...",
+  "selectLocalArchiveDialogTitle": "Select local image archive",
+  "selectLocalIsoOption": "Select local ISO...",
+  "selectLocalIsoDialogTitle": "Select local ISO image",
+  "customImageFilesOption": "Custom image files",
   "unsupportedFileFormat": "Unsupported file format",
   "unreadableFile": "Cannot read file",
   "emptyFile": "File is empty",

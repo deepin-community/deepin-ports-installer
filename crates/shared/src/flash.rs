@@ -59,26 +59,29 @@ pub enum Error {
     #[error("cannot infer write method from the prepared artifacts")]
     MissingFlashVia,
 
+    #[error("cannot combine an image source with explicit image files")]
+    ConflictingImageSource,
+
     #[error("`{via}` requires a `{role}` image artifact")]
     MissingArtifact {
         via: crate::catalog::FlashVia,
         role: Role,
     },
 
-    #[error("`{via}` requires extra `{role}` file")]
-    MissingExtra {
+    #[error("`{via}` requires `{role}` file")]
+    MissingFile {
         via: crate::catalog::FlashVia,
         role: Role,
     },
 
-    #[error("`{via}` does not use extra `{role}` file")]
-    UnexpectedExtra {
+    #[error("`{via}` does not use `{role}` file")]
+    UnexpectedFile {
         via: crate::catalog::FlashVia,
         role: Role,
     },
 
-    #[error("extra `{role}` file was specified more than once")]
-    DuplicateExtra { role: Role },
+    #[error("`{role}` file was specified more than once")]
+    DuplicateFile { role: Role },
 
     #[error("`{via}` does not use GPT partitioning, so custom sector sizes are not supported")]
     UnsupportedSectorSize { via: crate::catalog::FlashVia },

@@ -14,15 +14,17 @@ use crate::{render, signal};
 
 #[derive(Debug, Args)]
 pub struct FlashArgs {
-    /// Device model (e.g. visionfive-2) or a local image or archive
+    /// Device model (e.g. visionfive-2) or a local image package (.tar.* or .iso)
     ///
     /// A value containing a path separator, or naming an existing file, is
-    /// treated as a local image; anything else is resolved as a device model.
+    /// treated as a local package; anything else is resolved as a device model.
+    /// Omit when providing explicit image files or running bootloader-only
+    /// methods via `--file ROLE=PATH`.
     #[arg(value_name = "SOURCE")]
-    pub source: String,
+    pub source: Option<String>,
 
     /// Target device to write to (e.g. /dev/sdX, /dev/mmcblk0, or /dev/bus/usb/001/004)
-    #[arg(value_name = "TARGET")]
+    #[arg(short = 't', long = "target", value_name = "TARGET")]
     pub target: PathBuf,
 
     #[command(flatten)]
@@ -40,9 +42,9 @@ pub struct FlashArgs {
     #[arg(long = "4k", conflicts_with = "sector_size")]
     pub align_4k: bool,
 
-    /// Extra file required by the write method (repeatable, e.g. --extra uboot=/path/to/u-boot.bin)
-    #[arg(long = "extra", value_name = "ROLE=PATH", value_parser = parse_extra)]
-    pub extras: Vec<(Role, PathBuf)>,
+    /// Artifact file for a specific role (repeatable, e.g. --file boot=b.ext4 --file root=r.ext4 --file uboot=u-boot.bin)
+    #[arg(long = "file", alias = "extra", value_name = "ROLE=PATH", value_parser = parse_role_file)]
+    pub files: Vec<(Role, PathBuf)>,
 
     /// Unpack the archive again even when an extraction is cached
     #[arg(short, long)]
@@ -56,19 +58,22 @@ pub struct FlashArgs {
     #[arg(long)]
     pub refresh: bool,
 
-    /// Print the resolved source, target and extraction directory without preparing anything
+    /// Validate inputs and print the resolved source, target and preparation plan without writing anything
     #[arg(short = 'n', long)]
     pub dry_run: bool,
 }
 
 fn plan_error(error: flash::Error) -> anyhow::Error {
     match error {
-        flash::Error::MissingFlashVia => anyhow::anyhow!(
-            "cannot infer write method from the prepared artifacts; specify `--via`"
-        ),
-        flash::Error::MissingExtra { via, role } => {
-            anyhow::anyhow!("`{via}` requires extra `{role}` file; pass `--extra {role}=<PATH>`")
+        flash::Error::MissingFlashVia => {
+            anyhow::anyhow!("cannot infer write method from the inputs; specify `--via`")
         }
+        flash::Error::MissingFile { via, role } => {
+            anyhow::anyhow!("`{via}` requires `{role}` file; pass `--file {role}=<PATH>`")
+        }
+        flash::Error::ConflictingImageSource => anyhow::anyhow!(
+            "cannot combine SOURCE with explicit image files (`--file boot=...`, `root=...`, etc.)"
+        ),
         flash::Error::UnsupportedSectorSize { via } => anyhow::anyhow!(
             "`{via}` does not use GPT partitioning, so `--sector-size` is not supported"
         ),
@@ -86,12 +91,13 @@ impl FlashArgs {
     }
 
     async fn prepare_image(&self, downloaded: &Path, quiet: bool) -> Result<Prepared> {
-        ensure!(
-            downloaded.is_file(),
-            "{} has not been downloaded yet; run `deepin-ports-installer-cli download {}` first",
-            downloaded.display(),
-            self.source
-        );
+        if let Some(source) = &self.source {
+            ensure!(
+                downloaded.is_file(),
+                "{} has not been downloaded yet; run `deepin-ports-installer-cli download {source}` first",
+                downloaded.display()
+            );
+        }
 
         let options = PrepareOptions {
             force: self.force,
@@ -121,78 +127,99 @@ impl FlashArgs {
     }
 }
 
-fn parse_extra(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
+fn parse_role_file(spec: &str) -> std::result::Result<(Role, PathBuf), String> {
     let (role, path) = spec
         .split_once('=')
-        .ok_or_else(|| format!("invalid `--extra` value `{spec}`; expected `ROLE=PATH`"))?;
+        .ok_or_else(|| format!("invalid `--file` value `{spec}`; expected `ROLE=PATH`"))?;
 
     if path.is_empty() {
         return Err(format!(
-            "invalid `--extra` value `{spec}`; missing file path after `=`"
+            "invalid `--file` value `{spec}`; missing file path after `=`"
         ));
     }
 
     let role = Role::from_str(role.trim()).map_err(|err| err.to_string())?;
-    if !role.is_extra() {
-        let valid = Role::extras()
-            .map(Role::as_str)
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!(
-            "`{role}` is not a user-supplied extra role; expected one of {valid}"
-        ));
-    }
-
     Ok((role, PathBuf::from(path)))
 }
 
 pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     let filter = ImageFilter::from(&args.filters);
-    let source = if Source::is_local_path(&args.source) {
-        if args.refresh {
-            bail!("`--refresh` only applies when the source is a device model");
+    let source = match &args.source {
+        Some(raw) if Source::is_local_path(raw) => {
+            if args.refresh {
+                bail!("`--refresh` only applies when the source is a device model");
+            }
+            Some(
+                Source::resolve_local(PathBuf::from(raw), args.via, &filter)
+                    .context("failed to resolve the flash source")?,
+            )
         }
-        Source::resolve_local(PathBuf::from(&args.source), &filter)
-            .context("failed to resolve the flash source")?
-    } else {
-        let index = manifest::load(args.refresh)?;
-        Source::resolve(&index, &args.source, &filter)
-            .context("failed to resolve the flash source")?
+        Some(raw) => {
+            let index = manifest::load(args.refresh)?;
+            Some(
+                Source::resolve(&index, raw, args.via, &filter)
+                    .context("failed to resolve the flash source")?,
+            )
+        }
+        None => {
+            if args.refresh {
+                bail!("`--refresh` only applies when the source is a device model");
+            }
+            if !filter.is_empty() {
+                bail!(
+                    "architecture, variant and date filters only apply when the source is a device model"
+                );
+            }
+            None
+        }
     };
-    let downloaded = source
-        .cache_path()
-        .context("failed to resolve the download destination")?;
 
-    print_source(&source, &downloaded);
+    let requested_sector_size = args.requested_sector_size();
+    let preconditions = PlanRequest {
+        source: source.as_ref(),
+        files: &args.files,
+        via: args.via,
+        target: &args.target,
+        sector_size: requested_sector_size,
+    }
+    .validate_preconditions()
+    .map_err(plan_error)?;
+
+    let needs_prepare = preconditions.needs_prepare();
+    let downloaded = if let Some(source) = &source {
+        Some(
+            source
+                .cache_path()
+                .context("failed to resolve the download destination")?,
+        )
+    } else {
+        None
+    };
+
+    let has_custom_image_files = preconditions.has_custom_image_files();
+    print_source(source.as_ref(), downloaded.as_deref(), has_custom_image_files);
     println!("target: {}", args.target.display());
 
-    let needs_image = args.via.is_none_or(FlashVia::needs_image);
-    let requested_sector_size = args.requested_sector_size();
-
     if args.dry_run {
-        print_preparation(&downloaded, needs_image);
+        if let Some(via) = preconditions.via() {
+            println!("via: {via}");
+        }
+        print_preparation(downloaded.as_deref(), needs_prepare);
         if let Some(sector_size) = requested_sector_size {
             println!("sector-size: {sector_size}");
         }
-        for (role, path) in &args.extras {
-            println!("extra: {} ({role})", path.display());
+        for (role, path) in &args.files {
+            println!("file: {} ({role})", path.display());
         }
         return Ok(());
     }
 
     signal::run_until_ctrl_c(async {
-        let preconditions = PlanRequest {
-            source: Some(&source),
-            extras: &args.extras,
-            via: args.via,
-            target: &args.target,
-            sector_size: requested_sector_size,
-        }
-        .validate_preconditions()
-        .map_err(plan_error)?;
-
-        let prepared = if needs_image {
-            args.prepare_image(&downloaded, quiet).await?
+        let prepared = if needs_prepare {
+            let path = downloaded
+                .as_deref()
+                .expect("needs_prepare implies a resolved source path");
+            args.prepare_image(path, quiet).await?
         } else {
             Prepared::default()
         };
@@ -202,7 +229,7 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
         if plan.via.supports_sector_size() {
             println!("sector-size: {}", plan.sector_size);
         }
-        print_plan_extras(&plan);
+        print_plan_files(&plan, !has_custom_image_files);
 
         let mut bar = render::PhaseBar::new(quiet);
         let result = plan
@@ -219,9 +246,9 @@ pub fn run(args: FlashArgs, quiet: bool) -> Result<()> {
     })
 }
 
-fn print_source(source: &Source, local_path: &Path) {
+fn print_source(source: Option<&Source>, local_path: Option<&Path>, has_custom_image_files: bool) {
     match source {
-        Source::Remote(remote) => {
+        Some(Source::Remote(remote)) => {
             println!(
                 "source: {} (built {}, {})",
                 remote.image.variant,
@@ -229,25 +256,29 @@ fn print_source(source: &Source, local_path: &Path) {
                 format_size(remote.image.size, BINARY.decimal_places(1))
             );
             println!("  link: {}", remote.image.link);
-            println!("  file: {}", local_path.display());
+            if let Some(local_path) = local_path {
+                println!("  file: {}", local_path.display());
+            }
         }
-        Source::Local { path, size } => {
+        Some(Source::Local { path, size }) => {
             println!(
-                "source: {} ({}, local file)",
+                "source: {} ({}, local package)",
                 path.display(),
                 format_size(*size, BINARY.decimal_places(1))
             );
         }
+        None if has_custom_image_files => println!("source: custom files"),
+        None => println!("source: none"),
     }
 }
 
-fn print_preparation(downloaded: &Path, needs_image: bool) {
-    if !needs_image {
-        println!("extract: none (not required by write method)");
+fn print_preparation(downloaded: Option<&Path>, needs_prepare: bool) {
+    if !needs_prepare {
+        println!("extract: none (not required by write method or custom files)");
         return;
     }
 
-    match Archive::new(downloaded) {
+    match downloaded.and_then(Archive::new) {
         Some(archive) => println!("extract: {}", archive.extraction_dir().display()),
         None => println!("extract: none (the image is not an archive)"),
     }
@@ -270,11 +301,11 @@ fn print_prepared(prepared: &Prepared) {
     }
 }
 
-fn print_plan_extras(plan: &FlashPlan) {
+fn print_plan_files(plan: &FlashPlan, extras_only: bool) {
     for artifact in &plan.artifacts {
-        if artifact.role.is_extra() {
+        if !extras_only || artifact.role.is_extra() {
             println!(
-                "extra: {} ({}, {})",
+                "file: {} ({}, {})",
                 artifact.path.display(),
                 artifact.role,
                 format_size(artifact.size, BINARY.decimal_places(1))
@@ -285,26 +316,145 @@ fn print_plan_extras(plan: &FlashPlan) {
 
 #[cfg(test)]
 mod tests {
+    use clap::Parser;
+
     use super::*;
+    use crate::cli::{Cli, Command};
 
     #[test]
-    fn parses_extra_role_and_path_pairs() {
+    fn parses_role_file_pairs() {
         assert_eq!(
-            parse_extra("uboot=/tmp/u-boot.bin").unwrap(),
+            parse_role_file("uboot=/tmp/u-boot.bin").unwrap(),
             (Role::Uboot, PathBuf::from("/tmp/u-boot.bin"))
         );
         assert_eq!(
-            parse_extra(" LOADER = /tmp/spl.bin ").unwrap(),
+            parse_role_file(" LOADER = /tmp/spl.bin ").unwrap(),
             (Role::Loader, PathBuf::from(" /tmp/spl.bin "))
+        );
+        assert_eq!(
+            parse_role_file("boot=/tmp/boot.ext4").unwrap(),
+            (Role::Boot, PathBuf::from("/tmp/boot.ext4"))
+        );
+        assert_eq!(
+            parse_role_file("root=/tmp/root.ext4").unwrap(),
+            (Role::Root, PathBuf::from("/tmp/root.ext4"))
+        );
+        assert_eq!(
+            parse_role_file("disk=/tmp/disk.img").unwrap(),
+            (Role::Disk, PathBuf::from("/tmp/disk.img"))
+        );
+        assert_eq!(
+            parse_role_file("efi=/tmp/efi.fat32").unwrap(),
+            (Role::Efi, PathBuf::from("/tmp/efi.fat32"))
+        );
+        assert_eq!(
+            parse_role_file("iso=/tmp/image.iso").unwrap(),
+            (Role::Iso, PathBuf::from("/tmp/image.iso"))
         );
     }
 
     #[test]
-    fn rejects_malformed_or_non_extra_specs() {
-        assert!(parse_extra("uboot").is_err());
-        assert!(parse_extra("uboot=").is_err());
-        assert!(parse_extra("unknown=/tmp/x").is_err());
-        assert!(parse_extra("root=/tmp/root.ext4").is_err());
-        assert!(parse_extra("disk=/tmp/disk.img").is_err());
+    fn rejects_malformed_or_unknown_role_specs() {
+        assert!(parse_role_file("uboot").is_err());
+        assert!(parse_role_file("uboot=").is_err());
+        assert!(parse_role_file("unknown=/tmp/x").is_err());
+    }
+
+    #[test]
+    fn parses_refactored_flash_cli_forms() {
+        let Cli {
+            command: Command::Flash(device),
+            ..
+        } = Cli::try_parse_from(["cli", "flash", "visionfive-2", "-t", "/dev/sdb"]).unwrap()
+        else {
+            panic!("expected flash command");
+        };
+        assert_eq!(device.source.as_deref(), Some("visionfive-2"));
+        assert_eq!(device.target, PathBuf::from("/dev/sdb"));
+
+        let Cli {
+            command: Command::Flash(local),
+            ..
+        } = Cli::try_parse_from(["cli", "flash", "/tmp/image.tar.xz", "--target", "/dev/sdb"])
+            .unwrap()
+        else {
+            panic!("expected flash command");
+        };
+        assert_eq!(local.source.as_deref(), Some("/tmp/image.tar.xz"));
+        assert_eq!(local.target, PathBuf::from("/dev/sdb"));
+
+        let Cli {
+            command: Command::Flash(split),
+            ..
+        } = Cli::try_parse_from([
+            "cli",
+            "flash",
+            "-t",
+            "/dev/sdb",
+            "--via",
+            "dd-boot-root",
+            "--file",
+            "boot=/tmp/b.ext4",
+            "--file",
+            "root=/tmp/r.ext4",
+        ])
+        .unwrap()
+        else {
+            panic!("expected flash command");
+        };
+        assert!(split.source.is_none());
+        assert_eq!(split.via, Some(FlashVia::DdBootRoot));
+        assert_eq!(
+            split.files,
+            [
+                (Role::Boot, PathBuf::from("/tmp/b.ext4")),
+                (Role::Root, PathBuf::from("/tmp/r.ext4")),
+            ]
+        );
+
+        let Cli {
+            command: Command::Flash(loader),
+            ..
+        } = Cli::try_parse_from([
+            "cli",
+            "flash",
+            "-t",
+            "/dev/bus/usb/001/005",
+            "--via",
+            "rk-loader",
+            "--file",
+            "loader=/tmp/spl.bin",
+        ])
+        .unwrap()
+        else {
+            panic!("expected flash command");
+        };
+        assert!(loader.source.is_none());
+        assert_eq!(loader.via, Some(FlashVia::RkLoader));
+        assert_eq!(
+            loader.files,
+            [(Role::Loader, PathBuf::from("/tmp/spl.bin"))]
+        );
+
+        let Cli {
+            command: Command::Flash(alias),
+            ..
+        } = Cli::try_parse_from([
+            "cli",
+            "flash",
+            "licheepi-4a",
+            "-t",
+            "/dev/bus/usb/001/004",
+            "--extra",
+            "uboot=/tmp/u-boot.bin",
+        ])
+        .unwrap()
+        else {
+            panic!("expected flash command");
+        };
+        assert_eq!(
+            alias.files,
+            [(Role::Uboot, PathBuf::from("/tmp/u-boot.bin"))]
+        );
     }
 }

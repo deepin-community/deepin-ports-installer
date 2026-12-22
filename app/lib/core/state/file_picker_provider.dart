@@ -50,6 +50,18 @@ AsyncAppResult<FilePickOutcome> _pickPath(
   ).onFailure(logAppError);
 }
 
+List<String> _normalizeAllowedExtensions(List<String> allowedExtensions) {
+  if (!Platform.isMacOS) return allowedExtensions;
+  final normalized = <String>[];
+  for (final extension in allowedExtensions) {
+    final mapped = extension.split('.').last;
+    if (!normalized.contains(mapped)) {
+      normalized.add(mapped);
+    }
+  }
+  return normalized;
+}
+
 AsyncAppResult<FilePickOutcome> defaultPickFile({
   String? dialogTitle,
   required List<String> allowedExtensions,
@@ -61,7 +73,7 @@ AsyncAppResult<FilePickOutcome> defaultPickFile({
     return (await FilePicker.pickFile(
       dialogTitle: dialogTitle,
       type: FileType.custom,
-      allowedExtensions: allowedExtensions,
+      allowedExtensions: _normalizeAllowedExtensions(allowedExtensions),
     ))?.path;
   }, 'Failed to pick file');
 }

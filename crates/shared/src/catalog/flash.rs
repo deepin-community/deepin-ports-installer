@@ -1,9 +1,11 @@
 use std::fmt;
+use std::path::Path;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Role;
+use crate::fsx;
 use crate::targets::TargetKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,9 @@ pub enum FlashVia {
 }
 
 impl FlashVia {
+    pub const ARCHIVE_EXTENSIONS: &'static [&'static str] =
+        &["tar.xz", "tar.gz", "txz", "tgz", "tar"];
+
     #[cfg(test)]
     pub const ALL: &'static [Self] = &[
         Self::DdWhole,
@@ -251,6 +256,52 @@ impl FlashVia {
     pub const fn needs_image(self) -> bool {
         !self.spec().image_roles.is_empty()
     }
+
+    pub const fn is_iso(self) -> bool {
+        matches!(self.spec().image_roles, [Role::Iso])
+    }
+
+    pub const fn supports_custom_files(self) -> bool {
+        self.needs_image() && !self.is_iso()
+    }
+
+    pub const fn package_extensions(self) -> &'static [&'static str] {
+        if !self.needs_image() {
+            &[]
+        } else if self.is_iso() {
+            &["iso"]
+        } else {
+            Self::ARCHIVE_EXTENSIONS
+        }
+    }
+
+    pub fn accepts_package(self, path: &Path) -> bool {
+        if !self.needs_image() {
+            false
+        } else if self.is_iso() {
+            Role::Iso.matches_path(path)
+        } else {
+            is_archive_path(path)
+        }
+    }
+
+    pub fn accepts_any_package(path: &Path) -> bool {
+        is_archive_path(path) || Role::Iso.matches_path(path)
+    }
+}
+
+fn is_archive_path(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let Some(extension) = FlashVia::ARCHIVE_EXTENSIONS
+        .iter()
+        .copied()
+        .find(|extension| fsx::has_extension(name, extension))
+    else {
+        return false;
+    };
+    name.len() > extension.len() + 1
 }
 
 impl fmt::Display for FlashVia {
@@ -378,5 +429,55 @@ mod tests {
         );
         assert!(serde_json::from_str::<SectorSize>("1024").is_err());
         assert!(serde_json::from_str::<SectorSize>("0").is_err());
+    }
+
+    #[test]
+    fn classifies_iso_and_custom_file_support() {
+        for &via in FlashVia::ALL {
+            assert_eq!(via.is_iso(), via == FlashVia::IsoWrite, "{via}");
+        }
+
+        let no_custom = [
+            FlashVia::IsoWrite,
+            FlashVia::RkLoader,
+            FlashVia::RkSpi,
+            FlashVia::RkIdbloaderUboot,
+        ];
+        for &via in FlashVia::ALL {
+            assert_eq!(
+                via.supports_custom_files(),
+                !no_custom.contains(&via),
+                "{via}"
+            );
+        }
+    }
+
+    #[test]
+    fn checks_package_extensions_and_acceptance() {
+        assert_eq!(
+            FlashVia::DdWhole.package_extensions(),
+            ["tar.xz", "tar.gz", "txz", "tgz", "tar"]
+        );
+        assert_eq!(FlashVia::IsoWrite.package_extensions(), ["iso"]);
+        assert!(FlashVia::RkLoader.package_extensions().is_empty());
+
+        for name in ["image.tar.xz", "image.tar.gz", "image.txz", "image.tgz", "image.tar"] {
+            let path = Path::new(name);
+            assert!(FlashVia::accepts_any_package(path), "{name}");
+            assert!(FlashVia::DdWhole.accepts_package(path), "{name}");
+            assert!(!FlashVia::IsoWrite.accepts_package(path), "{name}");
+            assert!(!FlashVia::RkLoader.accepts_package(path), "{name}");
+        }
+
+        let iso = Path::new("image.iso");
+        assert!(FlashVia::accepts_any_package(iso));
+        assert!(FlashVia::IsoWrite.accepts_package(iso));
+        assert!(!FlashVia::DdWhole.accepts_package(iso));
+
+        for name in ["image.img", "image.root.ext4", "image.txt", "README.md", ".tar.xz"] {
+            let path = Path::new(name);
+            assert!(!FlashVia::accepts_any_package(path), "{name}");
+            assert!(!FlashVia::DdWhole.accepts_package(path), "{name}");
+        }
     }
 }

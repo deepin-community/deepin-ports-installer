@@ -1,7 +1,6 @@
 //! Validation layers for flash input files.
 
 pub mod content;
-pub mod name;
 pub mod selection;
 
 use std::path::PathBuf;
@@ -22,8 +21,8 @@ pub enum Error {
     #[error("`{path}` has an unsupported file format")]
     UnsupportedFormat { path: PathBuf },
 
-    #[error("extra `{role}` file `{path}` has an unsupported file extension")]
-    UnsupportedExtraFormat { role: Role, path: PathBuf },
+    #[error("`{role}` file `{path}` has an unsupported file extension")]
+    UnsupportedRoleFormat { role: Role, path: PathBuf },
 
     #[error("`{path}` is not a valid {format} file")]
     InvalidContent {

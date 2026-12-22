@@ -70,7 +70,7 @@ bidir_enum!(FlashViaDto <-> FlashVia {
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExtraRoleDto {
+pub enum ArtifactRoleDto {
     Loader,
     Bootinfo,
     Fsbl,
@@ -79,52 +79,40 @@ pub enum ExtraRoleDto {
     Boot0,
     Idbloader,
     Uboot,
+    Disk,
+    Iso,
+    Boot,
+    Efi,
+    Root,
 }
 
-impl From<ExtraRoleDto> for Role {
-    fn from(role: ExtraRoleDto) -> Self {
-        match role {
-            ExtraRoleDto::Loader => Self::Loader,
-            ExtraRoleDto::Bootinfo => Self::Bootinfo,
-            ExtraRoleDto::Fsbl => Self::Fsbl,
-            ExtraRoleDto::Env => Self::Env,
-            ExtraRoleDto::Opensbi => Self::Opensbi,
-            ExtraRoleDto::Boot0 => Self::Boot0,
-            ExtraRoleDto::Idbloader => Self::Idbloader,
-            ExtraRoleDto::Uboot => Self::Uboot,
-        }
-    }
-}
-
-impl ExtraRoleDto {
-    fn from_role(role: Role) -> Option<Self> {
-        match role {
-            Role::Loader => Some(Self::Loader),
-            Role::Bootinfo => Some(Self::Bootinfo),
-            Role::Fsbl => Some(Self::Fsbl),
-            Role::Env => Some(Self::Env),
-            Role::Opensbi => Some(Self::Opensbi),
-            Role::Boot0 => Some(Self::Boot0),
-            Role::Idbloader => Some(Self::Idbloader),
-            Role::Uboot => Some(Self::Uboot),
-            Role::Disk | Role::Iso | Role::Boot | Role::Efi | Role::Root => None,
-        }
-    }
-}
+bidir_enum!(ArtifactRoleDto <-> Role {
+    Loader,
+    Bootinfo,
+    Fsbl,
+    Env,
+    Opensbi,
+    Boot0,
+    Idbloader,
+    Uboot,
+    Disk,
+    Iso,
+    Boot,
+    Efi,
+    Root,
+});
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExtraRequirementDto {
-    pub role: ExtraRoleDto,
-    pub slug: String,
+pub struct FileRequirementDto {
+    pub role: ArtifactRoleDto,
     pub hint: String,
     pub allowed_extensions: Vec<String>,
 }
 
-impl ExtraRequirementDto {
-    fn from_spec(spec: ExtraSpec) -> Option<Self> {
-        Some(Self {
-            role: ExtraRoleDto::from_role(spec.role)?,
-            slug: spec.role.as_str().to_owned(),
+impl FileRequirementDto {
+    fn from_extra(spec: ExtraSpec) -> Self {
+        Self {
+            role: ArtifactRoleDto::from(spec.role),
             hint: spec.hint.to_owned(),
             allowed_extensions: spec
                 .role
@@ -132,7 +120,19 @@ impl ExtraRequirementDto {
                 .iter()
                 .map(|extension| (*extension).to_owned())
                 .collect(),
-        })
+        }
+    }
+
+    fn from_image_role(role: Role) -> Self {
+        Self {
+            role: ArtifactRoleDto::from(role),
+            hint: role.image_hint().unwrap_or_default().to_owned(),
+            allowed_extensions: role
+                .extensions()
+                .iter()
+                .map(|extension| (*extension).to_owned())
+                .collect(),
+        }
     }
 }
 
@@ -142,17 +142,26 @@ pub struct FlashMethodDto {
     pub id: String,
     pub target_kind: TargetKindDto,
     pub needs_image: bool,
-    pub extras: Vec<ExtraRequirementDto>,
+    pub supports_custom_files: bool,
+    pub package_extensions: Vec<String>,
+    pub image_files: Vec<FileRequirementDto>,
+    pub extras: Vec<FileRequirementDto>,
     pub supports_sector_size: bool,
 }
 
 impl From<FlashVia> for FlashMethodDto {
     fn from(via: FlashVia) -> Self {
+        let image_files = via
+            .image_roles()
+            .iter()
+            .copied()
+            .map(FileRequirementDto::from_image_role)
+            .collect();
         let extras = via
             .extras()
             .iter()
             .copied()
-            .filter_map(ExtraRequirementDto::from_spec)
+            .map(FileRequirementDto::from_extra)
             .collect();
 
         Self {
@@ -160,6 +169,13 @@ impl From<FlashVia> for FlashMethodDto {
             id: via.as_str().to_owned(),
             target_kind: TargetKindDto::from(via.target_kind()),
             needs_image: via.needs_image(),
+            supports_custom_files: via.supports_custom_files(),
+            package_extensions: via
+                .package_extensions()
+                .iter()
+                .map(|extension| (*extension).to_owned())
+                .collect(),
+            image_files,
             extras,
             supports_sector_size: via.supports_sector_size(),
         }
@@ -314,7 +330,50 @@ mod tests {
         assert_eq!(jh7110.flash_methods[0].id, "dd-whole");
         assert_eq!(jh7110.flash_methods[0].target_kind, TargetKindDto::Block);
         assert!(jh7110.flash_methods[0].needs_image);
+        assert!(jh7110.flash_methods[0].supports_custom_files);
+        assert_eq!(
+            jh7110.flash_methods[0].package_extensions,
+            ["tar.xz", "tar.gz", "txz", "tgz", "tar"]
+        );
+        assert_eq!(
+            jh7110.flash_methods[0]
+                .image_files
+                .iter()
+                .map(|file| file.role)
+                .collect::<Vec<_>>(),
+            vec![ArtifactRoleDto::Disk]
+        );
         assert!(jh7110.flash_methods[0].extras.is_empty());
+
+        let generic = groups
+            .iter()
+            .find(|group| group.soc == "generic")
+            .expect("generic group should exist");
+        assert_eq!(generic.flash_methods[0].via, FlashViaDto::IsoWrite);
+        assert!(generic.flash_methods[0].needs_image);
+        assert!(!generic.flash_methods[0].supports_custom_files);
+        assert_eq!(generic.flash_methods[0].package_extensions, ["iso"]);
+        assert_eq!(
+            generic.flash_methods[0]
+                .image_files
+                .iter()
+                .map(|file| file.role)
+                .collect::<Vec<_>>(),
+            vec![ArtifactRoleDto::Iso]
+        );
+
+        let eic7700 = groups
+            .iter()
+            .find(|group| group.soc == "eic7700")
+            .expect("eic7700 group should exist");
+        assert_eq!(
+            eic7700.flash_methods[0]
+                .image_files
+                .iter()
+                .map(|file| file.role)
+                .collect::<Vec<_>>(),
+            vec![ArtifactRoleDto::Boot, ArtifactRoleDto::Root]
+        );
 
         let k1 = groups
             .iter()
@@ -325,6 +384,7 @@ mod tests {
         assert_eq!(k1.flash_methods[0].id, "fastboot-spacemit");
         assert_eq!(k1.flash_methods[0].target_kind, TargetKindDto::Fastboot);
         assert!(k1.flash_methods[0].needs_image);
+        assert!(k1.flash_methods[0].supports_custom_files);
         assert_eq!(
             k1.flash_methods[0]
                 .extras
@@ -332,14 +392,13 @@ mod tests {
                 .map(|extra| extra.role)
                 .collect::<Vec<_>>(),
             vec![
-                ExtraRoleDto::Bootinfo,
-                ExtraRoleDto::Fsbl,
-                ExtraRoleDto::Env,
-                ExtraRoleDto::Opensbi,
-                ExtraRoleDto::Uboot,
+                ArtifactRoleDto::Bootinfo,
+                ArtifactRoleDto::Fsbl,
+                ArtifactRoleDto::Env,
+                ArtifactRoleDto::Opensbi,
+                ArtifactRoleDto::Uboot,
             ]
         );
-        assert_eq!(k1.flash_methods[0].extras[4].slug, "uboot");
         assert_eq!(k1.flash_methods[0].extras[4].hint, "u-boot.itb");
 
         let th1520 = groups
@@ -355,7 +414,7 @@ mod tests {
         assert_eq!(fastboot_th1520.target_kind, TargetKindDto::Fastboot);
         assert!(fastboot_th1520.needs_image);
         assert_eq!(fastboot_th1520.extras.len(), 1);
-        assert_eq!(fastboot_th1520.extras[0].role, ExtraRoleDto::Uboot);
+        assert_eq!(fastboot_th1520.extras[0].role, ArtifactRoleDto::Uboot);
         assert_eq!(fastboot_th1520.extras[0].hint, "u-boot-with-spl.bin");
         let dd_th1520 = th1520
             .flash_methods
@@ -382,6 +441,7 @@ mod tests {
         assert_eq!(rk_root.id, "rk-root");
         assert_eq!(rk_root.target_kind, TargetKindDto::Rockusb);
         assert!(rk_root.needs_image);
+        assert!(rk_root.supports_custom_files);
         assert!(rk_root.extras.is_empty());
 
         let rk_loader = rockchip
@@ -392,8 +452,11 @@ mod tests {
         assert_eq!(rk_loader.id, "rk-loader");
         assert_eq!(rk_loader.target_kind, TargetKindDto::Rockusb);
         assert!(!rk_loader.needs_image);
+        assert!(!rk_loader.supports_custom_files);
+        assert!(rk_loader.package_extensions.is_empty());
+        assert!(rk_loader.image_files.is_empty());
         assert_eq!(rk_loader.extras.len(), 1);
-        assert_eq!(rk_loader.extras[0].role, ExtraRoleDto::Loader);
+        assert_eq!(rk_loader.extras[0].role, ArtifactRoleDto::Loader);
         assert_eq!(rk_loader.extras[0].hint, "rk35XX_spl_loader_*.bin");
 
         let rk_spi = rockchip
@@ -405,7 +468,7 @@ mod tests {
         assert_eq!(rk_spi.target_kind, TargetKindDto::Rockusb);
         assert!(!rk_spi.needs_image);
         assert_eq!(rk_spi.extras.len(), 1);
-        assert_eq!(rk_spi.extras[0].role, ExtraRoleDto::Uboot);
+        assert_eq!(rk_spi.extras[0].role, ArtifactRoleDto::Uboot);
         assert_eq!(rk_spi.extras[0].hint, "u-boot-rockchip-spi.bin");
 
         let rk_idbloader_uboot = rockchip
@@ -422,7 +485,7 @@ mod tests {
                 .iter()
                 .map(|extra| extra.role)
                 .collect::<Vec<_>>(),
-            vec![ExtraRoleDto::Idbloader, ExtraRoleDto::Uboot]
+            vec![ArtifactRoleDto::Idbloader, ArtifactRoleDto::Uboot]
         );
     }
 }

@@ -271,7 +271,7 @@ void main() {
         filePicker: ({
           String? dialogTitle,
           required List<String> allowedExtensions,
-        }) async => const Success(FilePicked('/tmp/local.img')),
+        }) async => const Success(FilePicked('/tmp/local.tar.xz')),
       );
       await tester.pumpAndSettle();
 

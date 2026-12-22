@@ -293,8 +293,8 @@ void main() {
       expect(confirmed?.flashVia, 'rk-idbloader-uboot');
       expect(confirmed?.localImagePath, isNull);
       expect(confirmed?.extraFiles, {
-        'idbloader': '/tmp/idbloader.img',
-        'uboot': '/tmp/u-boot.itb',
+        ArtifactRoleDto.idbloader: '/tmp/idbloader.img',
+        ArtifactRoleDto.uboot: '/tmp/u-boot.itb',
       });
       expect(pickedTitles, hasLength(3));
       expect(pickedExtensions, [
@@ -321,7 +321,7 @@ void main() {
               required List<String> allowedExtensions,
             }) async {
               localImageExtensions = allowedExtensions;
-              return const Success(FilePicked('/tmp/deepin-jh7110.img'));
+              return const Success(FilePicked('/tmp/deepin-jh7110.tar.xz'));
             },
       );
       await tester.pumpAndSettle();
@@ -368,19 +368,20 @@ void main() {
 
       await openImageSourceMenu(tester);
       expect(find.text('Local image'), findsNothing);
-      expect(find.text('Select local image...'), findsOneWidget);
+      expect(find.text('Select local archive...'), findsOneWidget);
+      expect(find.text('Custom image files'), findsOneWidget);
       expect(find.text('Select a local image to continue'), findsNothing);
 
-      await tester.tap(find.text('Select local image...'));
+      await tester.tap(find.text('Select local archive...'));
       await tester.pumpAndSettle();
-      expect(find.text('deepin-jh7110.img'), findsOneWidget);
-      expect(localImageExtensions, MockRustLibApi.defaultImageFileExtensions);
+      expect(find.text('deepin-jh7110.tar.xz'), findsOneWidget);
+      expect(localImageExtensions, MockRustLibApi.defaultArchiveExtensions);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
       await tester.pumpAndSettle();
       expect(confirmed?.model, 'visionfive-2');
       expect(confirmed?.flashVia, 'dd-whole');
-      expect(confirmed?.localImagePath, '/tmp/deepin-jh7110.img');
+      expect(confirmed?.localImagePath, '/tmp/deepin-jh7110.tar.xz');
     },
   );
 
@@ -396,7 +397,7 @@ void main() {
         model: 'licheepi-4a',
         flashVia: 'fastboot-th1520',
         localImagePath: '/tmp/th1520.tar.xz',
-        extraFiles: const {'uboot': '/tmp/custom-uboot.bin'},
+        extraFiles: const {ArtifactRoleDto.uboot: '/tmp/custom-uboot.bin'},
       );
       final container = ProviderContainer.test(
         retry: noProviderRetry,
@@ -439,7 +440,7 @@ void main() {
               model: 'licheepi-4a',
               flashVia: 'fastboot-th1520',
               localImagePath: '/tmp/image.txt',
-              extraFiles: const {'uboot': '/tmp/u-boot.txt'},
+              extraFiles: const {ArtifactRoleDto.uboot: '/tmp/u-boot.txt'},
             ),
           );
 
@@ -463,7 +464,7 @@ void main() {
       final pending = Completer<FileCheckDto>();
       final checks = <String>[];
       initMockRustApi(
-        onCheckFile: (path, role) {
+        onCheckPackageFile: (path, via) {
           checks.add(path);
           return pending.future;
         },
@@ -476,7 +477,7 @@ void main() {
               String? dialogTitle,
               required List<String> allowedExtensions,
             }) async {
-              return const Success(FilePicked('/tmp/deepin-jh7110.img'));
+              return const Success(FilePicked('/tmp/deepin-jh7110.tar.xz'));
             },
       );
       await tester.pumpAndSettle();
@@ -490,7 +491,7 @@ void main() {
       await tester.pumpAndSettle();
       await pickLocalImageFromMenu(tester);
 
-      expect(checks, ['/tmp/deepin-jh7110.img']);
+      expect(checks, ['/tmp/deepin-jh7110.tar.xz']);
       final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
 
@@ -511,9 +512,10 @@ void main() {
       final first = Completer<FileCheckDto>();
       final second = Completer<FileCheckDto>();
       var checks = 0;
-      final scripted = ['/tmp/first.img', '/tmp/second.img'];
+      final scripted = ['/tmp/first.tar.xz', '/tmp/second.tar.xz'];
       initMockRustApi(
-        onCheckFile: (path, role) => (++checks == 1 ? first : second).future,
+        onCheckPackageFile: (path, via) =>
+            (++checks == 1 ? first : second).future,
       );
       SelectedDevice? confirmed;
 
@@ -538,14 +540,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       await pickLocalImageFromMenu(tester);
-      expect(find.text('first.img'), findsOneWidget);
+      expect(find.text('first.tar.xz'), findsOneWidget);
       final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
 
       await pickLocalImageFromMenu(tester);
-      expect(find.text('second.img'), findsOneWidget);
+      expect(find.text('second.tar.xz'), findsOneWidget);
 
-      second.complete(FileCheckDto.valid);
+      second.complete(MockRustLibApi.validFileCheck);
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
 
@@ -559,7 +561,7 @@ void main() {
 
       await tester.tap(confirmFinder);
       await tester.pumpAndSettle();
-      expect(confirmed?.localImagePath, '/tmp/second.img');
+      expect(confirmed?.localImagePath, '/tmp/second.tar.xz');
     },
   );
 
@@ -630,4 +632,217 @@ void main() {
 
     expect(confirmed?.model, 'visionfive-2');
   });
+
+  testWidgets(
+    'ISO flash method restricts picker to iso and hides custom image files',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      List<String>? pickedExtensions;
+      String? pickedTitle;
+
+      await pumpDeviceIdentifyContent(
+        tester,
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              pickedTitle = dialogTitle;
+              pickedExtensions = allowedExtensions;
+              return const Success(FilePicked('/tmp/deepin.iso'));
+            },
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'qemu-rv');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('QEMU RISC-V'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await openImageSourceMenu(tester);
+      expect(find.text('Select local ISO...'), findsOneWidget);
+      expect(find.text('Select local archive...'), findsNothing);
+      expect(find.text('Custom image files'), findsNothing);
+
+      await tester.tap(find.text('Select local ISO...'));
+      await tester.pumpAndSettle();
+      expect(pickedTitle, 'Select local ISO image');
+      expect(pickedExtensions, ['iso']);
+      expect(find.text('deepin.iso'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'custom image files mode supports split boot/root selection, preservation, restoration, and flash request',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final api = initMockRustApi();
+      final scripted = ['/tmp/my-boot.ext4', '/tmp/my-root.ext4'];
+      final pickedExtensions = <List<String>>[];
+      SelectedDevice? confirmed;
+
+      await pumpDeviceIdentifyContent(
+        tester,
+        onConfirm: (device) => confirmed = device,
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              pickedExtensions.add(allowedExtensions);
+              return Success(FilePicked(scripted.removeAt(0)));
+            },
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('EIC7700 EVB'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await openImageSourceMenu(tester);
+      await tester.tap(find.text('Custom image files'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Required files'), findsOneWidget);
+      expect(find.text('Boot Partition'), findsOneWidget);
+      expect(find.text('Root Partition'), findsOneWidget);
+      expect(find.text('Verify file checksums'), findsNothing);
+
+      final confirmFinder = find.widgetWithText(FilledButton, 'Confirm');
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+      await tester.ensureVisible(find.text('Select *.boot.ext4'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select *.boot.ext4'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+      await tester.ensureVisible(find.text('Select *.root.ext4'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select *.root.ext4'));
+      await tester.pumpAndSettle();
+
+      // Switch dd-boot-root -> fastboot: custom split files stay intact.
+      await tester.ensureVisible(find.text('Fastboot'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fastboot'));
+      await tester.pumpAndSettle();
+      expect(find.text('my-boot.ext4'), findsOneWidget);
+      expect(find.text('my-root.ext4'), findsOneWidget);
+
+      await tester.ensureVisible(confirmFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
+      await tester.tap(confirmFinder);
+      await tester.pumpAndSettle();
+
+      expect(pickedExtensions, [
+        ['ext4'],
+        ['ext4'],
+      ]);
+      expect(confirmed?.flashVia, 'fastboot');
+      expect(confirmed?.onlineImage, isNull);
+      expect(confirmed?.localImagePath, isNull);
+      expect(confirmed?.customImageFiles, {
+        ArtifactRoleDto.boot: '/tmp/my-boot.ext4',
+        ArtifactRoleDto.root: '/tmp/my-root.ext4',
+      });
+
+      // Verify RustInstallerCore builds source: null + files: [boot, root].
+      final container = ProviderContainer.test(
+        retry: noProviderRetry,
+        observers: const [AppProviderObserver()],
+      );
+      container.read(selectionProvider.notifier).selectDevice(confirmed!);
+      container
+          .read(selectionProvider.notifier)
+          .selectTarget(MockRustLibApi.defaultTargets[2]);
+      await container.read(flashProvider.notifier).startFlash();
+      expect(api.flashRequests, hasLength(1));
+      expect(api.flashRequests.single.source, isNull);
+      expect(
+        api.flashRequests.single.files.map((f) => (f.role, f.path)).toList(),
+        [
+          (ArtifactRoleDto.boot, '/tmp/my-boot.ext4'),
+          (ArtifactRoleDto.root, '/tmp/my-root.ext4'),
+        ],
+      );
+
+      // Re-opening restores custom image mode and files.
+      await pumpDeviceIdentifyContent(tester, container: container);
+      await tester.pumpAndSettle();
+      expect(find.text('Custom image files'), findsOneWidget);
+      expect(find.text('my-boot.ext4'), findsOneWidget);
+      expect(find.text('my-root.ext4'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'package check reports localized invalid content and re-validates on method switch',
+    (tester) async {
+      setDesktopWindowSize(tester);
+      final checkedVias = <FlashViaDto>[];
+      initMockRustApi(
+        onCheckPackageFile: (path, via) async {
+          checkedVias.add(via);
+          if (via == FlashViaDto.ddBootRoot) {
+            return FileCheckDto.invalidContent;
+          }
+          return MockRustLibApi.validFileCheck;
+        },
+      );
+
+      await pumpDeviceIdentifyContent(
+        tester,
+        locale: const Locale('zh'),
+        filePicker:
+            ({
+              String? dialogTitle,
+              required List<String> allowedExtensions,
+            }) async {
+              return const Success(FilePicked('/tmp/eic.tar.xz'));
+            },
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text('EIC7700 EVB'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await pickLocalImageFromMenu(tester, label: '选择本地镜像包...');
+      expect(find.text('文件内容与格式不符'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认'))
+            .onPressed,
+        isNull,
+      );
+
+      // Switching flash method triggers re-validation for the new method.
+      await tester.ensureVisible(find.text('Fastboot 刷写'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fastboot 刷写'));
+      await tester.pumpAndSettle();
+      expect(checkedVias, [FlashViaDto.ddBootRoot, FlashViaDto.fastboot]);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认'))
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
 }

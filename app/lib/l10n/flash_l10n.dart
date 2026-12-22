@@ -67,17 +67,22 @@ extension FlashViaDtoL10n on FlashViaDto {
   }
 }
 
-extension ExtraRoleDtoL10n on ExtraRoleDto {
+extension ArtifactRoleDtoL10n on ArtifactRoleDto {
   String label(AppLocalizations l10n) {
     return switch (this) {
-      ExtraRoleDto.loader => l10n.extraRoleLoaderLabel,
-      ExtraRoleDto.bootinfo => l10n.extraRoleBootinfoLabel,
-      ExtraRoleDto.fsbl => l10n.extraRoleFsblLabel,
-      ExtraRoleDto.env => l10n.extraRoleEnvLabel,
-      ExtraRoleDto.opensbi => l10n.extraRoleOpensbiLabel,
-      ExtraRoleDto.boot0 => l10n.extraRoleBoot0Label,
-      ExtraRoleDto.idbloader => l10n.extraRoleIdbloaderLabel,
-      ExtraRoleDto.uboot => l10n.extraRoleUbootLabel,
+      ArtifactRoleDto.loader => l10n.extraRoleLoaderLabel,
+      ArtifactRoleDto.bootinfo => l10n.extraRoleBootinfoLabel,
+      ArtifactRoleDto.fsbl => l10n.extraRoleFsblLabel,
+      ArtifactRoleDto.env => l10n.extraRoleEnvLabel,
+      ArtifactRoleDto.opensbi => l10n.extraRoleOpensbiLabel,
+      ArtifactRoleDto.boot0 => l10n.extraRoleBoot0Label,
+      ArtifactRoleDto.idbloader => l10n.extraRoleIdbloaderLabel,
+      ArtifactRoleDto.uboot => l10n.extraRoleUbootLabel,
+      ArtifactRoleDto.disk => l10n.artifactRoleDiskLabel,
+      ArtifactRoleDto.iso => l10n.artifactRoleIsoLabel,
+      ArtifactRoleDto.boot => l10n.artifactRoleBootLabel,
+      ArtifactRoleDto.efi => l10n.artifactRoleEfiLabel,
+      ArtifactRoleDto.root => l10n.artifactRoleRootLabel,
     };
   }
 }

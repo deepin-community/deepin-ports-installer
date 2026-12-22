@@ -469,7 +469,7 @@ void main() {
 
         // First tap: cancelled -> no error, menu closes without selecting local.
         await pickLocalImageFromMenu(tester);
-        expect(find.text('Select local image...'), findsNothing);
+        expect(find.text('Select local archive...'), findsNothing);
         expect(find.byType(SnackBar), findsNothing);
 
         // Second tap: Failure(FilePickError) -> shows SnackBar message.

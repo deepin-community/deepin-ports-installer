@@ -160,22 +160,27 @@ enum ImageInput {
 
 impl ImageInput {
     fn resolve(
-        needs_image: bool,
-        raw_source: &str,
+        needs_source_image: bool,
+        raw_source: Option<&str>,
+        via: Option<FlashVia>,
         filter: &ImageFilter<'_>,
     ) -> Result<Self, RunError> {
-        if !needs_image {
+        if !needs_source_image {
             return Ok(Self::None);
         }
 
+        let Some(raw_source) = raw_source else {
+            return Err(RunError::Failed("image source must not be empty".to_owned()));
+        };
+
         if Source::is_local_path(raw_source) {
             let path = PathBuf::from(raw_source);
-            let source = Source::resolve_local(path.clone(), filter).map_err(|e| fail(&e))?;
+            let source = Source::resolve_local(path.clone(), via, filter).map_err(|e| fail(&e))?;
             return Ok(Self::Local { path, source });
         }
 
         let index = crate::api::catalog::current_image_index().map_err(RunError::Failed)?;
-        let source = Source::resolve(&index, raw_source, filter).map_err(|e| fail(&e))?;
+        let source = Source::resolve(&index, raw_source, via, filter).map_err(|e| fail(&e))?;
         let cache_path = source.cache_path().map_err(|e| fail(&e))?;
         let needs_download = !cache_path.is_file();
 
@@ -250,27 +255,34 @@ impl FlashJob {
                 .filter(|s| !s.is_empty()),
         };
         let via = request.via.map(FlashVia::from);
-        let input = ImageInput::resolve(
-            via.is_none_or(FlashVia::needs_image),
-            &request.source,
-            &filter,
-        )?;
+        let files: Vec<(Role, PathBuf)> = request
+            .files
+            .into_iter()
+            .map(|file| (Role::from(file.role), PathBuf::from(file.path)))
+            .collect();
+        let trimmed_source = request
+            .source
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let has_custom_image_files = files.iter().any(|(role, _)| role.is_image());
+        if has_custom_image_files && trimmed_source.is_some() {
+            return Err(fail(&Error::ConflictingImageSource));
+        }
+        let needs_source_image =
+            via.is_none_or(FlashVia::needs_image) && !has_custom_image_files;
+        let input = ImageInput::resolve(needs_source_image, trimmed_source, via, &filter)?;
 
         let sector_size = request
             .sector_size
             .map(SectorSize::try_from)
             .transpose()
             .map_err(|e| RunError::Failed(e.to_string()))?;
-        let extras: Vec<(Role, PathBuf)> = request
-            .extras
-            .into_iter()
-            .map(|extra| (Role::from(extra.role), PathBuf::from(extra.path)))
-            .collect();
         let target = PathBuf::from(request.target);
 
         let preconditions = PlanRequest {
             source: input.source(),
-            extras: &extras,
+            files: &files,
             via,
             target: &target,
             sector_size,
@@ -529,17 +541,16 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn run_stops_cleanly_and_emits_cancelled() {
         let dir = TempDir::new("cancel");
-        let img = dir.join("disk.img");
-        std::fs::write(&img, b"payload").unwrap();
+        let archive = crate::testutils::write_tar(&dir, "disk.tar", &[("disk.img", b"payload")]);
 
         let request = FlashRequestDto {
-            source: img.to_string_lossy().into_owned(),
+            source: Some(archive.to_string_lossy().into_owned()),
             target: dir.join("target.bin").to_string_lossy().into_owned(),
             arch: None,
             variant: None,
             date: None,
             via: None,
-            extras: Vec::new(),
+            files: Vec::new(),
             sector_size: None,
             skip_verify: false,
         };
@@ -561,6 +572,81 @@ mod tests {
             vec![FlashPhaseDto::Preparing, FlashPhaseDto::Cancelled]
         );
         assert!(!control.cancel());
+    }
+
+    #[test]
+    fn builds_jobs_for_custom_split_files_and_rejects_conflicts() {
+        use crate::api::catalog::{ArtifactRoleDto, FlashViaDto};
+        use crate::api::flash::FlashFileDto;
+
+        let dir = TempDir::new("custom");
+        let mut ext4 = vec![0u8; 0x43A];
+        ext4[0x438..0x43A].copy_from_slice(&[0x53, 0xEF]);
+        let boot = dir.join("boot.ext4");
+        let root = dir.join("root.ext4");
+        std::fs::write(&boot, &ext4).unwrap();
+        std::fs::write(&root, &ext4).unwrap();
+
+        let split_job = FlashJob::from_request(FlashRequestDto {
+            source: None,
+            target: dir.join("target.bin").to_string_lossy().into_owned(),
+            arch: None,
+            variant: None,
+            date: None,
+            via: Some(FlashViaDto::DdBootRoot),
+            files: vec![
+                FlashFileDto {
+                    role: ArtifactRoleDto::Boot,
+                    path: boot.to_string_lossy().into_owned(),
+                },
+                FlashFileDto {
+                    role: ArtifactRoleDto::Root,
+                    path: root.to_string_lossy().into_owned(),
+                },
+            ],
+            sector_size: Some(4096),
+            skip_verify: false,
+        })
+        .unwrap();
+        assert!(matches!(split_job.input, ImageInput::None));
+        assert!(!split_job.preconditions.needs_prepare());
+
+        let conflict = FlashJob::from_request(FlashRequestDto {
+            source: Some("eic7700-evb".to_owned()),
+            target: dir.join("target.bin").to_string_lossy().into_owned(),
+            arch: None,
+            variant: None,
+            date: None,
+            via: Some(FlashViaDto::DdBootRoot),
+            files: vec![FlashFileDto {
+                role: ArtifactRoleDto::Boot,
+                path: boot.to_string_lossy().into_owned(),
+            }],
+            sector_size: None,
+            skip_verify: false,
+        });
+        assert!(
+            matches!(conflict, Err(RunError::Failed(msg)) if msg.contains("cannot combine"))
+        );
+
+        let loader = dir.join("spl.bin");
+        std::fs::write(&loader, b"spl").unwrap();
+        let loader_job = FlashJob::from_request(FlashRequestDto {
+            source: None,
+            target: "/dev/bus/usb/001/005".to_owned(),
+            arch: None,
+            variant: None,
+            date: None,
+            via: Some(FlashViaDto::RkLoader),
+            files: vec![FlashFileDto {
+                role: ArtifactRoleDto::Loader,
+                path: loader.to_string_lossy().into_owned(),
+            }],
+            sector_size: None,
+            skip_verify: false,
+        })
+        .unwrap();
+        assert!(matches!(loader_job.input, ImageInput::None));
     }
 
     #[tokio::test(flavor = "current_thread")]

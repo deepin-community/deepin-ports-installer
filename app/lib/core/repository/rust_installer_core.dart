@@ -16,17 +16,6 @@ import 'package:result_dart/result_dart.dart';
 
 /// Backend repository backed by `crates/shared` via `flutter_rust_bridge`.
 class const RustInstallerCore() {
-  static const _slugToExtraRole = <String, ExtraRoleDto>{
-    'loader': ExtraRoleDto.loader,
-    'bootinfo': ExtraRoleDto.bootinfo,
-    'fsbl': ExtraRoleDto.fsbl,
-    'env': ExtraRoleDto.env,
-    'opensbi': ExtraRoleDto.opensbi,
-    'boot0': ExtraRoleDto.boot0,
-    'idbloader': ExtraRoleDto.idbloader,
-    'uboot': ExtraRoleDto.uboot,
-  };
-
   AsyncAppResult<ManifestStatusDto> ensureManifest() {
     return _runBridgeCall(
       rust_catalog.ensureManifest,
@@ -43,11 +32,23 @@ class const RustInstallerCore() {
 
   List<DeviceGroupDto> listDeviceGroups() => rust_catalog.listDeviceGroups();
 
-  List<String> imageFileExtensions() => rust_validation.imageFileExtensions();
-
-  AsyncAppResult<FileCheckDto> checkFile(String path, {ExtraRoleDto? role}) {
+  AsyncAppResult<FileCheckDto> checkPackageFile(
+    String path, {
+    required FlashViaDto via,
+  }) {
     return _runBridgeCall(
-      () => rust_validation.checkFile(path: path, role: role),
+      () => rust_validation.checkPackageFile(path: path, via: via),
+      mapError: (msg, err, st) =>
+          FileValidationError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<FileCheckDto> checkRoleFile(
+    String path, {
+    required ArtifactRoleDto role,
+  }) {
+    return _runBridgeCall(
+      () => rust_validation.checkRoleFile(path: path, role: role),
       mapError: (msg, err, st) =>
           FileValidationError(msg, cause: err, stackTrace: st),
     );
@@ -155,31 +156,36 @@ class const RustInstallerCore() {
       );
     }
 
-    final extras = <rust_flash.FlashExtraDto>[];
-    for (final entry in device.extraFiles.entries) {
-      final role = _slugToExtraRole[entry.key];
-      if (role == null) {
-        throw FlashError('Unknown extra file role: ${entry.key}');
-      }
-      extras.add(rust_flash.FlashExtraDto(role: role, path: entry.value));
-    }
+    final hasCustomImageFiles =
+        method.needsImage && device.customImageFiles.isNotEmpty;
+    final files = <rust_flash.FlashFileDto>[
+      if (hasCustomImageFiles)
+        for (final entry in device.customImageFiles.entries)
+          rust_flash.FlashFileDto(role: entry.key, path: entry.value),
+      for (final entry in device.extraFiles.entries)
+        rust_flash.FlashFileDto(role: entry.key, path: entry.value),
+    ];
 
     final localPath = device.localImagePath;
-    final isLocal =
-        method.needsImage && localPath != null && localPath.isNotEmpty;
+    final isLocalPackage =
+        method.needsImage &&
+        !hasCustomImageFiles &&
+        localPath != null &&
+        localPath.isNotEmpty;
+    final isOnline = method.needsImage && !hasCustomImageFiles && !isLocalPackage;
 
     return rust_flash.FlashRequestDto(
-      source: isLocal ? localPath : device.model,
+      source: isOnline ? device.model : (isLocalPackage ? localPath : null),
       target: target.id,
-      arch: isLocal ? null : device.group.arch,
-      variant: isLocal ? null : device.onlineImage?.variant,
-      date: isLocal ? null : device.onlineImage?.date,
+      arch: isOnline ? device.group.arch : null,
+      variant: isOnline ? device.onlineImage?.variant : null,
+      date: isOnline ? device.onlineImage?.date : null,
       via: method.via,
-      extras: extras,
+      files: files,
       sectorSize: method.supportsSectorSize
           ? BigInt.from(device.sectorSize)
           : null,
-      skipVerify: !isLocal && !device.verifyFiles,
+      skipVerify: isOnline && !device.verifyFiles,
     );
   }
 

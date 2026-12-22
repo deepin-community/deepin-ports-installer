@@ -15,10 +15,12 @@ class const ImageSourceMenu({
   required final Animation<double> menuCurve,
   required final AsyncValue<List<ImageDto>> asyncImages,
   required final ImageDto? effectiveImage,
-  required final bool useLocalImage,
+  required final ImageSourceMode sourceMode,
+  required final bool supportsCustomFiles,
   required final VoidCallback onClose,
   required final ValueChanged<ImageDto> onSelectOnlineImage,
   required final VoidCallback onPickLocalImage,
+  required final VoidCallback onSelectCustomFiles,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -44,6 +46,10 @@ class const ImageSourceMenu({
     final images = asyncImages.asData?.value ?? const <ImageDto>[];
     final hasOnlineItems = images.isNotEmpty;
     final onlineRowCount = hasOnlineItems ? images.length : 1;
+    final extraActionCount = supportsCustomFiles ? 2 : 1;
+    final localLabel = supportsCustomFiles
+        ? l10n.selectLocalArchiveOption
+        : l10n.selectLocalIsoOption;
 
     final menu = Material(
       color: palette.canvas,
@@ -63,17 +69,29 @@ class const ImageSourceMenu({
         child: ListView.separated(
           padding: EdgeInsets.zero,
           shrinkWrap: true,
-          itemCount: onlineRowCount + 1,
+          itemCount: onlineRowCount + extraActionCount,
           separatorBuilder: (_, _) =>
               Divider(height: 1, thickness: 1, color: palette.border),
           itemBuilder: (_, index) {
             if (index == onlineRowCount) {
-              return _LocalImageOptionRow(
-                label: l10n.selectLocalImagePlaceholder,
-                isSelected: useLocalImage,
+              return _ActionOptionRow(
+                icon: Icons.insert_drive_file_outlined,
+                label: localLabel,
+                isSelected: sourceMode == ImageSourceMode.localPackage,
                 onTap: () {
                   onClose();
                   onPickLocalImage();
+                },
+              );
+            }
+            if (supportsCustomFiles && index == onlineRowCount + 1) {
+              return _ActionOptionRow(
+                icon: Icons.tune_rounded,
+                label: l10n.customImageFilesOption,
+                isSelected: sourceMode == ImageSourceMode.customFiles,
+                onTap: () {
+                  onSelectCustomFiles();
+                  onClose();
                 },
               );
             }
@@ -85,7 +103,8 @@ class const ImageSourceMenu({
             }
 
             final image = images[index];
-            final isSelected = !useLocalImage && image == effectiveImage;
+            final isSelected =
+                sourceMode == ImageSourceMode.online && image == effectiveImage;
             return _ImageOptionRow(
               image: image,
               isSelected: isSelected,
@@ -183,7 +202,8 @@ class const _OverlayStatusRow({required final Widget child})
   }
 }
 
-class const _LocalImageOptionRow({
+class const _ActionOptionRow({
+  required final IconData icon,
   required final String label,
   required final bool isSelected,
   required final VoidCallback onTap,
@@ -202,7 +222,7 @@ class const _LocalImageOptionRow({
           child: Row(
             children: [
               Icon(
-                Icons.insert_drive_file_outlined,
+                icon,
                 size: 16,
                 color: isSelected ? palette.primaryText : palette.textMuted,
               ),

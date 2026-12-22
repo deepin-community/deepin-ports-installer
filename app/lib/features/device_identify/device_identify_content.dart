@@ -26,21 +26,23 @@ class _DeviceIdentifyContentState()
   DeviceGroupDto? _selectedGroup;
   String? _selectedModel;
   String? _selectedFlashVia;
-  bool _useLocalImage = false;
+  ImageSourceMode _sourceMode = ImageSourceMode.online;
   ImageDto? _selectedOnlineImage;
   String? _localImagePath;
   int _sectorSize = defaultSectorSize;
   bool _verifyFiles = true;
-  final Map<String, Map<String, String>> _extraFilesByVia = {};
+  final Map<ArtifactRoleDto, String> _customImageFiles = {};
+  final Map<String, Map<ArtifactRoleDto, String>> _extraFilesByVia = {};
   bool _isPickingFile = false;
   late final FileCheckController _fileChecks;
 
   @override
   void initState() {
     super.initState();
+    final core = ref.read(installerCoreProvider);
     _fileChecks = FileCheckController(
-      checkFile: (path, {role}) =>
-          ref.read(installerCoreProvider).checkFile(path, role: role),
+      checkPackageFile: core.checkPackageFile,
+      checkRoleFile: core.checkRoleFile,
       onChanged: () {
         if (mounted) setState(() {});
       },
@@ -59,12 +61,18 @@ class _DeviceIdentifyContentState()
     _selectedOnlineImage = initial.onlineImage;
     _sectorSize = initial.sectorSize;
     _verifyFiles = initial.verifyFiles;
-    if (initial.localImagePath != null && initial.localImagePath!.isNotEmpty) {
-      _useLocalImage = true;
+    if (initial.customImageFiles.isNotEmpty) {
+      _sourceMode = ImageSourceMode.customFiles;
+      _customImageFiles.addAll(initial.customImageFiles);
+    } else if (initial.localImagePath != null &&
+        initial.localImagePath!.isNotEmpty) {
+      _sourceMode = ImageSourceMode.localPackage;
       _localImagePath = initial.localImagePath;
     }
     if (via != null && initial.extraFiles.isNotEmpty) {
-      _extraFilesByVia[via] = Map<String, String>.from(initial.extraFiles);
+      _extraFilesByVia[via] = Map<ArtifactRoleDto, String>.from(
+        initial.extraFiles,
+      );
     }
     _startRestoredChecks();
   }
@@ -78,7 +86,7 @@ class _DeviceIdentifyContentState()
   FlashMethodDto? get _activeMethod =>
       _selectedGroup?.resolveFlashMethod(_selectedFlashVia);
 
-  Map<String, String> get _currentExtraFiles {
+  Map<ArtifactRoleDto, String> get _currentExtraFiles {
     final method = _activeMethod;
     if (method == null) return const {};
     return _extraFilesByVia[method.id] ?? const {};
@@ -86,30 +94,65 @@ class _DeviceIdentifyContentState()
 
   bool get _hasMissingLocalImage {
     final method = _activeMethod;
-    if (method == null || !method.needsImage || !_useLocalImage) return false;
+    if (method == null ||
+        !method.needsImage ||
+        _sourceMode != ImageSourceMode.localPackage) {
+      return false;
+    }
     return _localImagePath == null || _localImagePath!.isEmpty;
+  }
+
+  bool get _hasMissingCustomImageFiles {
+    final method = _activeMethod;
+    if (method == null ||
+        !method.supportsCustomFiles ||
+        _sourceMode != ImageSourceMode.customFiles) {
+      return false;
+    }
+    return method.imageFiles.any(
+      (file) => (_customImageFiles[file.role] ?? '').isEmpty,
+    );
   }
 
   bool get _hasMissingExtraFiles {
     final method = _activeMethod;
     if (method == null) return false;
     final extras = _currentExtraFiles;
-    return method.extras.any((extra) => (extras[extra.slug] ?? '').isEmpty);
+    return method.extras.any((extra) => (extras[extra.role] ?? '').isEmpty);
+  }
+
+  void _checkCustomImageFiles(FlashMethodDto method) {
+    if (!method.supportsCustomFiles ||
+        _sourceMode != ImageSourceMode.customFiles) {
+      return;
+    }
+    for (final file in method.imageFiles) {
+      final filePath = _customImageFiles[file.role];
+      if (filePath != null && filePath.isNotEmpty) {
+        _fileChecks.checkCustomImage(file.role, filePath);
+      }
+    }
   }
 
   void _startRestoredChecks() {
-    final path = _localImagePath;
-    if (path != null && path.isNotEmpty) {
-      _fileChecks.checkImage(path);
-    }
-
     final method = _activeMethod;
     if (method == null) return;
+
+    final path = _localImagePath;
+    if (method.needsImage &&
+        _sourceMode == ImageSourceMode.localPackage &&
+        path != null &&
+        path.isNotEmpty) {
+      _fileChecks.checkPackage(path, method.via);
+    }
+
+    _checkCustomImageFiles(method);
+
     final files = _currentExtraFiles;
     for (final extra in method.extras) {
-      final extraPath = files[extra.slug];
+      final extraPath = files[extra.role];
       if (extraPath == null || extraPath.isEmpty) continue;
-      _fileChecks.checkExtra(method.id, extra.slug, extraPath, extra.role);
+      _fileChecks.checkExtra(method.id, extra.role, extraPath);
     }
   }
 
@@ -126,7 +169,11 @@ class _DeviceIdentifyContentState()
 
   bool _hasMissingOnlineImage(AsyncValue<List<ImageDto>>? asyncImages) {
     final method = _activeMethod;
-    if (method == null || !method.needsImage || _useLocalImage) return false;
+    if (method == null ||
+        !method.needsImage ||
+        _sourceMode != ImageSourceMode.online) {
+      return false;
+    }
     return _resolveOnlineImage(asyncImages) == null;
   }
 
@@ -137,10 +184,12 @@ class _DeviceIdentifyContentState()
     if (_selectedGroup == null || _selectedModel == null) return false;
     return !_isPickingFile &&
         !_hasMissingLocalImage &&
+        !_hasMissingCustomImageFiles &&
         !_hasMissingOnlineImage(asyncImages) &&
         !_hasMissingExtraFiles &&
         !validation.checking &&
         validation.localImageIssue == null &&
+        validation.customImageIssues.isEmpty &&
         validation.extraIssues.isEmpty;
   }
 
@@ -161,11 +210,12 @@ class _DeviceIdentifyContentState()
       _selectedFlashVia = group.flashMethods.isNotEmpty
           ? group.flashMethods.first.id
           : null;
-      _useLocalImage = false;
+      _sourceMode = ImageSourceMode.online;
       _selectedOnlineImage = null;
       _localImagePath = null;
       _sectorSize = defaultSectorSize;
       _verifyFiles = true;
+      _customImageFiles.clear();
       _extraFilesByVia.clear();
       _fileChecks.clearAll();
     });
@@ -175,6 +225,22 @@ class _DeviceIdentifyContentState()
     if (_selectedFlashVia == methodId) return;
     setState(() {
       _selectedFlashVia = methodId;
+      final method = _activeMethod;
+      if (method == null) return;
+
+      if (!method.supportsCustomFiles &&
+          _sourceMode == ImageSourceMode.customFiles) {
+        _sourceMode = ImageSourceMode.online;
+      }
+
+      if (method.needsImage &&
+          _sourceMode == ImageSourceMode.localPackage &&
+          _localImagePath != null &&
+          _localImagePath!.isNotEmpty) {
+        _fileChecks.checkPackage(_localImagePath!, method.via);
+      }
+
+      _checkCustomImageFiles(method);
     });
   }
 
@@ -219,18 +285,50 @@ class _DeviceIdentifyContentState()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _onLocalImagePicked(String path) {
+  void _onLocalImagePicked(FlashMethodDto method, String path) {
     _localImagePath = path;
-    _useLocalImage = true;
-    _fileChecks.checkImage(path);
+    _sourceMode = ImageSourceMode.localPackage;
+    _fileChecks.checkPackage(path, method.via);
+  }
+
+  void _selectCustomImageMode() {
+    final method = _activeMethod;
+    if (method == null || !method.supportsCustomFiles) return;
+    setState(() {
+      _sourceMode = ImageSourceMode.customFiles;
+      _checkCustomImageFiles(method);
+    });
+  }
+
+  Future<void> _pickCustomImageFile(FileRequirementDto file) {
+    final l10n = context.l10n;
+    final dialogTitle = l10n.selectFileDialogTitle(
+      file.role.label(l10n),
+      file.hint,
+    );
+    return _runFilePick(
+      dialogTitle: dialogTitle,
+      allowedExtensions: file.allowedExtensions,
+      onPicked: (path) {
+        _customImageFiles[file.role] = path;
+        _fileChecks.checkCustomImage(file.role, path);
+      },
+    );
+  }
+
+  void _clearCustomImageFile(FileRequirementDto file) {
+    setState(() {
+      _customImageFiles.remove(file.role);
+      _fileChecks.clearCustomImage(file.role);
+    });
   }
 
   Future<void> _pickExtraFile(
     FlashMethodDto method,
-    ExtraRequirementDto extra,
+    FileRequirementDto extra,
   ) {
     final l10n = context.l10n;
-    final dialogTitle = l10n.selectExtraFileDialogTitle(
+    final dialogTitle = l10n.selectFileDialogTitle(
       extra.role.label(l10n),
       extra.hint,
     );
@@ -238,16 +336,16 @@ class _DeviceIdentifyContentState()
       dialogTitle: dialogTitle,
       allowedExtensions: extra.allowedExtensions,
       onPicked: (path) {
-        _extraFilesByVia.putIfAbsent(method.id, () => {})[extra.slug] = path;
-        _fileChecks.checkExtra(method.id, extra.slug, path, extra.role);
+        _extraFilesByVia.putIfAbsent(method.id, () => {})[extra.role] = path;
+        _fileChecks.checkExtra(method.id, extra.role, path);
       },
     );
   }
 
-  void _clearExtraFile(FlashMethodDto method, ExtraRequirementDto extra) {
+  void _clearExtraFile(FlashMethodDto method, FileRequirementDto extra) {
     setState(() {
-      _extraFilesByVia[method.id]?.remove(extra.slug);
-      _fileChecks.clearExtra(method.id, extra.slug);
+      _extraFilesByVia[method.id]?.remove(extra.role);
+      _fileChecks.clearExtra(method.id, extra.role);
     });
   }
 
@@ -259,10 +357,16 @@ class _DeviceIdentifyContentState()
   }
 
   Future<void> _pickLocalImage() {
+    final method = _activeMethod;
+    if (method == null || !method.needsImage) return Future.value();
+    final l10n = context.l10n;
+    final dialogTitle = method.supportsCustomFiles
+        ? l10n.selectLocalArchiveDialogTitle
+        : l10n.selectLocalIsoDialogTitle;
     return _runFilePick(
-      dialogTitle: context.l10n.selectLocalImageDialogTitle,
-      allowedExtensions: ref.read(imageFileExtensionsProvider),
-      onPicked: _onLocalImagePicked,
+      dialogTitle: dialogTitle,
+      allowedExtensions: method.packageExtensions,
+      onPicked: (path) => _onLocalImagePicked(method, path),
     );
   }
 
@@ -289,15 +393,28 @@ class _DeviceIdentifyContentState()
 
     final method = _activeMethod;
     final map = _currentExtraFiles;
-    final extras = <String, String>{
+    final extras = <ArtifactRoleDto, String>{
       if (method != null)
         for (final extra in method.extras)
-          if (map[extra.slug] case final path? when path.isNotEmpty)
-            extra.slug: path,
+          if (map[extra.role] case final path? when path.isNotEmpty)
+            extra.role: path,
     };
 
     final needsImage = method != null && method.needsImage;
-    final isOnlineImage = needsImage && !_useLocalImage;
+    final isOnlineImage = needsImage && _sourceMode == ImageSourceMode.online;
+    final isLocalPackage =
+        needsImage && _sourceMode == ImageSourceMode.localPackage;
+    final isCustomFiles =
+        method != null &&
+        method.supportsCustomFiles &&
+        _sourceMode == ImageSourceMode.customFiles;
+    final customImageFiles = <ArtifactRoleDto, String>{
+      if (isCustomFiles)
+        for (final file in method.imageFiles)
+          if (_customImageFiles[file.role] case final path?
+              when path.isNotEmpty)
+            file.role: path,
+    };
     final supportsSectorSize = method != null && method.supportsSectorSize;
 
     widget.onConfirm(
@@ -306,8 +423,11 @@ class _DeviceIdentifyContentState()
         model: model,
         flashVia: method?.id,
         onlineImage: isOnlineImage ? _resolveOnlineImage(asyncImages) : null,
-        localImagePath: needsImage && _useLocalImage ? _localImagePath : null,
-        extraFiles: Map<String, String>.unmodifiable(extras),
+        localImagePath: isLocalPackage ? _localImagePath : null,
+        customImageFiles: Map<ArtifactRoleDto, String>.unmodifiable(
+          customImageFiles,
+        ),
+        extraFiles: Map<ArtifactRoleDto, String>.unmodifiable(extras),
         sectorSize: supportsSectorSize ? _sectorSize : defaultSectorSize,
         verifyFiles: isOnlineImage ? _verifyFiles : true,
       ),
@@ -343,8 +463,9 @@ class _DeviceIdentifyContentState()
                   : null;
               final validation = _fileChecks.validate(
                 method: activeMethod,
-                useLocalImage: _useLocalImage,
+                sourceMode: _sourceMode,
                 localImagePath: _localImagePath,
+                customImageFiles: _customImageFiles,
                 extraFiles: _currentExtraFiles,
               );
               return DeviceOptionsPane(
@@ -352,11 +473,13 @@ class _DeviceIdentifyContentState()
                 methods:
                     _selectedGroup?.flashMethods ?? const <FlashMethodDto>[],
                 activeMethod: activeMethod,
-                useLocalImage: _useLocalImage,
+                sourceMode: _sourceMode,
                 asyncImages: asyncImages,
                 selectedOnlineImage: _resolveOnlineImage(asyncImages),
                 localImagePath: _localImagePath,
                 localImageIssue: validation.localImageIssue,
+                customImageFiles: _customImageFiles,
+                customImageIssues: validation.customImageIssues,
                 sectorSize: _sectorSize,
                 verifyFiles: _verifyFiles,
                 extraFiles: _currentExtraFiles,
@@ -366,7 +489,7 @@ class _DeviceIdentifyContentState()
                 onSelectOnlineImage: (image) {
                   setState(() {
                     _selectedOnlineImage = image;
-                    _useLocalImage = false;
+                    _sourceMode = ImageSourceMode.online;
                   });
                 },
                 onRetryImages: () {
@@ -383,6 +506,9 @@ class _DeviceIdentifyContentState()
                 },
                 onPickLocalImage: _pickLocalImage,
                 onClearLocalImage: _clearLocalImage,
+                onSelectCustomFiles: _selectCustomImageMode,
+                onPickCustomImageFile: _pickCustomImageFile,
+                onClearCustomImageFile: _clearCustomImageFile,
                 onPickExtraFile: (role) {
                   if (activeMethod != null) {
                     _pickExtraFile(activeMethod, role);

@@ -137,11 +137,11 @@ void main() {
               String? dialogTitle,
               required List<String> allowedExtensions,
             }) async {
-              final isLocalImage = dialogTitle == 'Select local image file';
+              final isLocalImage = dialogTitle == 'Select local image archive';
               return Success(
                 FilePicked(
                   isLocalImage
-                      ? '/tmp/local.img'
+                      ? '/tmp/local.tar.xz'
                       : '/tmp/rk35XX_spl_loader.bin',
                 ),
               );
@@ -166,7 +166,7 @@ void main() {
       // Switch to a local file and back to the preserved online version.
       await pickLocalImageFromMenu(tester);
       expect(find.text('23 预览版'), findsNothing);
-      expect(find.text('local.img'), findsOneWidget);
+      expect(find.text('local.tar.xz'), findsOneWidget);
 
       await openImageSourceMenu(tester);
       await tester.tap(find.text('23 预览版'));
@@ -257,7 +257,7 @@ void main() {
               String? dialogTitle,
               required List<String> allowedExtensions,
             }) async {
-              return const Success(FilePicked('/tmp/fallback.img'));
+              return const Success(FilePicked('/tmp/fallback.tar.xz'));
             },
       );
       await tester.pumpAndSettle();

@@ -216,12 +216,7 @@ impl Inputs {
     fn detect_artifacts(&self) -> Result<Vec<Artifact>, Error> {
         let mut artifacts = Vec::new();
         for path in &self.files {
-            let role = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .and_then(Role::from_file_name);
-
-            let Some(role) = role else {
+            let Some(role) = Role::from_path(path) else {
                 continue;
             };
 

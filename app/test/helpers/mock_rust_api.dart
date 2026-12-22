@@ -72,8 +72,10 @@ MockRustLibApi initMockRustApi({
   Future<ManifestStatusDto> Function()? onEnsureManifest,
   Future<ManifestStatusDto> Function()? onRefreshManifest,
   List<DeviceGroupDto> Function()? onListDeviceGroups,
-  List<String> Function()? onImageFileExtensions,
-  Future<FileCheckDto> Function(String path, ExtraRoleDto? role)? onCheckFile,
+  Future<FileCheckDto> Function(String path, FlashViaDto via)?
+  onCheckPackageFile,
+  Future<FileCheckDto> Function(String path, ArtifactRoleDto role)?
+  onCheckRoleFile,
   Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)? onListImages,
   Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
@@ -90,7 +92,8 @@ MockRustLibApi initMockRustApi({
     onEnsureManifest: onEnsureManifest,
     onRefreshManifest: onRefreshManifest,
     onListDeviceGroups: onListDeviceGroups,
-    onCheckFile: onCheckFile,
+    onCheckPackageFile: onCheckPackageFile,
+    onCheckRoleFile: onCheckRoleFile,
     onListImages: onListImages,
     onListTargets: onListTargets,
     onFlash: onFlash,
@@ -115,9 +118,10 @@ class MockRustLibApi({
   final Future<ManifestStatusDto> Function()? onEnsureManifest,
   final Future<ManifestStatusDto> Function()? onRefreshManifest,
   final List<DeviceGroupDto> Function()? onListDeviceGroups,
-  final List<String> Function()? onImageFileExtensions,
-  final Future<FileCheckDto> Function(String path, ExtraRoleDto? role)?
-  onCheckFile,
+  final Future<FileCheckDto> Function(String path, FlashViaDto via)?
+  onCheckPackageFile,
+  final Future<FileCheckDto> Function(String path, ArtifactRoleDto role)?
+  onCheckRoleFile,
   final Future<List<ImageDto>> Function(DeviceArchDto arch, String soc)?
   onListImages,
   final Future<List<TargetDeviceDto>> Function()? onListTargets,
@@ -138,6 +142,42 @@ class MockRustLibApi({
   int resetCacheDirCalls = 0;
   int clearCacheCalls = 0;
 
+  static const FileCheckDto validFileCheck = FileCheckDto.valid;
+
+  static const FileCheckDto unsupportedFileCheck =
+      FileCheckDto.unsupportedFormat;
+
+  static const List<String> defaultArchiveExtensions = [
+    'tar.xz',
+    'tar.gz',
+    'txz',
+    'tgz',
+    'tar',
+  ];
+
+  static const List<String> defaultIsoExtensions = ['iso'];
+
+  static const _diskReq = FileRequirementDto(
+    role: ArtifactRoleDto.disk,
+    hint: '*.img',
+    allowedExtensions: ['img'],
+  );
+  static const _isoReq = FileRequirementDto(
+    role: ArtifactRoleDto.iso,
+    hint: '*.iso',
+    allowedExtensions: ['iso'],
+  );
+  static const _bootReq = FileRequirementDto(
+    role: ArtifactRoleDto.boot,
+    hint: '*.boot.ext4',
+    allowedExtensions: ['ext4'],
+  );
+  static const _rootReq = FileRequirementDto(
+    role: ArtifactRoleDto.root,
+    hint: '*.root.ext4',
+    allowedExtensions: ['ext4'],
+  );
+
   static final CacheInfoDto defaultCacheInfo = CacheInfoDto(
     cacheDir: '/home/tester/.cache/deepin-ports-installer',
     defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
@@ -152,6 +192,20 @@ class MockRustLibApi({
     id: 'dd-whole',
     targetKind: TargetKindDto.block,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_diskReq],
+    extras: [],
+    supportsSectorSize: false,
+  );
+  static const _isoWrite = FlashMethodDto(
+    via: FlashViaDto.isoWrite,
+    id: 'iso-write',
+    targetKind: TargetKindDto.block,
+    needsImage: true,
+    supportsCustomFiles: false,
+    packageExtensions: defaultIsoExtensions,
+    imageFiles: [_isoReq],
     extras: [],
     supportsSectorSize: false,
   );
@@ -160,6 +214,9 @@ class MockRustLibApi({
     id: 'dd-boot-root',
     targetKind: TargetKindDto.block,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_bootReq, _rootReq],
     extras: [],
     supportsSectorSize: true,
   );
@@ -168,6 +225,9 @@ class MockRustLibApi({
     id: 'dd-root',
     targetKind: TargetKindDto.block,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_rootReq],
     extras: [],
     supportsSectorSize: true,
   );
@@ -176,6 +236,9 @@ class MockRustLibApi({
     id: 'dd-th1520',
     targetKind: TargetKindDto.block,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_bootReq, _rootReq],
     extras: [],
     supportsSectorSize: true,
   );
@@ -184,16 +247,17 @@ class MockRustLibApi({
     id: 'dd-a733',
     targetKind: TargetKindDto.block,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_rootReq],
     extras: [
-      ExtraRequirementDto(
-        role: ExtraRoleDto.boot0,
-        slug: 'boot0',
+      FileRequirementDto(
+        role: ArtifactRoleDto.boot0,
         hint: 'boot0_sdcard.bin',
         allowedExtensions: ['bin'],
       ),
-      ExtraRequirementDto(
-        role: ExtraRoleDto.uboot,
-        slug: 'uboot',
+      FileRequirementDto(
+        role: ArtifactRoleDto.uboot,
         hint: 'u-boot.bin',
         allowedExtensions: ['bin', 'itb'],
       ),
@@ -205,6 +269,9 @@ class MockRustLibApi({
     id: 'fastboot',
     targetKind: TargetKindDto.fastboot,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_bootReq, _rootReq],
     extras: [],
     supportsSectorSize: false,
   );
@@ -213,10 +280,12 @@ class MockRustLibApi({
     id: 'fastboot-th1520',
     targetKind: TargetKindDto.fastboot,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_bootReq, _rootReq],
     extras: [
-      ExtraRequirementDto(
-        role: ExtraRoleDto.uboot,
-        slug: 'uboot',
+      FileRequirementDto(
+        role: ArtifactRoleDto.uboot,
         hint: 'u-boot-with-spl.bin',
         allowedExtensions: ['bin', 'itb'],
       ),
@@ -228,34 +297,32 @@ class MockRustLibApi({
     id: 'fastboot-spacemit',
     targetKind: TargetKindDto.fastboot,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_bootReq, _rootReq],
     extras: [
-      ExtraRequirementDto(
-        role: ExtraRoleDto.bootinfo,
-        slug: 'bootinfo',
+      FileRequirementDto(
+        role: ArtifactRoleDto.bootinfo,
         hint: 'bootinfo_spinor.bin',
         allowedExtensions: ['bin'],
       ),
-      ExtraRequirementDto(
-        role: ExtraRoleDto.fsbl,
-        slug: 'fsbl',
+      FileRequirementDto(
+        role: ArtifactRoleDto.fsbl,
         hint: 'FSBL.bin',
         allowedExtensions: ['bin'],
       ),
-      ExtraRequirementDto(
-        role: ExtraRoleDto.env,
-        slug: 'env',
+      FileRequirementDto(
+        role: ArtifactRoleDto.env,
         hint: 'env.bin',
         allowedExtensions: ['bin'],
       ),
-      ExtraRequirementDto(
-        role: ExtraRoleDto.opensbi,
-        slug: 'opensbi',
+      FileRequirementDto(
+        role: ArtifactRoleDto.opensbi,
         hint: 'fw_dynamic.itb',
         allowedExtensions: ['itb'],
       ),
-      ExtraRequirementDto(
-        role: ExtraRoleDto.uboot,
-        slug: 'uboot',
+      FileRequirementDto(
+        role: ArtifactRoleDto.uboot,
         hint: 'u-boot.itb',
         allowedExtensions: ['bin', 'itb'],
       ),
@@ -267,6 +334,9 @@ class MockRustLibApi({
     id: 'rk-root',
     targetKind: TargetKindDto.rockusb,
     needsImage: true,
+    supportsCustomFiles: true,
+    packageExtensions: defaultArchiveExtensions,
+    imageFiles: [_rootReq],
     extras: [],
     supportsSectorSize: false,
   );
@@ -275,10 +345,12 @@ class MockRustLibApi({
     id: 'rk-loader',
     targetKind: TargetKindDto.rockusb,
     needsImage: false,
+    supportsCustomFiles: false,
+    packageExtensions: [],
+    imageFiles: [],
     extras: [
-      ExtraRequirementDto(
-        role: ExtraRoleDto.loader,
-        slug: 'loader',
+      FileRequirementDto(
+        role: ArtifactRoleDto.loader,
         hint: 'rk35XX_spl_loader_*.bin',
         allowedExtensions: ['bin'],
       ),
@@ -290,10 +362,12 @@ class MockRustLibApi({
     id: 'rk-spi',
     targetKind: TargetKindDto.rockusb,
     needsImage: false,
+    supportsCustomFiles: false,
+    packageExtensions: [],
+    imageFiles: [],
     extras: [
-      ExtraRequirementDto(
-        role: ExtraRoleDto.uboot,
-        slug: 'uboot',
+      FileRequirementDto(
+        role: ArtifactRoleDto.uboot,
         hint: 'u-boot-rockchip-spi.bin',
         allowedExtensions: ['bin', 'itb'],
       ),
@@ -305,16 +379,17 @@ class MockRustLibApi({
     id: 'rk-idbloader-uboot',
     targetKind: TargetKindDto.rockusb,
     needsImage: false,
+    supportsCustomFiles: false,
+    packageExtensions: [],
+    imageFiles: [],
     extras: [
-      ExtraRequirementDto(
-        role: ExtraRoleDto.idbloader,
-        slug: 'idbloader',
+      FileRequirementDto(
+        role: ArtifactRoleDto.idbloader,
         hint: 'idbloader.img',
         allowedExtensions: ['img'],
       ),
-      ExtraRequirementDto(
-        role: ExtraRoleDto.uboot,
-        slug: 'uboot',
+      FileRequirementDto(
+        role: ArtifactRoleDto.uboot,
         hint: 'u-boot.itb',
         allowedExtensions: ['bin', 'itb'],
       ),
@@ -362,6 +437,12 @@ class MockRustLibApi({
       flashMethods: [_fastbootSpacemit],
     ),
     DeviceGroupDto(
+      arch: DeviceArchDto.riscv,
+      soc: 'generic',
+      devices: ['qemu-rv', 'milkv-titan', 'ultrarisc-dp1000', 'sophgo-sg2044'],
+      flashMethods: [_isoWrite],
+    ),
+    DeviceGroupDto(
       arch: DeviceArchDto.arm64,
       soc: 'rockchip',
       devices: [
@@ -378,19 +459,6 @@ class MockRustLibApi({
       devices: ['radxa-cubie-a7a', 'radxa-cubie-a7z'],
       flashMethods: [_ddA733],
     ),
-  ];
-
-  static const List<String> defaultImageFileExtensions = [
-    'img',
-    'iso',
-    'boot.ext4',
-    'efi.fat32',
-    'ext4',
-    'tar.xz',
-    'tar.gz',
-    'txz',
-    'tgz',
-    'tar',
   ];
 
   static final List<TargetDeviceDto> defaultTargets = [
@@ -469,6 +537,15 @@ class MockRustLibApi({
         isLatest: true,
       ),
     ],
+    (DeviceArchDto.riscv, 'generic'): [
+      mockImage(
+        variant: '25-crimson-preview',
+        sizeBytes: 3621724160,
+        date: '20250107-145422',
+        fileName: 'deepin-25-crimson-preview-riscv64-20250107-145422.iso',
+        isLatest: true,
+      ),
+    ],
     (DeviceArchDto.arm64, 'rockchip'): [
       mockImage(
         variant: '25-crimson-preview',
@@ -525,31 +602,41 @@ class MockRustLibApi({
   }
 
   @override
-  List<String> crateApiValidationImageFileExtensions() {
-    if (onImageFileExtensions != null) return onImageFileExtensions!();
-    return defaultImageFileExtensions;
+  Future<FileCheckDto> crateApiValidationCheckPackageFile({
+    required String path,
+    required FlashViaDto via,
+  }) async {
+    if (onCheckPackageFile != null) {
+      return onCheckPackageFile!(path, via);
+    }
+    final extensions = via == FlashViaDto.isoWrite
+        ? defaultIsoExtensions
+        : defaultArchiveExtensions;
+    return _matchesExtension(path, extensions)
+        ? validFileCheck
+        : unsupportedFileCheck;
   }
 
   @override
-  Future<FileCheckDto> crateApiValidationCheckFile({
+  Future<FileCheckDto> crateApiValidationCheckRoleFile({
     required String path,
-    ExtraRoleDto? role,
+    required ArtifactRoleDto role,
   }) async {
-    if (onCheckFile != null) return onCheckFile!(path, role);
-    final extensions = role == null
-        ? defaultImageFileExtensions
-        : _extensionsForRole(role);
-    return _matchesExtension(path, extensions)
-        ? FileCheckDto.valid
-        : FileCheckDto.unsupportedFormat;
+    if (onCheckRoleFile != null) return onCheckRoleFile!(path, role);
+    return _matchesExtension(path, _extensionsForRole(role))
+        ? validFileCheck
+        : unsupportedFileCheck;
   }
 
-  Set<String> _extensionsForRole(ExtraRoleDto role) {
+  Set<String> _extensionsForRole(ArtifactRoleDto role) {
     return {
       for (final group in defaultGroups)
-        for (final method in group.flashMethods)
+        for (final method in group.flashMethods) ...[
+          for (final file in method.imageFiles)
+            if (file.role == role) ...file.allowedExtensions,
           for (final extra in method.extras)
             if (extra.role == role) ...extra.allowedExtensions,
+        ],
     };
   }
 

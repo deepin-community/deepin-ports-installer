@@ -100,7 +100,7 @@ void main() {
       mountpoints: [],
     );
     final missingPath =
-        '${Directory.systemTemp.path}/nonexistent-log-test-${DateTime.now().microsecondsSinceEpoch}.img';
+        '${Directory.systemTemp.path}/nonexistent-log-test-${DateTime.now().microsecondsSinceEpoch}.tar.xz';
 
     await core
         .flash(
@@ -127,7 +127,23 @@ void main() {
     expect(jh7110.flashMethods.single.id, 'dd-whole');
     expect(jh7110.flashMethods.single.targetKind, TargetKindDto.block);
     expect(jh7110.flashMethods.single.needsImage, isTrue);
+    expect(jh7110.flashMethods.single.supportsCustomFiles, isTrue);
+    expect(jh7110.flashMethods.single.packageExtensions, [
+      'tar.xz',
+      'tar.gz',
+      'txz',
+      'tgz',
+      'tar',
+    ]);
+    expect(jh7110.flashMethods.single.imageFiles.map((e) => e.role).toList(), [
+      ArtifactRoleDto.disk,
+    ]);
     expect(jh7110.flashMethods.single.extras, isEmpty);
+
+    final generic = groups.firstWhere((g) => g.soc == 'generic');
+    expect(generic.flashMethods.single.via, FlashViaDto.isoWrite);
+    expect(generic.flashMethods.single.supportsCustomFiles, isFalse);
+    expect(generic.flashMethods.single.packageExtensions, ['iso']);
 
     final k1 = groups.firstWhere((g) => g.soc == 'k1');
     expect(k1.flashMethods, hasLength(1));
@@ -136,13 +152,12 @@ void main() {
     expect(k1.flashMethods.single.targetKind, TargetKindDto.fastboot);
     expect(k1.flashMethods.single.needsImage, isTrue);
     expect(k1.flashMethods.single.extras.map((e) => e.role).toList(), [
-      ExtraRoleDto.bootinfo,
-      ExtraRoleDto.fsbl,
-      ExtraRoleDto.env,
-      ExtraRoleDto.opensbi,
-      ExtraRoleDto.uboot,
+      ArtifactRoleDto.bootinfo,
+      ArtifactRoleDto.fsbl,
+      ArtifactRoleDto.env,
+      ArtifactRoleDto.opensbi,
+      ArtifactRoleDto.uboot,
     ]);
-    expect(k1.flashMethods.single.extras.last.slug, 'uboot');
     expect(k1.flashMethods.single.extras.last.hint, 'u-boot.itb');
 
     final rockchip = groups.firstWhere((g) => g.soc == 'rockchip');
@@ -154,7 +169,10 @@ void main() {
     expect(rkLoader.id, 'rk-loader');
     expect(rkLoader.targetKind, TargetKindDto.rockusb);
     expect(rkLoader.needsImage, isFalse);
-    expect(rkLoader.extras.map((e) => e.role).toList(), [ExtraRoleDto.loader]);
+    expect(rkLoader.supportsCustomFiles, isFalse);
+    expect(rkLoader.extras.map((e) => e.role).toList(), [
+      ArtifactRoleDto.loader,
+    ]);
     expect(rkLoader.extras.single.hint, 'rk35XX_spl_loader_*.bin');
 
     final rkIdbloaderUboot = rockchip.flashMethods.firstWhere(
@@ -164,8 +182,8 @@ void main() {
     expect(rkIdbloaderUboot.targetKind, TargetKindDto.rockusb);
     expect(rkIdbloaderUboot.needsImage, isFalse);
     expect(rkIdbloaderUboot.extras.map((e) => e.role).toList(), [
-      ExtraRoleDto.idbloader,
-      ExtraRoleDto.uboot,
+      ArtifactRoleDto.idbloader,
+      ArtifactRoleDto.uboot,
     ]);
   });
 
@@ -237,9 +255,114 @@ void main() {
       mountpoints: [],
     );
 
-    test('validates file names and lightweight content over FFI', () async {
+    test(
+      'validates packages, archive structure, and role files over FFI',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync(
+          'deepin-ports-frb-validate-',
+        );
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
+
+        final diskTar = File('${tempDir.path}/disk.tar')
+          ..writeAsBytesSync(_buildTar({'disk.img': utf8.encode('disk')}));
+        final corruptTar = File('${tempDir.path}/corrupt.tar')
+          ..writeAsBytesSync(List<int>.filled(1024, 0xAA));
+        final rawImg = File('${tempDir.path}/raw.img')
+          ..writeAsBytesSync(utf8.encode('raw'));
+        final invalidIso = File('${tempDir.path}/image.iso')
+          ..writeAsBytesSync(utf8.encode('not an iso'));
+        final validIso = File('${tempDir.path}/valid.iso')
+          ..writeAsBytesSync([
+            ...List<int>.filled(0x8000, 0),
+            0x01,
+            ...ascii.encode('CD001'),
+          ]);
+        final validBoot = File('${tempDir.path}/my-boot.ext4')
+          ..writeAsBytesSync([...List<int>.filled(0x438, 0), 0x53, 0xEF]);
+        final emptyBin = File('${tempDir.path}/spl.bin')
+          ..writeAsBytesSync(const []);
+
+        expect(
+          (await core.checkPackageFile(
+            diskTar.path,
+            via: FlashViaDto.ddWhole,
+          )).getOrThrow(),
+          FileCheckDto.valid,
+        );
+        expect(
+          (await core.checkPackageFile(
+            diskTar.path,
+            via: FlashViaDto.ddBootRoot,
+          )).getOrThrow(),
+          FileCheckDto.valid,
+        );
+        expect(
+          (await core.checkPackageFile(
+            corruptTar.path,
+            via: FlashViaDto.ddWhole,
+          )).getOrThrow(),
+          FileCheckDto.invalidContent,
+        );
+        expect(
+          (await core.checkPackageFile(
+            rawImg.path,
+            via: FlashViaDto.ddWhole,
+          )).getOrThrow(),
+          FileCheckDto.unsupportedFormat,
+        );
+        expect(
+          (await core.checkPackageFile(
+            invalidIso.path,
+            via: FlashViaDto.isoWrite,
+          )).getOrThrow(),
+          FileCheckDto.invalidContent,
+        );
+        expect(
+          (await core.checkPackageFile(
+            validIso.path,
+            via: FlashViaDto.isoWrite,
+          )).getOrThrow(),
+          FileCheckDto.valid,
+        );
+
+        expect(
+          (await core.checkRoleFile(
+            validBoot.path,
+            role: ArtifactRoleDto.boot,
+          )).getOrThrow(),
+          FileCheckDto.valid,
+        );
+        expect(
+          (await core.checkRoleFile(
+            '${tempDir.path}/u-boot.bin',
+            role: ArtifactRoleDto.opensbi,
+          )).getOrThrow(),
+          FileCheckDto.unsupportedFormat,
+        );
+        expect(
+          (await core.checkRoleFile(
+            '${tempDir.path}/missing.ext4',
+            role: ArtifactRoleDto.root,
+          )).getOrThrow(),
+          FileCheckDto.unreadable,
+        );
+        expect(
+          (await core.checkRoleFile(
+            emptyBin.path,
+            role: ArtifactRoleDto.loader,
+          )).getOrThrow(),
+          FileCheckDto.empty,
+        );
+      },
+    );
+
+    test('fails with FlashError when custom image files are missing required role', () async {
       final tempDir = Directory.systemTemp.createTempSync(
-        'deepin-ports-frb-validate-',
+        'deepin-ports-frb-custom-',
       );
       addTearDown(() {
         if (tempDir.existsSync()) {
@@ -247,49 +370,27 @@ void main() {
         }
       });
 
-      final invalidIso = File('${tempDir.path}/image.iso');
-      invalidIso.writeAsBytesSync(utf8.encode('not an iso'));
-      final validExt4 = File('${tempDir.path}/image.root.ext4');
-      validExt4.writeAsBytesSync([...List<int>.filled(0x438, 0), 0x53, 0xEF]);
-      final emptyBin = File('${tempDir.path}/spl.bin')
-        ..writeAsBytesSync(const []);
-
-      expect(
-        (await core.checkFile('${tempDir.path}/image.txt')).getOrThrow(),
-        FileCheckDto.unsupportedFormat,
-      );
-      expect(
-        (await core.checkFile(
-          '${tempDir.path}/u-boot.bin',
-          role: ExtraRoleDto.opensbi,
-        )).getOrThrow(),
-        FileCheckDto.unsupportedFormat,
+      final validBoot = File('${tempDir.path}/boot.ext4')
+        ..writeAsBytesSync([...List<int>.filled(0x438, 0), 0x53, 0xEF]);
+      final groups = core.listDeviceGroups();
+      final eic7700 = groups.firstWhere((g) => g.soc == 'eic7700');
+      final selected = SelectedDevice(
+        group: eic7700,
+        model: eic7700.devices.first,
+        flashVia: 'dd-boot-root',
+        customImageFiles: {ArtifactRoleDto.boot: validBoot.path},
       );
 
-      expect(
-        (await core.checkFile(invalidIso.path)).getOrThrow(),
-        FileCheckDto.invalidContent,
-      );
-      expect(
-        (await core.checkFile(validExt4.path)).getOrThrow(),
-        FileCheckDto.valid,
-      );
-      expect(
-        (await core.checkFile('${tempDir.path}/missing.img')).getOrThrow(),
-        FileCheckDto.unreadable,
-      );
-      expect(
-        (await core.checkFile(
-          emptyBin.path,
-          role: ExtraRoleDto.loader,
-        )).getOrThrow(),
-        FileCheckDto.empty,
-      );
+      final events = await core
+          .flash(device: selected, target: dummyBlockTarget)
+          .toList();
+      expect(events.last.isError(), isTrue);
+      expect(events.last.exceptionOrNull()?.message, contains('root'));
     });
 
-    test('fails with FlashError when local image file does not exist', () async {
+    test('fails with FlashError when local package file does not exist', () async {
       final missingPath =
-          '${Directory.systemTemp.path}/nonexistent-deepin-image-${DateTime.now().microsecondsSinceEpoch}.img';
+          '${Directory.systemTemp.path}/nonexistent-deepin-image-${DateTime.now().microsecondsSinceEpoch}.tar.xz';
 
       final events = await core
           .flash(

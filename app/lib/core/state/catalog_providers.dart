@@ -16,11 +16,6 @@ List<DeviceGroupDto> deviceGroups(Ref ref) {
   return ref.watch(installerCoreProvider).listDeviceGroups();
 }
 
-@Riverpod(keepAlive: true)
-List<String> imageFileExtensions(Ref ref) {
-  return ref.watch(installerCoreProvider).imageFileExtensions();
-}
-
 @riverpod
 Future<List<ImageDto>> deviceImages(
   Ref ref, {

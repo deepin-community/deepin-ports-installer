@@ -9,11 +9,12 @@ use crate::render::OutputFormat;
 
 /// Install deepin Ports images on SD cards, USB drives and eMMC.
 ///
-/// `download` fetches an image; `flash` resolves the newest matching image,
-/// unpacks and verifies the downloaded copy, then writes it to the given block
-/// device. Use `devices`, `images` and `targets` to discover what can be
-/// installed where, `manifest` to inspect or refresh the cached image list, and
-/// `cache` to configure or clean the local image cache.
+/// `download` fetches an image; `flash` resolves a device model, local image
+/// package (`.tar.*` / `.iso`), or explicit per-role files (`--file ROLE=PATH`),
+/// then writes them to the target device (`-t/--target`). Use `devices`,
+/// `images` and `targets` to discover what can be installed where, `manifest`
+/// to inspect or refresh the cached image list, and `cache` to configure or
+/// clean the local image cache.
 #[derive(Debug, Parser)]
 #[command(
     name = "deepin-ports-installer-cli",

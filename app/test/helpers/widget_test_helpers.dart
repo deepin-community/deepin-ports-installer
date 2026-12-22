@@ -141,7 +141,7 @@ Future<void> openImageSourceMenu(WidgetTester tester) async {
 
 Future<void> pickLocalImageFromMenu(
   WidgetTester tester, {
-  String label = 'Select local image...',
+  String label = 'Select local archive...',
 }) async {
   await openImageSourceMenu(tester);
   await tester.tap(find.text(label));

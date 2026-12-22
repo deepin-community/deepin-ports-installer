@@ -66,9 +66,9 @@ class const OptionCheckboxTile({
   }
 }
 
-class const ExtraFileRow({
+class const FileRequirementRow({
   super.key,
-  required final ExtraRequirementDto extra,
+  required final FileRequirementDto requirement,
   required final String? selectedPath,
   required final FileCheckDto? issue,
   required final bool disabled,
@@ -86,7 +86,7 @@ class const ExtraFileRow({
         Row(
           children: [
             Text(
-              extra.role.label(l10n),
+              requirement.role.label(l10n),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
@@ -94,12 +94,12 @@ class const ExtraFileRow({
               ),
             ),
             const SizedBox(width: 4),
-            HelpBubbleIcon(message: extra.hint),
+            HelpBubbleIcon(message: requirement.hint),
           ],
         ),
         const SizedBox(height: 4),
         PathPickerField(
-          placeholder: l10n.selectFilePlaceholder(extra.hint),
+          placeholder: l10n.selectFilePlaceholder(requirement.hint),
           selectedPath: selectedPath,
           disabled: disabled,
           errorMessage: issue?.errorMessage(l10n),

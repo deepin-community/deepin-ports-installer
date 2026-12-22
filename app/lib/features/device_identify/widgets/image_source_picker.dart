@@ -8,13 +8,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Unified image source selector showing the current online/local selection
-/// and a single dropdown overlay with online builds plus a local-file action.
+/// Unified image source selector showing the current online/local/custom
+/// selection and a single dropdown overlay with online builds plus local
+/// package and optional custom split-file actions.
 class const ImageSourcePicker({
   super.key,
   required final AsyncValue<List<ImageDto>> asyncImages,
   required final ImageDto? selectedImage,
-  required final bool useLocalImage,
+  required final ImageSourceMode sourceMode,
+  required final bool supportsCustomFiles,
+  required final List<FileRequirementDto> imageFiles,
   required final String? localImagePath,
   required final FileCheckDto? localImageIssue,
   required final bool disabled,
@@ -22,6 +25,7 @@ class const ImageSourcePicker({
   required final VoidCallback onRetry,
   required final VoidCallback onPickLocalImage,
   required final VoidCallback onClearLocalImage,
+  required final VoidCallback onSelectCustomFiles,
 }) extends StatefulWidget {
   @override
   State<ImageSourcePicker> createState() => _ImageSourcePickerState();
@@ -138,31 +142,45 @@ class _ImageSourcePickerState()
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final hasLocalIssue =
-        widget.useLocalImage && widget.localImageIssue != null;
+    final isLocalPackage = widget.sourceMode == ImageSourceMode.localPackage;
+    final isCustomFiles = widget.sourceMode == ImageSourceMode.customFiles;
+    final hasLocalIssue = isLocalPackage && widget.localImageIssue != null;
+
+    final Widget leading = Icon(
+      isCustomFiles
+          ? Icons.tune_rounded
+          : (isLocalPackage
+                ? Icons.insert_drive_file_outlined
+                : Icons.cloud_download_outlined),
+      size: 16,
+      color: hasLocalIssue ? palette.danger : palette.primaryText,
+    );
 
     return _buildField(
       context,
-      leadingIcon: widget.useLocalImage
-          ? Icons.insert_drive_file_outlined
-          : Icons.cloud_download_outlined,
-      leadingColor: hasLocalIssue ? palette.danger : palette.primaryText,
+      leading: leading,
       invalid: hasLocalIssue,
       child: AsyncValueSwitcher<List<ImageDto>>(
         value: widget.asyncImages,
         minLoadingDuration: const Duration(milliseconds: 280),
         alignment: Alignment.centerLeft,
-        loading: (_) => widget.useLocalImage
-            ? _buildLocalContent(context)
-            : _buildLoadingContent(context),
-        error: (_, _) => widget.useLocalImage
-            ? _buildLocalContent(context)
-            : _buildErrorContent(context),
-        data: (_, images) => widget.useLocalImage
-            ? _buildLocalContent(context)
-            : images.isEmpty
-            ? _buildEmptyContent(context)
-            : ImageSummaryColumn(image: _effectiveImage(images)),
+        loading: (_) => isCustomFiles
+            ? _buildCustomContent(context)
+            : (isLocalPackage
+                  ? _buildLocalContent(context)
+                  : _buildLoadingContent(context)),
+        error: (_, _) => isCustomFiles
+            ? _buildCustomContent(context)
+            : (isLocalPackage
+                  ? _buildLocalContent(context)
+                  : _buildErrorContent(context)),
+        data: (_, images) => isCustomFiles
+            ? _buildCustomContent(context)
+            : (isLocalPackage
+                  ? _buildLocalContent(context)
+                  : (images.isEmpty
+                        ? _buildEmptyContent(context)
+                        : ImageSummaryColumn(image: _effectiveImage(images)))),
       ),
     );
   }
@@ -170,14 +188,14 @@ class _ImageSourcePickerState()
   Widget _buildField(
     BuildContext context, {
     required Widget child,
-    required IconData leadingIcon,
-    Color? leadingColor,
+    required Widget leading,
     bool invalid = false,
   }) {
     final palette = context.palette;
     final borderColor = invalid
         ? palette.danger
         : (_isOpen ? palette.primaryBorder : palette.borderStrong);
+    final isLocalPackage = widget.sourceMode == ImageSourceMode.localPackage;
     final hasLocalPath =
         widget.localImagePath != null && widget.localImagePath!.isNotEmpty;
 
@@ -195,16 +213,10 @@ class _ImageSourcePickerState()
             decoration: BoxDecoration(border: Border.all(color: borderColor)),
             child: Row(
               children: [
-                Icon(
-                  leadingIcon,
-                  size: 16,
-                  color: leadingColor ?? palette.primaryText,
-                ),
+                leading,
                 const SizedBox(width: 8),
                 Expanded(child: child),
-                if (widget.useLocalImage &&
-                    hasLocalPath &&
-                    !widget.disabled) ...[
+                if (isLocalPackage && hasLocalPath && !widget.disabled) ...[
                   const SizedBox(width: 4),
                   Material(
                     color: Colors.transparent,
@@ -310,11 +322,12 @@ class _ImageSourcePickerState()
     final hasValue = path != null && path.isNotEmpty;
     final issue = widget.localImageIssue;
     final errorMessage = issue?.errorMessage(l10n);
-    final displayText = hasValue
-        ? fileBasename(path)
-        : l10n.selectLocalImagePlaceholder;
-    final tooltip = errorMessage ?? (hasValue ? path : null);
+    final placeholder = widget.supportsCustomFiles
+        ? l10n.selectLocalArchiveOption
+        : l10n.selectLocalIsoOption;
+    final displayText = hasValue ? fileBasename(path) : placeholder;
     final detail = errorMessage ?? (hasValue ? path : null);
+    final tooltip = errorMessage ?? (hasValue ? path : null);
     final textWidget = Text(
       displayText,
       maxLines: 1,
@@ -351,6 +364,40 @@ class _ImageSourcePickerState()
     );
   }
 
+  Widget _buildCustomContent(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final summary = widget.imageFiles
+        .map((file) => file.role.label(l10n))
+        .join(' + ');
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.customImageFilesOption,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            color: palette.textStrong,
+          ),
+        ),
+        if (summary.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            summary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: palette.textSoft),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildMenuOverlay(BuildContext context) {
     final anchorRect = _anchorRect;
     if (anchorRect == null) return const SizedBox.shrink();
@@ -362,7 +409,8 @@ class _ImageSourcePickerState()
       menuCurve: _menuCurve,
       asyncImages: widget.asyncImages,
       effectiveImage: images.isEmpty ? null : _effectiveImage(images),
-      useLocalImage: widget.useLocalImage,
+      sourceMode: widget.sourceMode,
+      supportsCustomFiles: widget.supportsCustomFiles,
       onClose: _closeMenu,
       onSelectOnlineImage: (image) {
         widget.onSelectOnlineImage(image);
@@ -371,6 +419,10 @@ class _ImageSourcePickerState()
       onPickLocalImage: () {
         _closeMenu();
         widget.onPickLocalImage();
+      },
+      onSelectCustomFiles: () {
+        _closeMenu();
+        widget.onSelectCustomFiles();
       },
     );
   }

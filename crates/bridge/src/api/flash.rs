@@ -1,21 +1,21 @@
-use crate::api::catalog::{DeviceArchDto, ExtraRoleDto, FlashViaDto};
+use crate::api::catalog::{ArtifactRoleDto, DeviceArchDto, FlashViaDto};
 use crate::frb_generated::StreamSink;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FlashExtraDto {
-    pub role: ExtraRoleDto,
+pub struct FlashFileDto {
+    pub role: ArtifactRoleDto,
     pub path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlashRequestDto {
-    pub source: String,
+    pub source: Option<String>,
     pub target: String,
     pub arch: Option<DeviceArchDto>,
     pub variant: Option<String>,
     pub date: Option<String>,
     pub via: Option<FlashViaDto>,
-    pub extras: Vec<FlashExtraDto>,
+    pub files: Vec<FlashFileDto>,
     pub sector_size: Option<u64>,
     pub skip_verify: bool,
 }

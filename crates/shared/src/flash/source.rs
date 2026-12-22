@@ -47,25 +47,30 @@ impl Source {
         source.chars().any(std::path::is_separator) || Path::new(source).is_file()
     }
 
-    /// Resolve what `source` names: a local file, or a device model when it is no path.
+    /// Resolve what `source` names: a local package (`.tar.*` or `.iso`), or a device model when it is no path.
     pub fn resolve(
         images: &ImageIndex,
         source: &str,
+        via: Option<FlashVia>,
         filter: &ImageFilter<'_>,
     ) -> Result<Self, Error> {
         if Self::is_local_path(source) {
-            Self::resolve_local(PathBuf::from(source), filter)
+            Self::resolve_local(PathBuf::from(source), via, filter)
         } else {
             RemoteSource::resolve(images, source, filter).map(Self::Remote)
         }
     }
 
-    pub fn resolve_local(path: PathBuf, filter: &ImageFilter<'_>) -> Result<Self, Error> {
+    pub fn resolve_local(
+        path: PathBuf,
+        via: Option<FlashVia>,
+        filter: &ImageFilter<'_>,
+    ) -> Result<Self, Error> {
         if !filter.is_empty() {
             return Err(Error::FiltersWithLocalSource);
         }
 
-        let checked = selection::check_image(&path)?;
+        let checked = selection::check_package(&path, via)?;
 
         Ok(Self::Local {
             path,
@@ -119,27 +124,69 @@ mod tests {
         ImageIndex::parse(SAMPLE_JSON).unwrap()
     }
 
+    fn write_tar(root: &Workspace, name: &str) -> PathBuf {
+        let path = root.join(name);
+        let mut builder = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_size(4);
+        header.set_mode(0o644);
+        header.set_entry_type(tar::EntryType::Regular);
+        builder
+            .append_data(&mut header, "image.img", &b"disk"[..])
+            .unwrap();
+        std::fs::write(&path, builder.into_inner().unwrap()).unwrap();
+        path
+    }
+
     #[test]
-    fn resolves_local_files() {
+    fn resolves_local_packages_and_rejects_mismatched_formats() {
         let root = Workspace::new("deepin-ports-flash", "local");
-        let path = root.join("local.img");
-        std::fs::write(&path, b"image").unwrap();
+        let path = write_tar(&root, "local.tar");
+        let expected_size = std::fs::metadata(&path).unwrap().len();
 
         let source = Source::resolve(
             &sample_index(),
             path.to_str().unwrap(),
+            None,
             &ImageFilter::default(),
         )
         .unwrap();
 
-        assert_eq!(source, Source::Local { path, size: 5 });
+        assert_eq!(
+            source,
+            Source::Local {
+                path: path.clone(),
+                size: expected_size
+            }
+        );
+
+        assert!(matches!(
+            Source::resolve(
+                &sample_index(),
+                path.to_str().unwrap(),
+                Some(FlashVia::IsoWrite),
+                &ImageFilter::default(),
+            ),
+            Err(Error::Validation(validate::Error::UnsupportedFormat { .. }))
+        ));
+
+        let raw_img = root.join("local.img");
+        std::fs::write(&raw_img, b"image").unwrap();
+        assert!(matches!(
+            Source::resolve(
+                &sample_index(),
+                raw_img.to_str().unwrap(),
+                None,
+                &ImageFilter::default(),
+            ),
+            Err(Error::Validation(validate::Error::UnsupportedFormat { .. }))
+        ));
     }
 
     #[test]
     fn rejects_filters_for_local_files() {
         let root = Workspace::new("deepin-ports-flash", "filtered");
-        let path = root.join("filtered.img");
-        std::fs::write(&path, b"image").unwrap();
+        let path = write_tar(&root, "filtered.tar");
 
         let filter = ImageFilter {
             arch: Some(Arch::Riscv),
@@ -147,7 +194,7 @@ mod tests {
         };
 
         assert!(matches!(
-            Source::resolve(&sample_index(), path.to_str().unwrap(), &filter),
+            Source::resolve(&sample_index(), path.to_str().unwrap(), None, &filter),
             Err(Error::FiltersWithLocalSource)
         ));
     }
@@ -158,32 +205,47 @@ mod tests {
         let index = sample_index();
 
         assert!(matches!(
-            Source::resolve(&index, root.to_str().unwrap(), &ImageFilter::default()),
+            Source::resolve(
+                &index,
+                root.to_str().unwrap(),
+                None,
+                &ImageFilter::default()
+            ),
             Err(Error::Validation(validate::Error::UnsupportedFormat { .. }))
         ));
-        let existing_dir = root.join("existing.img");
+        let existing_dir = root.join("existing.tar");
         std::fs::create_dir_all(&existing_dir).unwrap();
         assert!(matches!(
             Source::resolve(
                 &index,
                 existing_dir.to_str().unwrap(),
+                None,
                 &ImageFilter::default()
             ),
             Err(Error::Validation(validate::Error::NotAFile { .. }))
         ));
 
-        let missing = root.join("missing/deepin.img");
+        let missing = root.join("missing/deepin.tar");
         assert!(matches!(
-            Source::resolve(&index, missing.to_str().unwrap(), &ImageFilter::default()),
+            Source::resolve(
+                &index,
+                missing.to_str().unwrap(),
+                None,
+                &ImageFilter::default()
+            ),
             Err(Error::Validation(validate::Error::Io(_)))
         ));
     }
 
     #[test]
     fn resolves_device_models_through_the_index() {
-        let Source::Remote(remote) =
-            Source::resolve(&sample_index(), "visionfive-2", &ImageFilter::default()).unwrap()
-        else {
+        let Source::Remote(remote) = Source::resolve(
+            &sample_index(),
+            "visionfive-2",
+            None,
+            &ImageFilter::default(),
+        )
+        .unwrap() else {
             panic!("expected a remote image");
         };
 
@@ -199,7 +261,12 @@ mod tests {
     #[test]
     fn reports_unknown_devices() {
         assert!(matches!(
-            Source::resolve(&sample_index(), "no-such-device", &ImageFilter::default()),
+            Source::resolve(
+                &sample_index(),
+                "no-such-device",
+                None,
+                &ImageFilter::default()
+            ),
             Err(Error::Index(crate::catalog::Error::NoImage { .. }))
         ));
     }
@@ -207,8 +274,8 @@ mod tests {
     #[test]
     fn reports_ambiguous_devices_with_structured_candidates() {
         // `generic` is published for several architectures.
-        let error =
-            Source::resolve(&sample_index(), "generic", &ImageFilter::default()).unwrap_err();
+        let error = Source::resolve(&sample_index(), "generic", None, &ImageFilter::default())
+            .unwrap_err();
         let Error::Index(crate::catalog::Error::Ambiguous { candidates, .. }) = error else {
             panic!("expected an ambiguous match, got {error}");
         };

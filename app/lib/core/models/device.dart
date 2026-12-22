@@ -1,20 +1,28 @@
 import 'package:collection/collection.dart';
 import 'package:deepin_ports_installer/rust/api/catalog.dart';
 import 'package:deepin_ports_installer/rust/api/targets.dart';
+import 'package:deepin_ports_installer/rust/api/validation.dart';
 import 'package:flutter/foundation.dart';
 
 export '../../rust/api/catalog.dart'
     show
+        ArtifactRoleDto,
         DeviceArchDto,
         DeviceGroupDto,
-        ExtraRequirementDto,
-        ExtraRoleDto,
+        FileRequirementDto,
         FlashMethodDto,
         FlashViaDto,
         ImageDto,
         ImageLabelDto,
         ManifestStatusDto;
 export '../../rust/api/validation.dart' show FileCheckDto;
+
+/// How the system image is supplied for a flash method that needs an image.
+enum ImageSourceMode() { online, localPackage, customFiles }
+
+extension FileCheckDtoX on FileCheckDto {
+  bool get isValid => this == FileCheckDto.valid;
+}
 
 /// Default GPT logical sector size in bytes.
 const int defaultSectorSize = 512;
@@ -64,11 +72,12 @@ class const SelectedDevice({
   final String? flashVia,
   final ImageDto? onlineImage,
   final String? localImagePath,
-  final Map<String, String> extraFiles = const {},
+  final Map<ArtifactRoleDto, String> customImageFiles = const {},
+  final Map<ArtifactRoleDto, String> extraFiles = const {},
   final int sectorSize = defaultSectorSize,
   final bool verifyFiles = true,
 }) {
-  static const _extraFilesEquality = MapEquality<String, String>();
+  static const _mapEquality = MapEquality<ArtifactRoleDto, String>();
 
   FlashMethodDto? get selectedFlashMethod => group.resolveFlashMethod(flashVia);
 
@@ -87,7 +96,8 @@ class const SelectedDevice({
           localImagePath == other.localImagePath &&
           sectorSize == other.sectorSize &&
           verifyFiles == other.verifyFiles &&
-          _extraFilesEquality.equals(extraFiles, other.extraFiles);
+          _mapEquality.equals(customImageFiles, other.customImageFiles) &&
+          _mapEquality.equals(extraFiles, other.extraFiles);
 
   @override
   int get hashCode => Object.hash(
@@ -99,7 +109,8 @@ class const SelectedDevice({
     localImagePath,
     sectorSize,
     verifyFiles,
-    _extraFilesEquality.hash(extraFiles),
+    _mapEquality.hash(customImageFiles),
+    _mapEquality.hash(extraFiles),
   );
 }
 

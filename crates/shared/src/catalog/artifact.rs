@@ -90,6 +90,30 @@ impl Role {
         )
     }
 
+    /// Whether this role represents a disk, ISO, or partition image artifact.
+    pub const fn is_image(self) -> bool {
+        !self.is_extra()
+    }
+
+    /// Filename pattern hint for user-supplied image roles.
+    pub const fn image_hint(self) -> Option<&'static str> {
+        match self {
+            Self::Disk => Some("*.img"),
+            Self::Iso => Some("*.iso"),
+            Self::Boot => Some("*.boot.ext4"),
+            Self::Efi => Some("*.efi.fat32"),
+            Self::Root => Some("*.root.ext4"),
+            Self::Loader
+            | Self::Bootinfo
+            | Self::Fsbl
+            | Self::Env
+            | Self::Opensbi
+            | Self::Boot0
+            | Self::Idbloader
+            | Self::Uboot => None,
+        }
+    }
+
     /// All user-supplied extra roles, in write order.
     pub fn extras() -> impl Iterator<Item = Self> {
         Self::ALL.iter().copied().filter(|role| role.is_extra())
@@ -103,8 +127,8 @@ impl Role {
             Self::Uboot => &["bin", "itb"],
             Self::Disk => &["img"],
             Self::Iso => &["iso"],
-            Self::Boot => &["boot.ext4"],
-            Self::Efi => &["efi.fat32"],
+            Self::Boot => &["ext4"],
+            Self::Efi => &["fat32"],
             Self::Root => &["ext4"],
         }
     }
@@ -121,12 +145,30 @@ impl Role {
             .is_some_and(|name| self.matches_file_name(name))
     }
 
+    pub fn from_path(path: &Path) -> Option<Self> {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .and_then(Self::from_file_name)
+    }
+
     pub fn from_file_name(file_name: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .filter(|role| !role.is_extra())
-            .find(|role| role.matches_file_name(file_name))
+        if crate::fsx::has_extension(file_name, "img") {
+            Some(Self::Disk)
+        } else if crate::fsx::has_extension(file_name, "iso") {
+            Some(Self::Iso)
+        } else if crate::fsx::has_extension(file_name, "boot.ext4")
+            || file_name.eq_ignore_ascii_case("boot.ext4")
+        {
+            Some(Self::Boot)
+        } else if crate::fsx::has_extension(file_name, "efi.fat32")
+            || file_name.eq_ignore_ascii_case("efi.fat32")
+        {
+            Some(Self::Efi)
+        } else if crate::fsx::has_extension(file_name, "ext4") {
+            Some(Self::Root)
+        } else {
+            None
+        }
     }
 }
 
@@ -174,7 +216,9 @@ mod tests {
                 "deepin-eic7700-riscv64-25-desktop-installer.boot.ext4",
                 Role::Boot,
             ),
+            ("boot.ext4", Role::Boot),
             ("deepin-q6a-arm64-25-desktop-installer.efi.fat32", Role::Efi),
+            ("efi.fat32", Role::Efi),
             (
                 "deepin-k1-riscv64-25-desktop-installer.root.ext4",
                 Role::Root,
@@ -183,9 +227,28 @@ mod tests {
                 "deepin-rockchip-arm64-25-desktop-installer.ext4",
                 Role::Root,
             ),
+            ("my-boot.ext4", Role::Root),
         ] {
             assert_eq!(Role::from_file_name(name), Some(role), "{name}");
         }
+
+        assert!(Role::Boot.matches_file_name("my-boot.ext4"));
+        assert!(Role::Boot.matches_file_name("boot.ext4"));
+        assert!(Role::Boot.matches_file_name("image.boot.ext4"));
+        assert!(Role::Efi.matches_file_name("esp.fat32"));
+        assert!(Role::Efi.matches_file_name("image.efi.fat32"));
+        assert!(!Role::Boot.matches_file_name("boot.img"));
+        assert!(!Role::Efi.matches_file_name("efi.img"));
+
+        assert!(Role::Disk.is_image());
+        assert!(Role::Boot.is_image());
+        assert!(!Role::Loader.is_image());
+        assert_eq!(Role::Disk.image_hint(), Some("*.img"));
+        assert_eq!(Role::Iso.image_hint(), Some("*.iso"));
+        assert_eq!(Role::Boot.image_hint(), Some("*.boot.ext4"));
+        assert_eq!(Role::Efi.image_hint(), Some("*.efi.fat32"));
+        assert_eq!(Role::Root.image_hint(), Some("*.root.ext4"));
+        assert_eq!(Role::Uboot.image_hint(), None);
 
         for name in [
             "deepin-k1-riscv64-25-desktop-installer.sha256sum",

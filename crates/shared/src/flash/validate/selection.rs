@@ -2,25 +2,36 @@
 
 use std::path::Path;
 
-use crate::catalog::{Artifact, Role};
+use crate::catalog::{Artifact, FlashVia, Role};
 
-use super::{Error, content, name};
+use super::{Error, content::Format};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CheckedImage {
     pub size: u64,
 }
 
-pub fn check_image(path: &Path) -> Result<CheckedImage, Error> {
-    if !name::image_supported(path) {
-        return Err(Error::UnsupportedFormat {
+fn ensure_package_supported(path: &Path, via: Option<FlashVia>) -> Result<(), Error> {
+    let supported = match via {
+        Some(via) => via.accepts_package(path),
+        None => FlashVia::accepts_any_package(path),
+    };
+    if supported {
+        Ok(())
+    } else {
+        Err(Error::UnsupportedFormat {
             path: path.to_path_buf(),
-        });
+        })
     }
+}
+
+/// Header-only validation for a local image package (`.tar.*` or `.iso`).
+pub fn check_package(path: &Path, via: Option<FlashVia>) -> Result<CheckedImage, Error> {
+    ensure_package_supported(path, via)?;
 
     let metadata = regular_non_empty(path)?;
-    if let Some(format) = content::image_format(path) {
-        content::verify(path, format)?;
+    if let Some(format) = Format::for_package(path) {
+        format.verify(path)?;
     }
 
     Ok(CheckedImage {
@@ -28,24 +39,26 @@ pub fn check_image(path: &Path) -> Result<CheckedImage, Error> {
     })
 }
 
-pub fn extra_artifact(role: Role, path: &Path) -> Result<Artifact, Error> {
-    if !name::extra_supported(role, path) {
-        return Err(Error::UnsupportedExtraFormat {
-            role,
+impl Artifact {
+    pub fn from_file(role: Role, path: &Path) -> Result<Self, Error> {
+        if !role.matches_path(path) {
+            return Err(Error::UnsupportedRoleFormat {
+                role,
+                path: path.to_path_buf(),
+            });
+        }
+
+        let metadata = regular_non_empty(path)?;
+        if let Some(format) = Format::for_role(role, path) {
+            format.verify(path)?;
+        }
+
+        Ok(Self {
             path: path.to_path_buf(),
-        });
+            role,
+            size: metadata.len(),
+        })
     }
-
-    let metadata = regular_non_empty(path)?;
-    if let Some(format) = content::extra_format(role, path) {
-        content::verify(path, format)?;
-    }
-
-    Ok(Artifact {
-        path: path.to_path_buf(),
-        role,
-        size: metadata.len(),
-    })
 }
 
 fn regular_non_empty(path: &Path) -> Result<std::fs::Metadata, Error> {
@@ -66,8 +79,7 @@ fn regular_non_empty(path: &Path) -> Result<std::fs::Metadata, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flash::validate::content::Format;
-    use crate::testutils::Workspace;
+    use crate::testutils::{Workspace, tar_xz};
 
     fn write(root: &Workspace, name: &str, contents: &[u8]) -> std::path::PathBuf {
         let path = root.join(name);
@@ -75,48 +87,83 @@ mod tests {
         path
     }
 
+    fn write_tar(root: &Workspace, name: &str, entries: &[(&str, &[u8])]) -> std::path::PathBuf {
+        let path = root.join(name);
+        let mut builder = tar::Builder::new(Vec::new());
+        for (entry_name, contents) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(contents.len() as u64);
+            header.set_mode(0o644);
+            header.set_entry_type(tar::EntryType::Regular);
+            builder
+                .append_data(&mut header, entry_name, *contents)
+                .unwrap();
+        }
+        std::fs::write(&path, builder.into_inner().unwrap()).unwrap();
+        path
+    }
+
     #[test]
-    fn accepts_supported_images_and_signatures() {
-        let root = Workspace::new("deepin-ports-validate", "images");
+    fn accepts_supported_packages_and_rejects_raw_images() {
+        let root = Workspace::new("deepin-ports-validate", "packages");
 
-        let img = write(&root, "image.img", b"raw disk");
-        assert_eq!(check_image(&img).unwrap().size, 8);
+        let raw_img = write(&root, "image.img", b"raw disk");
+        assert!(matches!(
+            check_package(&raw_img, None),
+            Err(Error::UnsupportedFormat { .. })
+        ));
+        assert!(matches!(
+            check_package(&raw_img, Some(FlashVia::DdWhole)),
+            Err(Error::UnsupportedFormat { .. })
+        ));
 
-        let xz = write(&root, "image.tar.xz", &[0xFD, b'7', b'z', b'X', b'Z', 0, 1]);
-        check_image(&xz).unwrap();
-        let gz = write(&root, "image.tgz", &[0x1F, 0x8B, 8, 0]);
-        check_image(&gz).unwrap();
+        let xz = tar_xz(&root, &[("image.img", b"disk")]);
+        assert!(check_package(&xz, Some(FlashVia::DdWhole)).is_ok());
+        assert!(check_package(&xz, Some(FlashVia::DdBootRoot)).is_ok());
+        assert!(matches!(
+            check_package(&xz, Some(FlashVia::IsoWrite)),
+            Err(Error::UnsupportedFormat { .. })
+        ));
 
-        let mut ext4 = vec![0u8; 0x43A];
-        ext4[0x438..0x43A].copy_from_slice(&[0x53, 0xEF]);
-        check_image(&write(&root, "image.root.ext4", &ext4)).unwrap();
+        let valid_tar = write_tar(&root, "valid.tar", &[("image.img", b"disk")]);
+        assert!(check_package(&valid_tar, Some(FlashVia::DdWhole)).is_ok());
+
+        let gz_path = root.join("image.tar.gz");
+        {
+            use std::io::Write as _;
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            enc.write_all(&std::fs::read(&valid_tar).unwrap()).unwrap();
+            std::fs::write(&gz_path, enc.finish().unwrap()).unwrap();
+        }
+        assert!(check_package(&gz_path, Some(FlashVia::DdWhole)).is_ok());
 
         let mut iso = vec![0u8; 0x8006];
         iso[0x8000] = 0x01;
         iso[0x8001..0x8006].copy_from_slice(b"CD001");
-        check_image(&write(&root, "image.iso", &iso)).unwrap();
-
-        let mut fat32 = vec![0u8; 0x5A];
-        fat32[0x52..0x5A].copy_from_slice(b"FAT32   ");
-        check_image(&write(&root, "image.efi.fat32", &fat32)).unwrap();
+        let iso_path = write(&root, "image.iso", &iso);
+        check_package(&iso_path, Some(FlashVia::IsoWrite)).unwrap();
+        assert!(matches!(
+            check_package(&iso_path, Some(FlashVia::DdWhole)),
+            Err(Error::UnsupportedFormat { .. })
+        ));
     }
 
     #[test]
-    fn rejects_invalid_images() {
-        let root = Workspace::new("deepin-ports-validate", "bad-images");
+    fn rejects_invalid_package_headers() {
+        let root = Workspace::new("deepin-ports-validate", "bad-packages");
 
         let cases = [
             ("image.tar.xz", b"not xz".as_slice(), Format::Xz),
             ("image.tar.gz", b"not gzip".as_slice(), Format::Gzip),
+            ("image.tar", b"not a tar".as_slice(), Format::Tar),
+            ("corrupt.tar", &[0xAAu8; 1024], Format::Tar),
             ("image.iso", b"not iso".as_slice(), Format::Iso9660),
-            ("image.root.ext4", b"not ext4".as_slice(), Format::Ext4),
-            ("image.efi.fat32", b"not fat".as_slice(), Format::Fat32),
         ];
         for (name, contents, format) in cases {
             let path = write(&root, name, contents);
             assert!(
                 matches!(
-                    check_image(&path),
+                    check_package(&path, None),
                     Err(Error::InvalidContent { format: actual, .. }) if actual == format
                 ),
                 "{name}"
@@ -125,47 +172,68 @@ mod tests {
 
         let unsupported = write(&root, "image.txt", b"text");
         assert!(matches!(
-            check_image(&unsupported),
+            check_package(&unsupported, None),
             Err(Error::UnsupportedFormat { .. })
         ));
         assert!(matches!(
-            check_image(&root.join("missing.img")),
+            check_package(&root.join("missing.tar"), None),
             Err(Error::Io(_))
         ));
-        let empty = write(&root, "empty.img", b"");
-        assert!(matches!(check_image(&empty), Err(Error::Empty { .. })));
+        let empty = write(&root, "empty.tar", b"");
+        assert!(matches!(
+            check_package(&empty, None),
+            Err(Error::Empty { .. })
+        ));
     }
 
     #[test]
-    fn checks_extra_files() {
-        let root = Workspace::new("deepin-ports-validate", "extras");
+    fn checks_role_artifacts() {
+        let root = Workspace::new("deepin-ports-validate", "roles");
 
         let loader = write(&root, "spl.bin", b"loader bytes");
-        let artifact = extra_artifact(Role::Loader, &loader).unwrap();
+        let artifact = Artifact::from_file(Role::Loader, &loader).unwrap();
         assert_eq!(artifact.role, Role::Loader);
         assert_eq!(artifact.size, 12);
 
         let wrong = write(&root, "spl.img", b"loader bytes");
         assert!(matches!(
-            extra_artifact(Role::Loader, &wrong),
-            Err(Error::UnsupportedExtraFormat { .. })
+            Artifact::from_file(Role::Loader, &wrong),
+            Err(Error::UnsupportedRoleFormat { .. })
         ));
 
         let empty = write(&root, "empty.bin", b"");
         assert!(matches!(
-            extra_artifact(Role::Loader, &empty),
+            Artifact::from_file(Role::Loader, &empty),
             Err(Error::Empty { .. })
         ));
 
         let fit = write(&root, "u-boot.itb", &[0xD0, 0x0D, 0xFE, 0xED, 0]);
-        extra_artifact(Role::Uboot, &fit).unwrap();
+        Artifact::from_file(Role::Uboot, &fit).unwrap();
         let bad_fit = write(&root, "bad.itb", b"not fit");
         assert!(matches!(
-            extra_artifact(Role::Uboot, &bad_fit),
+            Artifact::from_file(Role::Uboot, &bad_fit),
             Err(Error::InvalidContent {
                 format: Format::Fit,
                 ..
             })
         ));
+
+        let mut ext4 = vec![0u8; 0x43A];
+        ext4[0x438..0x43A].copy_from_slice(&[0x53, 0xEF]);
+        let boot = write(&root, "my-boot.ext4", &ext4);
+        assert_eq!(Artifact::from_file(Role::Boot, &boot).unwrap().role, Role::Boot);
+        let bad_boot = write(&root, "my-boot.ext4", b"not ext4");
+        assert!(matches!(
+            Artifact::from_file(Role::Boot, &bad_boot),
+            Err(Error::InvalidContent {
+                format: Format::Ext4,
+                ..
+            })
+        ));
+
+        let mut fat32 = vec![0u8; 0x5A];
+        fat32[0x52..0x5A].copy_from_slice(b"FAT32   ");
+        let efi = write(&root, "esp.fat32", &fat32);
+        assert_eq!(Artifact::from_file(Role::Efi, &efi).unwrap().role, Role::Efi);
     }
 }

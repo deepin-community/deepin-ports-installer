@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Amount;
+use crate::catalog::FlashVia;
 use crate::fsx::{Mode, Sibling};
 
 #[derive(Debug, thiserror::Error)]
@@ -66,12 +67,18 @@ pub(crate) enum Compression {
     Xz,
 }
 
-pub const EXTENSIONS: [&str; 5] = ["tar.xz", "tar.gz", "txz", "tgz", "tar"];
-
 impl Compression {
+    fn decoder<'a, R: Read + 'a>(self, reader: R) -> Box<dyn Read + 'a> {
+        match self {
+            Self::Tar => Box::new(reader),
+            Self::Gzip => Box::new(flate2::read::GzDecoder::new(reader)),
+            Self::Xz => Box::new(lzma_rust2::XzReader::new(reader, true)),
+        }
+    }
+
     fn parse(name: &str) -> Option<(&str, Self)> {
         let lower = name.to_ascii_lowercase();
-        let extension = EXTENSIONS
+        let extension = FlashVia::ARCHIVE_EXTENSIONS
             .iter()
             .copied()
             .find(|extension| crate::fsx::has_extension(&lower, extension))?;
@@ -121,6 +128,27 @@ impl<'a> Archive<'a> {
 
     pub fn extraction_dir(&self) -> PathBuf {
         self.path.with_file_name(self.stem)
+    }
+
+    /// Verify that an uncompressed tar archive starts with at least one readable entry header.
+    pub(crate) fn probe_tar_header(&self) -> Result<(), Error> {
+        let file = crate::fsx::open(self.path)?;
+        let mut archive = tar::Archive::new(file);
+        let mut entries = archive
+            .entries()
+            .map_err(|source| Error::from_read(self.path, source))?;
+
+        match entries.next() {
+            Some(Ok(_)) => Ok(()),
+            Some(Err(source)) => Err(Error::from_read(self.path, source)),
+            None => Err(Error::Corrupt {
+                path: self.path.to_path_buf(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "tar archive contains no entries",
+                ),
+            }),
+        }
     }
 
     /// Unpack into `destination` atomically via a temporary sibling, rejecting escaping members.
@@ -179,11 +207,7 @@ impl<'a> Archive<'a> {
         let cancel_compressed = CancelReader::new(counted, cancel);
         let buffered = BufReader::with_capacity(crate::fsx::BUFFER_SIZE, cancel_compressed);
 
-        let source: Box<dyn Read + '_> = match self.compression {
-            Compression::Tar => Box::new(buffered),
-            Compression::Gzip => Box::new(flate2::read::GzDecoder::new(buffered)),
-            Compression::Xz => Box::new(lzma_rust2::XzReader::new(buffered, true)),
-        };
+        let source = self.compression.decoder(buffered);
 
         let mut unpacker = tar::Archive::new(CancelReader::new(source, cancel));
         let entries = unpacker
