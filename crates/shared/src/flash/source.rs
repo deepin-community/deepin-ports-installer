@@ -255,7 +255,7 @@ mod tests {
             remote.image.link
         );
         assert!(remote.image.size > 0);
-        assert_eq!(remote.flash_via, [FlashVia::DdWhole]);
+        assert_eq!(remote.flash_via, [FlashVia::DdBootRoot]);
     }
 
     #[test]

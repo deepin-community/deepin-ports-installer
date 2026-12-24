@@ -57,7 +57,7 @@ Future<SelectedDevice> _localJh7110Device(
   return SelectedDevice(
     group: jh7110,
     model: 'visionfive-2',
-    flashVia: 'dd-whole',
+    flashVia: 'dd-boot-root',
     localImagePath: localImagePath,
   );
 }
@@ -123,8 +123,8 @@ void main() {
     expect(jh7110.arch, DeviceArchDto.riscv);
     expect(jh7110.devices, contains('visionfive-2'));
     expect(jh7110.flashMethods, hasLength(1));
-    expect(jh7110.flashMethods.single.via, FlashViaDto.ddWhole);
-    expect(jh7110.flashMethods.single.id, 'dd-whole');
+    expect(jh7110.flashMethods.single.via, FlashViaDto.ddBootRoot);
+    expect(jh7110.flashMethods.single.id, 'dd-boot-root');
     expect(jh7110.flashMethods.single.targetKind, TargetKindDto.block);
     expect(jh7110.flashMethods.single.needsImage, isTrue);
     expect(jh7110.flashMethods.single.supportsCustomFiles, isTrue);
@@ -136,7 +136,8 @@ void main() {
       'tar',
     ]);
     expect(jh7110.flashMethods.single.imageFiles.map((e) => e.role).toList(), [
-      ArtifactRoleDto.disk,
+      ArtifactRoleDto.boot,
+      ArtifactRoleDto.root,
     ]);
     expect(jh7110.flashMethods.single.extras, isEmpty);
 

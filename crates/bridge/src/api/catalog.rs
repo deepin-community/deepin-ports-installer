@@ -326,8 +326,8 @@ mod tests {
         assert_eq!(jh7110.arch, DeviceArchDto::Riscv);
         assert!(jh7110.devices.contains(&"visionfive-2".to_owned()));
         assert_eq!(jh7110.flash_methods.len(), 1);
-        assert_eq!(jh7110.flash_methods[0].via, FlashViaDto::DdWhole);
-        assert_eq!(jh7110.flash_methods[0].id, "dd-whole");
+        assert_eq!(jh7110.flash_methods[0].via, FlashViaDto::DdBootRoot);
+        assert_eq!(jh7110.flash_methods[0].id, "dd-boot-root");
         assert_eq!(jh7110.flash_methods[0].target_kind, TargetKindDto::Block);
         assert!(jh7110.flash_methods[0].needs_image);
         assert!(jh7110.flash_methods[0].supports_custom_files);
@@ -341,7 +341,7 @@ mod tests {
                 .iter()
                 .map(|file| file.role)
                 .collect::<Vec<_>>(),
-            vec![ArtifactRoleDto::Disk]
+            vec![ArtifactRoleDto::Boot, ArtifactRoleDto::Root]
         );
         assert!(jh7110.flash_methods[0].extras.is_empty());
 

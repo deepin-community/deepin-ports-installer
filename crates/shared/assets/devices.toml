@@ -11,7 +11,7 @@ devices = [
 links = [
     "https://deepin-community.github.io/sig-deepin-ports/docs/install/jh7110",
 ]
-flash_via = ["dd-whole"]
+flash_via = ["dd-boot-root"]
 
 # NOTE: tested with eic7700-sbc (serial operations not included)
 [[devices]]
@@ -125,7 +125,7 @@ devices = [
 links = [
     "https://cdimage.deepin.com/arm64/phytiumpi/README.md",
 ]
-flash_via = ["dd-whole"]
+flash_via = ["dd-root"]
 
 [[devices]]
 arch = "arm64"
@@ -138,7 +138,7 @@ devices = [
 links = [
     "https://deepin-community.github.io/sig-deepin-ports/docs/install/q6a",
 ]
-flash_via = ["dd-whole"]
+flash_via = ["dd-efi-root"]
 
 # TODO: dshanpi-a1
 [[devices]]
