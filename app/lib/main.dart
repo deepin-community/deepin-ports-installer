@@ -1,6 +1,7 @@
 import 'package:deepin_ports_installer/app.dart';
 import 'package:deepin_ports_installer/core/logging/app_logging.dart';
 import 'package:deepin_ports_installer/core/state/app_provider_observer.dart';
+import 'package:deepin_ports_installer/core/window/current_window.dart';
 import 'package:deepin_ports_installer/rust/rust_bridge.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,12 +25,7 @@ Future<void> main() async {
 
 void _configureDesktopWindow() {
   if (kIsWeb) return;
-  final Window? window;
-  try {
-    window = WindowManager.instance.getCurrent();
-  } on ArgumentError {
-    return;
-  }
+  final window = tryGetCurrentWindow();
   if (window == null) return;
 
   const fixedSize = Size(800, 480);

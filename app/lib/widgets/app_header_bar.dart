@@ -1,3 +1,4 @@
+import 'package:deepin_ports_installer/core/window/current_window.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -17,14 +18,7 @@ class AppHeaderBar({
   final Window? window,
   final VoidCallback? onOpenSettings,
 }) extends StatelessWidget {
-  Window? _resolveWindow() {
-    if (window != null) return window;
-    try {
-      return WindowManager.instance.getCurrent();
-    } on ArgumentError {
-      return null;
-    }
-  }
+  Window? _resolveWindow() => window ?? tryGetCurrentWindow();
 
   @override
   Widget build(BuildContext context) {

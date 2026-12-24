@@ -1,5 +1,6 @@
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
+import 'package:deepin_ports_installer/core/window/current_window.dart';
 import 'package:deepin_ports_installer/features/home/widgets/cancel_flash_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,14 +43,7 @@ class _FlashWindowCloseGuardState()
     _attachWindowListener();
   }
 
-  Window? _resolveWindow() {
-    if (widget.window != null) return widget.window;
-    try {
-      return WindowManager.instance.getCurrent();
-    } on ArgumentError {
-      return null;
-    }
-  }
+  Window? _resolveWindow() => widget.window ?? tryGetCurrentWindow();
 
   void _attachWindowListener() {
     _window = _resolveWindow();

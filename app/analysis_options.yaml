@@ -35,6 +35,17 @@ linter:
   # producing the lint.
   rules:
     always_use_package_imports: true
+    always_declare_return_types: true
+    avoid_catching_errors: true
+    avoid_unnecessary_containers: true
+    prefer_const_constructors: true
+    prefer_final_locals: true
+    require_trailing_commas: true
+    sized_box_for_whitespace: true
+    sort_child_properties_last: true
+    unawaited_futures: true
+    use_key_in_widget_constructors: true
+    use_super_parameters: true
     directives_ordering: true
     unnecessary_primary_constructor_body: true
     use_primary_constructors: true
