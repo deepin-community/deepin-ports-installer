@@ -83,6 +83,10 @@ impl AsyncTarget {
         loop {
             let filled = read_chunk(src, src_path, buf, align.is_some()).await?;
             if filled == 0 {
+                self.file
+                    .flush()
+                    .await
+                    .map_err(|source| fsx::Error::write(dst_path, source))?;
                 return Ok(());
             }
 
