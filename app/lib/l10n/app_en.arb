@@ -7,14 +7,6 @@
   "closeSettingsDialogLabel": "Close settings dialog",
   "settingsTabLabel": "Settings",
   "aboutTabLabel": "About",
-  "aboutVersion": "Version {version}",
-  "@aboutVersion": {
-    "placeholders": {
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "aboutDescription": "Flashing tool for installing deepin on RISC-V and ARM64 devices.",
   "aboutSourceCodeLabel": "Source code",
   "themeSectionLabel": "Theme",

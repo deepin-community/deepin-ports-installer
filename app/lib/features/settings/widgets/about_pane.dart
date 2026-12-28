@@ -68,26 +68,32 @@ class const AboutPane({super.key, required final ExternalUrlOpener onOpenUrl})
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            l10n.appTitle,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                              color: palette.textStrong,
-                            ),
-                          ),
-                          if (version.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              l10n.aboutVersion(version),
-                              style: TextStyle(
-                                fontSize: 12,
-                                height: 1.4,
-                                color: palette.textSoft,
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                l10n.appTitle,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3,
+                                  color: palette.textStrong,
+                                ),
                               ),
-                            ),
-                          ],
+                              if (version.isNotEmpty)
+                                Text(
+                                  'v$version',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.3,
+                                    color: palette.textSoft,
+                                  ),
+                                ),
+                            ],
+                          ),
                           const SizedBox(height: 4),
                           Text(
                             l10n.aboutDescription,

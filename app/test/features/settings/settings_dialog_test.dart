@@ -107,7 +107,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: inDialog, matching: find.text('Version 0.1.0')),
+        find.descendant(of: inDialog, matching: find.text('v0.1.0')),
         findsOneWidget,
       );
       expect(
@@ -201,7 +201,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: inDialog, matching: find.text('版本 0.1.0')),
+      find.descendant(of: inDialog, matching: find.text('v0.1.0')),
       findsOneWidget,
     );
     expect(
