@@ -78,7 +78,7 @@ jobs:
         working-directory: app
         env:
           SKIP_RUST_BUILD: "1"
-        run: flutter build macos --release --build-name "$FLUTTER_BUILD_NAME"
+        run: flutter build macos --release --build-name "$APP_BUILD_NAME"
 
       - name: Package .dmg
         run: |

@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         env:
           SKIP_RUST_BUILD: "1"
-        run: flutter build windows --release --build-name $env:FLUTTER_BUILD_NAME
+        run: flutter build windows --release --build-name $env:APP_BUILD_NAME
 
       - name: Package portable .zip
         shell: pwsh

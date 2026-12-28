@@ -163,13 +163,13 @@ void _runEnv(Directory repoRoot, List<String> args) {
     debFileVersion = sha;
   }
 
-  final flutterBuildName = version.split('-').first;
+  final appBuildName = version.split('-').first;
   final output =
       [
         'PKG_VERSION=$pkgVersion',
         'DEB_VERSION=$debVersion',
         'DEB_FILE_VERSION=$debFileVersion',
-        'FLUTTER_BUILD_NAME=$flutterBuildName',
+        'APP_BUILD_NAME=$appBuildName',
       ].join('\n') +
       '\n';
   stdout.write(output);
