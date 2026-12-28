@@ -31,6 +31,9 @@ pub mod manifest;
 #[cfg(test)]
 mod testutils;
 
+/// Unified workspace version of deepin Ports Installer.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub use progress::Amount;
 
 /// Render `bytes` as lowercase hexadecimal.

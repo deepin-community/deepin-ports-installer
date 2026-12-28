@@ -107,6 +107,10 @@ void main() {
         findsOneWidget,
       );
       expect(
+        find.descendant(of: inDialog, matching: find.text('Version 0.1.0')),
+        findsOneWidget,
+      );
+      expect(
         find.descendant(
           of: inDialog,
           matching: find.text(
@@ -194,6 +198,10 @@ void main() {
 
     expect(
       find.descendant(of: inDialog, matching: find.text('deepin Ports 安装器')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: inDialog, matching: find.text('版本 0.1.0')),
       findsOneWidget,
     );
     expect(

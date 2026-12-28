@@ -78,19 +78,17 @@ jobs:
         working-directory: app
         env:
           SKIP_RUST_BUILD: "1"
-        run: flutter build macos --release
+        run: flutter build macos --release --build-name "$FLUTTER_BUILD_NAME"
 
       - name: Package .dmg
         run: |
-          sha="${GITHUB_SHA::7}"
           ./packaging/macos/build-dmg.sh \
             --app "app/build/macos/Build/Products/Release/deepin Ports Installer.app" \
-            --output "dist/deepin-ports-installer-${sha}-macos-universal.dmg"
+            --output "dist/deepin-ports-installer-${PKG_VERSION}-macos-universal.dmg"
 
       - name: Verify .dmg contents, universal architectures, signatures, and entitlements
         run: |
-          sha="${GITHUB_SHA::7}"
-          dmg_path="dist/deepin-ports-installer-${sha}-macos-universal.dmg"
+          dmg_path="dist/deepin-ports-installer-${PKG_VERSION}-macos-universal.dmg"
           test -f "$dmg_path"
 
           mount_dir="$(mktemp -d)"
@@ -159,17 +157,17 @@ jobs:
 
       - name: Package universal CLI tar.gz
         run: |
-          sha="${GITHUB_SHA::7}"
+          ver="$([[ "${GITHUB_REF_TYPE:-}" == "tag" ]] && echo "${GITHUB_REF_NAME#v}" || echo "${GITHUB_SHA::7}")"
           ./packaging/macos/package-cli.sh \
             --arm64-dir target/aarch64-apple-darwin/release \
             --x86_64-dir target/x86_64-apple-darwin/release \
-            --output "dist/deepin-ports-installer-cli-${sha}-macos-universal.tar.gz"
+            --output "dist/deepin-ports-installer-cli-${ver}-macos-universal.tar.gz"
 
       - name: Verify universal CLI archive and smoke-test CLI
         run: |
-          sha="${GITHUB_SHA::7}"
-          tarball="dist/deepin-ports-installer-cli-${sha}-macos-universal.tar.gz"
-          pkg_dir="deepin-ports-installer-cli-${sha}-macos-universal"
+          ver="$([[ "${GITHUB_REF_TYPE:-}" == "tag" ]] && echo "${GITHUB_REF_NAME#v}" || echo "${GITHUB_SHA::7}")"
+          tarball="dist/deepin-ports-installer-cli-${ver}-macos-universal.tar.gz"
+          pkg_dir="deepin-ports-installer-cli-${ver}-macos-universal"
           stage_dir="$(mktemp -d)"
           trap 'rm -rf "$stage_dir"' EXIT
 

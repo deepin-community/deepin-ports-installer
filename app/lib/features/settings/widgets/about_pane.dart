@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:deepin_ports_installer/core/repository/rust_installer_core.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
@@ -40,6 +41,7 @@ class const AboutPane({super.key, required final ExternalUrlOpener onOpenUrl})
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
+    final version = const RustInstallerCore().appVersion();
 
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -75,6 +77,17 @@ class const AboutPane({super.key, required final ExternalUrlOpener onOpenUrl})
                               color: palette.textStrong,
                             ),
                           ),
+                          if (version.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.aboutVersion(version),
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.4,
+                                color: palette.textSoft,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 4),
                           Text(
                             l10n.aboutDescription,

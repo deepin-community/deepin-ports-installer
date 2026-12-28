@@ -52,3 +52,8 @@ flutter_rust_bridge::enable_frb_rust_to_dart_logging!(
 pub fn init_app() {
     flutter_rust_bridge::setup_backtrace();
 }
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn app_version() -> String {
+    shared::VERSION.to_string()
+}

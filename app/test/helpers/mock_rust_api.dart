@@ -578,6 +578,9 @@ class MockRustLibApi({
   };
 
   @override
+  String crateApiAppVersion() => '0.1.0';
+
+  @override
   Future<void> crateApiInitApp() async {}
 
   @override

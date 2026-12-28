@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Validate version tag
+    runs-on: ubuntu-22.04
+    outputs:
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dart-lang/setup-dart@v1
+
+      - name: Check tag and manifest versions
+        id: meta
+        run: dart scripts/version.dart check --tag "${GITHUB_REF_NAME}" --github-output
+
+  linux:
+    name: Linux
+    needs: [prepare]
+    uses: ./.github/workflows/linux.yml
+    with:
+      skip_tests: false
+      skip_package: false
+
+  windows:
+    name: Windows
+    needs: [prepare]
+    uses: ./.github/workflows/windows.yml
+    with:
+      skip_tests: false
+      skip_package: false
+
+  macos:
+    name: macOS
+    needs: [prepare]
+    uses: ./.github/workflows/macos.yml
+    with:
+      skip_tests: false
+      skip_package: false
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-22.04
+    needs: [prepare, linux, windows, macos]
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          ls -la
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+        run: |
+          args=(
+            release create "$GITHUB_REF_NAME" dist/*
+            --verify-tag
+            --title "$GITHUB_REF_NAME"
+            --generate-notes
+          )
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}"

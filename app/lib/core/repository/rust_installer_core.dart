@@ -3,6 +3,7 @@ import 'package:deepin_ports_installer/core/models/cache.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
+import 'package:deepin_ports_installer/rust/api.dart' as rust_api;
 import 'package:deepin_ports_installer/rust/api/cache.dart' as rust_cache;
 import 'package:deepin_ports_installer/rust/api/catalog.dart' as rust_catalog;
 import 'package:deepin_ports_installer/rust/api/config.dart' as rust_config;
@@ -17,6 +18,13 @@ import 'package:result_dart/result_dart.dart';
 
 /// Backend repository backed by `crates/shared` via `flutter_rust_bridge`.
 class const RustInstallerCore() {
+  String appVersion() {
+    if (!RustLib.instance.initialized) {
+      return '';
+    }
+    return rust_api.appVersion();
+  }
+
   AsyncAppResult<ManifestStatusDto> ensureManifest() {
     return _runBridgeCall(
       rust_catalog.ensureManifest,

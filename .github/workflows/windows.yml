@@ -72,13 +72,12 @@ jobs:
         shell: pwsh
         env:
           SKIP_RUST_BUILD: "1"
-        run: flutter build windows --release
+        run: flutter build windows --release --build-name $env:FLUTTER_BUILD_NAME
 
       - name: Package portable .zip
         shell: pwsh
         run: |
-          $sha = $env:GITHUB_SHA.Substring(0, 7)
-          $folder = "deepin-ports-installer-$sha-windows-x64"
+          $folder = "deepin-ports-installer-$env:PKG_VERSION-windows-x64"
           pwsh -File packaging/windows/package-zip.ps1 `
             -BundleDir "app\build\windows\x64\runner\Release" `
             -OutputZip "dist\$folder.zip" `

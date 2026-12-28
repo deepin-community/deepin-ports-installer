@@ -29,3 +29,7 @@ runs:
       uses: taiki-e/install-action@v2
       with:
         tool: cargo-expand, flutter_rust_bridge_codegen@2.13.0
+
+    - name: Resolve version environment
+      shell: bash
+      run: dart scripts/version.dart env --github-env

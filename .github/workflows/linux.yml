@@ -95,18 +95,16 @@ jobs:
 
       - name: Build .deb package
         run: |
-          sha="${GITHUB_SHA::7}"
           ./packaging/linux/build-deb.sh \
             --bundle-dir app/build/linux/x64/release/bundle \
             --cli-bin target/release/deepin-ports-installer-cli \
-            --version "0~git.${sha}" \
+            --version "$DEB_VERSION" \
             --arch amd64 \
-            --output "dist/deepin-ports-installer_${sha}_amd64.deb"
+            --output "dist/deepin-ports-installer_${DEB_FILE_VERSION}_amd64.deb"
 
       - name: Verify .deb metadata, contents, and installation
         run: |
-          sha="${GITHUB_SHA::7}"
-          deb_path="dist/deepin-ports-installer_${sha}_amd64.deb"
+          deb_path="dist/deepin-ports-installer_${DEB_FILE_VERSION}_amd64.deb"
           dpkg-deb --info "$deb_path"
           dpkg-deb --contents "$deb_path"
           sudo apt-get install -y "./${deb_path}"
@@ -177,7 +175,6 @@ jobs:
 
       - name: Build AppImage
         run: |
-          sha="${GITHUB_SHA::7}"
           curl -fsSL -o /tmp/appimagetool \
             "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           chmod +x /tmp/appimagetool
@@ -185,12 +182,11 @@ jobs:
             --bundle-dir app/build/linux/x64/release/bundle \
             --arch x86_64 \
             --appimagetool /tmp/appimagetool \
-            --output "dist/deepin-ports-installer_${sha}_x86_64.AppImage"
+            --output "dist/deepin-ports-installer_${PKG_VERSION}_x86_64.AppImage"
 
       - name: Verify AppImage contents
         run: |
-          sha="${GITHUB_SHA::7}"
-          appimage_path="${PWD}/dist/deepin-ports-installer_${sha}_x86_64.AppImage"
+          appimage_path="${PWD}/dist/deepin-ports-installer_${PKG_VERSION}_x86_64.AppImage"
           test -x "$appimage_path"
           file "$appimage_path"
 
@@ -279,8 +275,8 @@ jobs:
 
       - name: Package CLI tar.gz
         run: |
-          sha="${GITHUB_SHA::7}"
-          pkg_name="deepin-ports-installer-cli-${sha}-linux-x86_64"
+          ver="$([[ "${GITHUB_REF_TYPE:-}" == "tag" ]] && echo "${GITHUB_REF_NAME#v}" || echo "${GITHUB_SHA::7}")"
+          pkg_name="deepin-ports-installer-cli-${ver}-linux-x86_64"
           stage_dir="$(mktemp -d)"
           trap 'rm -rf "$stage_dir"' EXIT
           mkdir -p "${stage_dir}/${pkg_name}" dist

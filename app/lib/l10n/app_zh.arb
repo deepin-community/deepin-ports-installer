@@ -7,6 +7,7 @@
   "closeSettingsDialogLabel": "关闭设置弹窗",
   "settingsTabLabel": "设置",
   "aboutTabLabel": "关于",
+  "aboutVersion": "版本 {version}",
   "aboutDescription": "用于为 RISC-V 和 ARM64 设备刷写 deepin 系统的安装工具。",
   "aboutSourceCodeLabel": "源码地址",
   "themeSectionLabel": "主题",

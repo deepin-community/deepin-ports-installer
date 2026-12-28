@@ -4,6 +4,10 @@ description: Run Rust and Flutter lint and test suites.
 runs:
   using: composite
   steps:
+    - name: Verify version consistency
+      shell: bash
+      run: dart scripts/version.dart check
+
     - name: Run Clippy
       shell: bash
       run: cargo clippy --workspace --all-targets -- -D warnings

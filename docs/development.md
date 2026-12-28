@@ -84,3 +84,15 @@ flutter build windows
 flutter run -d macos
 flutter build macos
 ```
+
+## Releases
+
+Unified version lives in `Cargo.toml` (`[workspace.package].version`) and `app/pubspec.yaml`.
+
+```bash
+dart scripts/version.dart bump 0.1.0
+git commit -am "chore(release): v0.1.0"
+git tag -a v0.1.0 -m "v0.1.0" && git push origin main v0.1.0
+```
+
+Pushing a `v*` tag triggers `.github/workflows/release.yml` to verify versions, build packages, and publish the release.
