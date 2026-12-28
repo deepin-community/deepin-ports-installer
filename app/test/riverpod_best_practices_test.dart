@@ -5,7 +5,7 @@ import 'package:deepin_ports_installer/core/models/cache.dart';
 import 'package:deepin_ports_installer/core/models/device.dart';
 import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/state/installer_providers.dart';
-import 'package:deepin_ports_installer/features/settings/widgets/cache_settings_pane.dart';
+import 'package:deepin_ports_installer/features/settings/widgets/settings_pane.dart';
 import 'package:deepin_ports_installer/l10n/app_localizations.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/rust/api/flash.dart';
@@ -27,7 +27,7 @@ void main() {
     initMockRustApi(
       onListImages: (_, _) async => throw AnyhowException('catalog boom'),
       onListTargets: () async => throw AnyhowException('targets boom'),
-      onGetCacheInfo: () async => throw AnyhowException('cache boom'),
+      onGetCacheUsage: () async => throw AnyhowException('cache boom'),
     );
 
     final previousLevel = Logger.root.level;
@@ -55,7 +55,7 @@ void main() {
       throwsA(isA<TargetScanError>()),
     );
     await expectLater(
-      container.read(cacheInfoProvider.future),
+      container.read(cacheUsageProvider.future),
       throwsA(isA<CacheError>()),
     );
 
@@ -102,8 +102,8 @@ void main() {
     sub2.close();
   });
 
-  test('CacheInfoNotifier safely completes setCacheDir and clearCache after container dispose', () async {
-    final setCompleter = Completer<CacheInfoDto>();
+  test('ConfigNotifier and CacheUsageNotifier safely complete setCacheDir and clearCache after container dispose', () async {
+    final setCompleter = Completer<ConfigDto>();
     final clearCompleter = Completer<CacheClearResultDto>();
     initMockRustApi(
       onSetCacheDir: (_) => setCompleter.future,
@@ -114,19 +114,18 @@ void main() {
       retry: noProviderRetry,
       observers: const [AppProviderObserver()],
     );
-    await container1.read(cacheInfoProvider.future);
+    container1.read(configProvider);
     final setFuture = container1
-        .read(cacheInfoProvider.notifier)
+        .read(configProvider.notifier)
         .setCacheDir('/tmp/new-cache');
     container1.dispose();
     setCompleter.complete(
-      CacheInfoDto(
+      ConfigDto(
+        theme: ThemeModeDto.system,
         cacheDir: '/tmp/new-cache',
-        defaultCacheDir: MockRustLibApi.defaultCacheInfo.defaultCacheDir,
-        configPath: MockRustLibApi.defaultCacheInfo.configPath,
-        isCustom: true,
-        sizeBytes: BigInt.zero,
-        fileCount: BigInt.zero,
+        defaultCacheDir: MockRustLibApi.defaultConfig.defaultCacheDir,
+        configPath: MockRustLibApi.defaultConfig.configPath,
+        isCustomCacheDir: true,
       ),
     );
     final setResult = await setFuture;
@@ -136,9 +135,9 @@ void main() {
       retry: noProviderRetry,
       observers: const [AppProviderObserver()],
     );
-    await container2.read(cacheInfoProvider.future);
+    await container2.read(cacheUsageProvider.future);
     final clearFuture = container2
-        .read(cacheInfoProvider.notifier)
+        .read(cacheUsageProvider.notifier)
         .clearCache();
     container2.dispose();
     clearCompleter.complete(
@@ -301,7 +300,7 @@ void main() {
   );
 
   testWidgets(
-    'CacheSettingsPane does not rebuild on flash progress ticks while active',
+    'SettingsPane does not rebuild on flash progress ticks while active',
     (tester) async {
       setDesktopWindowSize(tester);
       final controller = StreamController<FlashEventDto>();
@@ -342,7 +341,7 @@ void main() {
                     flashProvider.select((s) => s?.phase.isActive ?? false),
                   );
                   cacheConsumerBuilds++;
-                  return const CacheSettingsPane();
+                  return const SettingsPane();
                 },
               ),
             ),

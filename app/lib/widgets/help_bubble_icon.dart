@@ -64,7 +64,7 @@ class _HelpBubbleIconState() extends State<HelpBubbleIcon> {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: palette.text,
+                      color: palette.tooltipSurface,
                       borderRadius: BorderRadius.circular(8),
                       boxShadow: [
                         BoxShadow(
@@ -79,7 +79,7 @@ class _HelpBubbleIconState() extends State<HelpBubbleIcon> {
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.35,
-                        color: palette.textInverse,
+                        color: palette.tooltipForeground,
                       ),
                     ),
                   ),
@@ -90,7 +90,7 @@ class _HelpBubbleIconState() extends State<HelpBubbleIcon> {
                 child: CustomPaint(
                   size: const Size(10, 6),
                   painter: _BubbleTailPainter(
-                    color: palette.text,
+                    color: palette.tooltipSurface,
                     pointUp: anchorRect.top < 64,
                   ),
                 ),

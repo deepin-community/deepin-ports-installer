@@ -6,26 +6,6 @@ use shared::manifest::{self, LoadedManifest};
 
 use crate::api::targets::TargetKindDto;
 
-macro_rules! bidir_enum {
-    ($dto:ident <-> $domain:ident { $($variant:ident),+ $(,)? }) => {
-        impl From<$domain> for $dto {
-            fn from(value: $domain) -> Self {
-                match value {
-                    $($domain::$variant => Self::$variant,)+
-                }
-            }
-        }
-
-        impl From<$dto> for $domain {
-            fn from(value: $dto) -> Self {
-                match value {
-                    $($dto::$variant => Self::$variant,)+
-                }
-            }
-        }
-    };
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceArchDto {
     Riscv,
@@ -260,22 +240,14 @@ pub struct ManifestStatusDto {
 }
 
 pub(crate) fn current_image_index() -> Result<ImageIndex, String> {
-    manifest::load_required().map_err(|err| {
-        let msg = shared::format_error_chain(&err);
-        log::error!("failed to load cached image manifest: {msg}");
-        msg
-    })
+    super::map_bridge_err("load cached image manifest", manifest::load_required())
 }
 
 fn manifest_status(
     action: &str,
     result: Result<LoadedManifest, manifest::Error>,
 ) -> Result<ManifestStatusDto, String> {
-    let loaded = result.map_err(|err| {
-        let msg = shared::format_error_chain(&err);
-        log::error!("failed to {action}: {msg}");
-        msg
-    })?;
+    let loaded = super::map_bridge_err(action, result)?;
 
     Ok(ManifestStatusDto {
         from_cache: loaded.from_cache,

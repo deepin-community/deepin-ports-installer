@@ -1,5 +1,5 @@
 import 'package:deepin_ports_installer/features/settings/widgets/about_pane.dart';
-import 'package:deepin_ports_installer/features/settings/widgets/cache_settings_pane.dart';
+import 'package:deepin_ports_installer/features/settings/widgets/settings_pane.dart';
 import 'package:deepin_ports_installer/l10n/flash_l10n.dart';
 import 'package:deepin_ports_installer/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,7 +63,7 @@ class _SettingsContentState() extends State<SettingsContent> {
           child: ColoredBox(
             color: palette.canvas,
             child: switch (_activeSection) {
-              SettingsSection.settings => const CacheSettingsPane(),
+              SettingsSection.settings => const SettingsPane(),
               SettingsSection.about => AboutPane(
                 onOpenUrl: widget.onOpenUrl ?? openExternalUrl,
               ),

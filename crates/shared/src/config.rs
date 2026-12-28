@@ -38,14 +38,41 @@ pub enum Error {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default, skip_serializing_if = "ThemeMode::is_default")]
+    pub theme: ThemeMode,
+
     #[serde(default, skip_serializing_if = "CacheConfig::is_empty")]
     pub cache: CacheConfig,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn is_default(&self) -> bool {
+        *self == Self::System
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CacheConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedConfig {
+    pub theme: ThemeMode,
+    pub cache_dir: PathBuf,
+    pub default_cache_dir: PathBuf,
+    pub config_path: PathBuf,
+    pub is_custom_cache_dir: bool,
 }
 
 impl CacheConfig {
@@ -79,6 +106,44 @@ pub fn default_cache_dir() -> Result<PathBuf, Error> {
 pub fn effective_cache_dir() -> Result<PathBuf, Error> {
     let default_dir = default_cache_dir()?;
     Ok(Config::load()?.resolved_cache_dir(&default_dir))
+}
+
+pub fn load_resolved() -> Result<ResolvedConfig, Error> {
+    let path = config_path()?;
+    let default_dir = default_cache_dir()?;
+    Ok(Config::load_from(&path)?.resolve(path, default_dir))
+}
+
+fn update_resolved(
+    mutate: impl FnOnce(&mut Config, &Path) -> Result<(), Error>,
+) -> Result<ResolvedConfig, Error> {
+    let path = config_path()?;
+    let default_dir = default_cache_dir()?;
+    let mut config = Config::load_from(&path)?;
+    mutate(&mut config, &default_dir)?;
+    config.save_to(&path)?;
+    Ok(config.resolve(path, default_dir))
+}
+
+pub fn set_theme(theme: ThemeMode) -> Result<ResolvedConfig, Error> {
+    update_resolved(|config, _| {
+        config.theme = theme;
+        Ok(())
+    })
+}
+
+pub fn set_cache_dir(dir: &Path) -> Result<ResolvedConfig, Error> {
+    update_resolved(|config, default_dir| {
+        config.set_cache_dir(dir, default_dir)?;
+        Ok(())
+    })
+}
+
+pub fn reset_cache_dir() -> Result<ResolvedConfig, Error> {
+    update_resolved(|config, _| {
+        config.reset_cache_dir();
+        Ok(())
+    })
 }
 
 /// Lexically normalize `path` without touching the filesystem or adding `\\?\` prefixes.
@@ -138,6 +203,18 @@ impl Config {
 
     pub fn resolved_cache_dir(&self, default_dir: &Path) -> PathBuf {
         normalize_path(self.cache.dir().unwrap_or(default_dir))
+    }
+
+    pub fn resolve(&self, config_path: PathBuf, default_cache_dir: PathBuf) -> ResolvedConfig {
+        let normalized_default = normalize_path(&default_cache_dir);
+        let cache_dir = self.resolved_cache_dir(&normalized_default);
+        ResolvedConfig {
+            theme: self.theme,
+            is_custom_cache_dir: self.cache.dir().is_some() && cache_dir != normalized_default,
+            cache_dir,
+            default_cache_dir: normalized_default,
+            config_path,
+        }
     }
 
     pub fn set_cache_dir(&mut self, dir: &Path, default_dir: &Path) -> Result<PathBuf, Error> {
@@ -287,5 +364,38 @@ mod tests {
         assert_eq!(normalize_path(Path::new("/../../a")), PathBuf::from("/a"));
         assert_eq!(normalize_path(Path::new("a/b/..")), PathBuf::from("a"));
         assert_eq!(normalize_path(Path::new(".")), PathBuf::from("."));
+    }
+
+    #[test]
+    fn theme_defaults_to_system_and_round_trips_with_cache() {
+        let root = Workspace::new("deepin-ports-config", "theme");
+        let config_file = root.join("config.toml");
+        let default_dir = root.join("default-cache");
+        let custom_dir = root.join("custom-cache");
+
+        assert_eq!(Config::default().theme, ThemeMode::System);
+
+        let mut config = Config::default();
+        config.set_cache_dir(&custom_dir, &default_dir).unwrap();
+        config.theme = ThemeMode::Dark;
+        config.save_to(&config_file).unwrap();
+        let raw_dark = std::fs::read_to_string(&config_file).unwrap();
+        assert!(raw_dark.contains("theme = \"dark\""), "{raw_dark}");
+        assert!(raw_dark.contains("[cache]"), "{raw_dark}");
+        assert_eq!(Config::load_from(&config_file).unwrap().theme, ThemeMode::Dark);
+
+        config.theme = ThemeMode::Light;
+        config.save_to(&config_file).unwrap();
+        let raw_light = std::fs::read_to_string(&config_file).unwrap();
+        assert!(raw_light.contains("theme = \"light\""), "{raw_light}");
+        assert!(raw_light.contains("[cache]"), "{raw_light}");
+        assert_eq!(Config::load_from(&config_file).unwrap().theme, ThemeMode::Light);
+
+        config.theme = ThemeMode::System;
+        config.save_to(&config_file).unwrap();
+        let raw_system = std::fs::read_to_string(&config_file).unwrap();
+        assert!(!raw_system.contains("theme = "), "{raw_system}");
+        assert!(raw_system.contains("[cache]"), "{raw_system}");
+        assert_eq!(Config::load_from(&config_file).unwrap().theme, ThemeMode::System);
     }
 }

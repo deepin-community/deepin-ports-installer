@@ -58,13 +58,29 @@ void main() {
         findsNothing,
       );
       expect(
+        find.descendant(of: inDialog, matching: find.text('Theme')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: inDialog, matching: find.text('Light')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: inDialog, matching: find.text('Dark')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: inDialog, matching: find.text('System')),
+        findsOneWidget,
+      );
+      expect(
         find.descendant(of: inDialog, matching: find.text('Cache directory')),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: inDialog,
-          matching: find.text(MockRustLibApi.defaultCacheInfo.cacheDir),
+          matching: find.text(MockRustLibApi.defaultConfig.cacheDir),
         ),
         findsOneWidget,
       );
@@ -146,6 +162,22 @@ void main() {
     );
     expect(
       find.descendant(of: inDialog, matching: find.text('关于')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: inDialog, matching: find.text('主题')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: inDialog, matching: find.text('浅色')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: inDialog, matching: find.text('深色')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: inDialog, matching: find.text('跟随系统')),
       findsOneWidget,
     );
     expect(
@@ -251,39 +283,49 @@ void main() {
       (tester) async {
         const defaultDir = '/home/tester/.cache/deepin-ports-installer';
         const customDir = '/mnt/fast-ssd/ports-cache';
-        var currentInfo = CacheInfoDto(
+        var currentConfig = const ConfigDto(
+          theme: ThemeModeDto.system,
           cacheDir: defaultDir,
           defaultCacheDir: defaultDir,
           configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
-          isCustom: false,
+          isCustomCacheDir: false,
+        );
+        var currentUsage = CacheUsageDto(
           sizeBytes: BigInt.from(2048),
           fileCount: BigInt.from(2),
         );
         var shouldFailSet = false;
         final api = initMockRustApi(
-          onGetCacheInfo: () async => currentInfo,
+          onGetConfig: () => currentConfig,
+          onGetCacheUsage: () async => currentUsage,
           onSetCacheDir: (path) async {
             if (shouldFailSet) throw Exception('permission denied');
-            currentInfo = CacheInfoDto(
+            currentConfig = ConfigDto(
+              theme: currentConfig.theme,
               cacheDir: path,
               defaultCacheDir: defaultDir,
-              configPath: currentInfo.configPath,
-              isCustom: path != defaultDir,
+              configPath: currentConfig.configPath,
+              isCustomCacheDir: path != defaultDir,
+            );
+            currentUsage = CacheUsageDto(
               sizeBytes: BigInt.zero,
               fileCount: BigInt.zero,
             );
-            return currentInfo;
+            return currentConfig;
           },
           onResetCacheDir: () async {
-            currentInfo = CacheInfoDto(
+            currentConfig = ConfigDto(
+              theme: currentConfig.theme,
               cacheDir: defaultDir,
               defaultCacheDir: defaultDir,
-              configPath: currentInfo.configPath,
-              isCustom: false,
+              configPath: currentConfig.configPath,
+              isCustomCacheDir: false,
+            );
+            currentUsage = CacheUsageDto(
               sizeBytes: BigInt.from(2048),
               fileCount: BigInt.from(2),
             );
-            return currentInfo;
+            return currentConfig;
           },
         );
 
@@ -341,22 +383,14 @@ void main() {
     testWidgets(
       'clears cache after confirmation and keeps cache when cancelled',
       (tester) async {
-        var currentInfo = CacheInfoDto(
-          cacheDir: '/home/tester/.cache/deepin-ports-installer',
-          defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
-          configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
-          isCustom: false,
+        var currentUsage = CacheUsageDto(
           sizeBytes: BigInt.from(3 * 1024 * 1024),
           fileCount: BigInt.one,
         );
         final api = initMockRustApi(
-          onGetCacheInfo: () async => currentInfo,
+          onGetCacheUsage: () async => currentUsage,
           onClearCache: () async {
-            currentInfo = CacheInfoDto(
-              cacheDir: currentInfo.cacheDir,
-              defaultCacheDir: currentInfo.defaultCacheDir,
-              configPath: currentInfo.configPath,
-              isCustom: false,
+            currentUsage = CacheUsageDto(
               sizeBytes: BigInt.zero,
               fileCount: BigInt.zero,
             );
@@ -408,11 +442,14 @@ void main() {
       tester,
     ) async {
       initMockRustApi(
-        onGetCacheInfo: () async => CacheInfoDto(
+        onGetConfig: () => const ConfigDto(
+          theme: ThemeModeDto.system,
           cacheDir: '/tmp/custom-cache',
           defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
           configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
-          isCustom: true,
+          isCustomCacheDir: true,
+        ),
+        onGetCacheUsage: () async => CacheUsageDto(
           sizeBytes: BigInt.from(1024),
           fileCount: BigInt.one,
         ),
@@ -438,16 +475,25 @@ void main() {
             .onPressed,
         isNull,
       );
+
+      // Theme switching remains usable while flashing.
+      await tester.tap(find.text('Dark'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
     });
 
-    testWidgets('shows error state and retries loading cache info', (
+    testWidgets('shows error state and retries loading cache usage', (
       tester,
     ) async {
       var shouldFail = true;
       initMockRustApi(
-        onGetCacheInfo: () async {
-          if (shouldFail) throw Exception('config corrupted');
-          return MockRustLibApi.defaultCacheInfo;
+        onGetCacheUsage: () async {
+          if (shouldFail) throw Exception('io failed');
+          return MockRustLibApi.defaultCacheUsage;
         },
       );
 
@@ -457,12 +503,20 @@ void main() {
         findsOneWidget,
       );
 
+      // Theme switching remains usable even when cache usage fails to load.
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
+
       shouldFail = false;
       await tester.tap(find.widgetWithText(TextButton, 'Retry'));
       await tester.pumpAndSettle();
 
       expect(
-        find.text(MockRustLibApi.defaultCacheInfo.cacheDir),
+        find.text(MockRustLibApi.defaultConfig.cacheDir),
         findsOneWidget,
       );
     });
@@ -503,6 +557,86 @@ void main() {
         expect(api.refreshManifestCalls, 2);
         expect(find.textContaining('network timeout'), findsOneWidget);
         expect(find.text('205 online images available.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'switches between Light, Dark, and System theme modes and persists choice',
+      (tester) async {
+        final api = initMockRustApi();
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        addTearDown(
+          tester.platformDispatcher.clearPlatformBrightnessTestValue,
+        );
+
+        await openSettings(tester);
+        final inDialog = find.byType(SettingsContent);
+
+        MaterialApp app() =>
+            tester.widget<MaterialApp>(find.byType(MaterialApp));
+        ThemeData activeTheme() => Theme.of(tester.element(inDialog));
+
+        // Defaults to System and tracks platform brightness (dark).
+        expect(app().themeMode, ThemeMode.system);
+        expect(activeTheme().brightness, Brightness.dark);
+        expect(
+          activeTheme().extension<AppPalette>()?.canvas,
+          AppPalette.dark.canvas,
+        );
+
+        // Platform brightness changing to light updates the active theme.
+        tester.platformDispatcher.platformBrightnessTestValue =
+            Brightness.light;
+        await tester.pumpAndSettle();
+        expect(activeTheme().brightness, Brightness.light);
+        expect(
+          activeTheme().extension<AppPalette>()?.canvas,
+          AppPalette.light.canvas,
+        );
+
+        // Selecting Dark overrides platform brightness and persists.
+        await tester.tap(
+          find.descendant(of: inDialog, matching: find.text('Dark')),
+        );
+        await tester.pumpAndSettle();
+        expect(app().themeMode, ThemeMode.dark);
+        expect(api.setThemeModeCalls, [ThemeModeDto.dark]);
+        expect(activeTheme().brightness, Brightness.dark);
+        expect(
+          activeTheme().extension<AppPalette>()?.canvas,
+          AppPalette.dark.canvas,
+        );
+
+        // Selecting Light forces light theme and persists.
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        await tester.tap(
+          find.descendant(of: inDialog, matching: find.text('Light')),
+        );
+        await tester.pumpAndSettle();
+        expect(app().themeMode, ThemeMode.light);
+        expect(api.setThemeModeCalls, [ThemeModeDto.dark, ThemeModeDto.light]);
+        expect(activeTheme().brightness, Brightness.light);
+        expect(
+          activeTheme().extension<AppPalette>()?.canvas,
+          AppPalette.light.canvas,
+        );
+
+        // Selecting System restores following the dark platform brightness.
+        await tester.tap(
+          find.descendant(of: inDialog, matching: find.text('System')),
+        );
+        await tester.pumpAndSettle();
+        expect(app().themeMode, ThemeMode.system);
+        expect(api.setThemeModeCalls, [
+          ThemeModeDto.dark,
+          ThemeModeDto.light,
+          ThemeModeDto.system,
+        ]);
+        expect(activeTheme().brightness, Brightness.dark);
+        expect(
+          activeTheme().extension<AppPalette>()?.canvas,
+          AppPalette.dark.canvas,
+        );
       },
     );
   });

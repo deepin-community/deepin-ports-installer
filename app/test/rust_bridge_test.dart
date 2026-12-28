@@ -199,13 +199,15 @@ void main() {
   });
 
   test(
-    'getCacheInfo returns active cache metadata via FFI without mutating disk',
+    'getConfig and getCacheUsage read state via FFI without mutating disk',
     () async {
-      final info = (await core.getCacheInfo()).getOrThrow();
+      final config = core.getConfig().getOrThrow();
+      expect(config.cacheDir, isNotEmpty);
+      expect(config.defaultCacheDir, isNotEmpty);
+      expect(config.configPath, endsWith('config.toml'));
 
-      expect(info.cacheDir, isNotEmpty);
-      expect(info.defaultCacheDir, isNotEmpty);
-      expect(info.configPath, endsWith('config.toml'));
+      final usage = await core.getCacheUsage();
+      expect(usage.isSuccess(), isTrue);
     },
   );
 

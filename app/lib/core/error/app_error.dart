@@ -78,6 +78,10 @@ final class const FlashError(super.message, {super.cause, super.stackTrace})
 final class const CacheError(super.message, {super.cause, super.stackTrace})
     extends AppError;
 
+/// Loading or saving user configuration failed.
+final class const ConfigError(super.message, {super.cause, super.stackTrace})
+    extends AppError;
+
 /// Unexpected error captured at a boundary.
 final class const UnexpectedError(
   super.message, {

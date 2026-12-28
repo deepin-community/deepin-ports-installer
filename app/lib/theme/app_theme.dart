@@ -26,6 +26,8 @@ class const AppPalette({
   required final Color success,
   required final Color danger,
   required final Color overlay,
+  required final Color tooltipSurface,
+  required final Color tooltipForeground,
 }) extends ThemeExtension<AppPalette> {
   static const light = AppPalette(
     canvas: Color(0xFFFFFFFF),
@@ -51,6 +53,36 @@ class const AppPalette({
     success: Color(0xFF16A34A),
     danger: Color(0xFFDC2626),
     overlay: Color(0x66000000),
+    tooltipSurface: Color(0xFF1F2937),
+    tooltipForeground: Color(0xFFFFFFFF),
+  );
+
+  static const dark = AppPalette(
+    canvas: Color(0xFF111827),
+    surface: Color(0xFF1A2233),
+    surfaceHover: Color(0xFF1F2937),
+    surfaceActive: Color(0xFF293548),
+    surfaceStrong: Color(0xFF374151),
+    border: Color(0xFF263042),
+    borderStrong: Color(0xFF374151),
+    borderHover: Color(0xFF4B5563),
+    textStrong: Color(0xFFF9FAFB),
+    text: Color(0xFFF3F4F6),
+    textSecondary: Color(0xFFE5E7EB),
+    textMuted: Color(0xFFD1D5DB),
+    textSoft: Color(0xFF9CA3AF),
+    textFaint: Color(0xFF6B7280),
+    textInverse: Color(0xFFFFFFFF),
+    primary: Color(0xFF3B82F6),
+    primarySoft: Color(0xFF172554),
+    primaryBorder: Color(0xFF3B82F6),
+    primaryText: Color(0xFF60A5FA),
+    warning: Color(0xFFFB923C),
+    success: Color(0xFF4ADE80),
+    danger: Color(0xFFEF4444),
+    overlay: Color(0x99000000),
+    tooltipSurface: Color(0xFF374151),
+    tooltipForeground: Color(0xFFF9FAFB),
   );
 
   @override
@@ -78,6 +110,8 @@ class const AppPalette({
     Color? success,
     Color? danger,
     Color? overlay,
+    Color? tooltipSurface,
+    Color? tooltipForeground,
   }) {
     return AppPalette(
       canvas: canvas ?? this.canvas,
@@ -103,6 +137,8 @@ class const AppPalette({
       success: success ?? this.success,
       danger: danger ?? this.danger,
       overlay: overlay ?? this.overlay,
+      tooltipSurface: tooltipSurface ?? this.tooltipSurface,
+      tooltipForeground: tooltipForeground ?? this.tooltipForeground,
     );
   }
 
@@ -133,6 +169,12 @@ class const AppPalette({
       success: Color.lerp(success, other.success, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       overlay: Color.lerp(overlay, other.overlay, t)!,
+      tooltipSurface: Color.lerp(tooltipSurface, other.tooltipSurface, t)!,
+      tooltipForeground: Color.lerp(
+        tooltipForeground,
+        other.tooltipForeground,
+        t,
+      )!,
     );
   }
 }
@@ -142,28 +184,44 @@ extension AppPaletteContext on BuildContext {
       Theme.of(this).extension<AppPalette>() ?? AppPalette.light;
 }
 
-ThemeData buildAppTheme() {
-  const palette = AppPalette.light;
-  final colorScheme = ColorScheme.light(
-    primary: palette.primary,
-    onPrimary: palette.textInverse,
-    primaryContainer: palette.primarySoft,
-    onPrimaryContainer: palette.primaryText,
-    secondary: palette.textMuted,
-    onSecondary: palette.textInverse,
-    surface: palette.canvas,
-    onSurface: palette.text,
-    surfaceContainerHighest: palette.surface,
-    outline: palette.borderStrong,
-    outlineVariant: palette.border,
-  );
+ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
+  final isDark = brightness == Brightness.dark;
+  final palette = isDark ? AppPalette.dark : AppPalette.light;
+  final colorScheme = isDark
+      ? ColorScheme.dark(
+          primary: palette.primary,
+          onPrimary: palette.textInverse,
+          primaryContainer: palette.primarySoft,
+          onPrimaryContainer: palette.primaryText,
+          secondary: palette.textMuted,
+          onSecondary: palette.canvas,
+          surface: palette.canvas,
+          onSurface: palette.text,
+          surfaceContainerHighest: palette.surface,
+          outline: palette.borderStrong,
+          outlineVariant: palette.border,
+        )
+      : ColorScheme.light(
+          primary: palette.primary,
+          onPrimary: palette.textInverse,
+          primaryContainer: palette.primarySoft,
+          onPrimaryContainer: palette.primaryText,
+          secondary: palette.textMuted,
+          onSecondary: palette.textInverse,
+          surface: palette.canvas,
+          onSurface: palette.text,
+          surfaceContainerHighest: palette.surface,
+          outline: palette.borderStrong,
+          outlineVariant: palette.border,
+        );
 
   return ThemeData(
     useMaterial3: true,
+    brightness: brightness,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: palette.canvas,
     dividerColor: palette.border,
-    extensions: const [palette],
+    extensions: [palette],
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: palette.primary,
@@ -191,9 +249,22 @@ ThemeData buildAppTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: palette.textStrong,
-      contentTextStyle: TextStyle(color: palette.textInverse, fontSize: 13),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      backgroundColor: palette.tooltipSurface,
+      contentTextStyle: TextStyle(
+        color: palette.tooltipForeground,
+        fontSize: 13,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: isDark ? BorderSide(color: palette.borderStrong) : BorderSide.none,
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: palette.tooltipSurface,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      textStyle: TextStyle(color: palette.tooltipForeground, fontSize: 12),
     ),
   );
 }

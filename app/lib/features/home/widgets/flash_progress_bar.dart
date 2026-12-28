@@ -139,7 +139,7 @@ class _FlashProgressBarState() extends State<FlashProgressBar> {
                 id: _BubbleSlot.tail,
                 child: CustomPaint(
                   size: const Size(10, 6),
-                  painter: _BubbleTailPainter(color: palette.text),
+                  painter: _BubbleTailPainter(color: palette.tooltipSurface),
                 ),
               ),
             ],
@@ -229,16 +229,22 @@ class const _ProgressBubbleContent({
     final (icon, color) = switch (status.phase) {
       FlashPhase.preparing => (
         Icons.hourglass_top_rounded,
-        palette.textInverse,
+        palette.tooltipForeground,
       ),
-      FlashPhase.downloading => (Icons.download_rounded, palette.textInverse),
-      FlashPhase.extracting => (Icons.unarchive_rounded, palette.textInverse),
+      FlashPhase.downloading => (
+        Icons.download_rounded,
+        palette.tooltipForeground,
+      ),
+      FlashPhase.extracting => (
+        Icons.unarchive_rounded,
+        palette.tooltipForeground,
+      ),
       FlashPhase.verifying => (
         Icons.verified_user_rounded,
-        palette.textInverse,
+        palette.tooltipForeground,
       ),
-      FlashPhase.writing => (Icons.bolt_rounded, palette.textInverse),
-      FlashPhase.syncing => (Icons.sync_rounded, palette.textInverse),
+      FlashPhase.writing => (Icons.bolt_rounded, palette.tooltipForeground),
+      FlashPhase.syncing => (Icons.sync_rounded, palette.tooltipForeground),
       FlashPhase.cancelling => (Icons.hourglass_top_rounded, palette.warning),
       FlashPhase.cancelled => (Icons.cancel_rounded, palette.warning),
       FlashPhase.completed => (Icons.check_circle_rounded, palette.success),
@@ -262,7 +268,7 @@ class const _ProgressBubbleContent({
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: palette.text,
+          color: palette.tooltipSurface,
           borderRadius: BorderRadius.circular(8),
           boxShadow: [
             BoxShadow(
@@ -293,7 +299,7 @@ class const _ProgressBubbleContent({
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: palette.textInverse,
+                            color: palette.tooltipForeground,
                           ),
                         ),
                         if (hasSteps)
@@ -304,7 +310,7 @@ class const _ProgressBubbleContent({
                             ),
                             style: TextStyle(
                               fontSize: 12,
-                              color: palette.textInverse.withValues(
+                              color: palette.tooltipForeground.withValues(
                                 alpha: 0.72,
                               ),
                             ),
@@ -324,7 +330,7 @@ class const _ProgressBubbleContent({
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   fontFeatures: const [FontFeature.tabularFigures()],
-                  color: palette.textInverse,
+                  color: palette.tooltipForeground,
                 ),
               ),
             ),

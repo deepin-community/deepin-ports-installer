@@ -5,6 +5,7 @@ import 'package:deepin_ports_installer/core/models/flash_state.dart';
 import 'package:deepin_ports_installer/core/models/target.dart';
 import 'package:deepin_ports_installer/rust/api/cache.dart' as rust_cache;
 import 'package:deepin_ports_installer/rust/api/catalog.dart' as rust_catalog;
+import 'package:deepin_ports_installer/rust/api/config.dart' as rust_config;
 import 'package:deepin_ports_installer/rust/api/flash.dart' as rust_flash;
 import 'package:deepin_ports_installer/rust/api/targets.dart' as rust_targets;
 import 'package:deepin_ports_installer/rust/api/validation.dart'
@@ -72,23 +73,54 @@ class const RustInstallerCore() {
     );
   }
 
-  AsyncAppResult<CacheInfoDto> getCacheInfo() {
-    return _runBridgeCall(
-      rust_cache.getCacheInfo,
-      mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
+  AppResult<rust_config.ConfigDto> getConfig() {
+    if (!RustLib.instance.initialized) {
+      return const Success(
+        rust_config.ConfigDto(
+          theme: rust_config.ThemeModeDto.system,
+          cacheDir: '',
+          defaultCacheDir: '',
+          configPath: '',
+          isCustomCacheDir: false,
+        ),
+      );
+    }
+    return guardSync(
+      rust_config.getConfig,
+      onError: (error, stackTrace) => ConfigError(
+        _formatRustError(error),
+        cause: error,
+        stackTrace: stackTrace,
+      ),
     );
   }
 
-  AsyncAppResult<CacheInfoDto> setCacheDir(String path) {
+  AsyncAppResult<rust_config.ConfigDto> setThemeMode(
+    rust_config.ThemeModeDto mode,
+  ) {
     return _runBridgeCall(
-      () => rust_cache.setCacheDir(path: path),
-      mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
+      () => rust_config.setThemeMode(mode: mode),
+      mapError: (msg, err, st) => ConfigError(msg, cause: err, stackTrace: st),
     );
   }
 
-  AsyncAppResult<CacheInfoDto> resetCacheDir() {
+  AsyncAppResult<rust_config.ConfigDto> setCacheDir(String path) {
     return _runBridgeCall(
-      rust_cache.resetCacheDir,
+      () => rust_config.setCacheDir(path: path),
+      mapError: (msg, err, st) => ConfigError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<rust_config.ConfigDto> resetCacheDir() {
+    return _runBridgeCall(
+      rust_config.resetCacheDir,
+      mapError: (msg, err, st) => ConfigError(msg, cause: err, stackTrace: st),
+    );
+  }
+
+  AsyncAppResult<CacheUsageDto> getCacheUsage() {
+    return _runBridgeCall(
+      rust_cache.getCacheUsage,
       mapError: (msg, err, st) => CacheError(msg, cause: err, stackTrace: st),
     );
   }

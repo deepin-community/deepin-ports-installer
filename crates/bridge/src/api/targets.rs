@@ -69,11 +69,7 @@ impl From<&Target> for TargetDeviceDto {
 }
 
 pub fn list_targets() -> Result<Vec<TargetDeviceDto>, String> {
-    let list = targets::scan().map_err(|err| {
-        let msg = shared::format_error_chain(&err);
-        log::error!("failed to scan targets: {msg}");
-        msg
-    })?;
+    let list = super::map_bridge_err("scan targets", targets::scan())?;
     Ok(list
         .iter()
         .filter(|target| target.is_flashable())

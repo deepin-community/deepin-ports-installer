@@ -1,6 +1,7 @@
 import 'package:deepin_ports_installer/rust/api.dart';
 import 'package:deepin_ports_installer/rust/api/cache.dart';
 import 'package:deepin_ports_installer/rust/api/catalog.dart';
+import 'package:deepin_ports_installer/rust/api/config.dart';
 import 'package:deepin_ports_installer/rust/api/flash.dart';
 import 'package:deepin_ports_installer/rust/api/targets.dart';
 import 'package:deepin_ports_installer/rust/api/validation.dart';
@@ -80,9 +81,11 @@ MockRustLibApi initMockRustApi({
   Future<List<TargetDeviceDto>> Function()? onListTargets,
   Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
   bool Function()? onCancelFlash,
-  Future<CacheInfoDto> Function()? onGetCacheInfo,
-  Future<CacheInfoDto> Function(String path)? onSetCacheDir,
-  Future<CacheInfoDto> Function()? onResetCacheDir,
+  ConfigDto Function()? onGetConfig,
+  Future<ConfigDto> Function(ThemeModeDto mode)? onSetThemeMode,
+  Future<ConfigDto> Function(String path)? onSetCacheDir,
+  Future<ConfigDto> Function()? onResetCacheDir,
+  Future<CacheUsageDto> Function()? onGetCacheUsage,
   Future<CacheClearResultDto> Function()? onClearCache,
 }) {
   if (RustLib.instance.initialized) {
@@ -98,9 +101,11 @@ MockRustLibApi initMockRustApi({
     onListTargets: onListTargets,
     onFlash: onFlash,
     onCancelFlash: onCancelFlash,
-    onGetCacheInfo: onGetCacheInfo,
+    onGetConfig: onGetConfig,
+    onSetThemeMode: onSetThemeMode,
     onSetCacheDir: onSetCacheDir,
     onResetCacheDir: onResetCacheDir,
+    onGetCacheUsage: onGetCacheUsage,
     onClearCache: onClearCache,
   );
   RustLib.initMock(api: api);
@@ -127,18 +132,22 @@ class MockRustLibApi({
   final Future<List<TargetDeviceDto>> Function()? onListTargets,
   final Stream<FlashEventDto> Function(FlashRequestDto request)? onFlash,
   final bool Function()? onCancelFlash,
-  final Future<CacheInfoDto> Function()? onGetCacheInfo,
-  final Future<CacheInfoDto> Function(String path)? onSetCacheDir,
-  final Future<CacheInfoDto> Function()? onResetCacheDir,
+  final ConfigDto Function()? onGetConfig,
+  final Future<ConfigDto> Function(ThemeModeDto mode)? onSetThemeMode,
+  final Future<ConfigDto> Function(String path)? onSetCacheDir,
+  final Future<ConfigDto> Function()? onResetCacheDir,
+  final Future<CacheUsageDto> Function()? onGetCacheUsage,
   final Future<CacheClearResultDto> Function()? onClearCache,
 }) implements RustLibApi {
   final List<FlashRequestDto> flashRequests = [];
   final List<String> setCacheDirPaths = [];
+  final List<ThemeModeDto> setThemeModeCalls = [];
+  ConfigDto _config = defaultConfig;
   int ensureManifestCalls = 0;
   int refreshManifestCalls = 0;
   int listTargetsCalls = 0;
   int cancelFlashCalls = 0;
-  int getCacheInfoCalls = 0;
+  int getCacheUsageCalls = 0;
   int resetCacheDirCalls = 0;
   int clearCacheCalls = 0;
 
@@ -178,11 +187,15 @@ class MockRustLibApi({
     allowedExtensions: ['ext4'],
   );
 
-  static final CacheInfoDto defaultCacheInfo = CacheInfoDto(
+  static const ConfigDto defaultConfig = ConfigDto(
+    theme: ThemeModeDto.system,
     cacheDir: '/home/tester/.cache/deepin-ports-installer',
     defaultCacheDir: '/home/tester/.cache/deepin-ports-installer',
     configPath: '/home/tester/.config/deepin-ports-installer/config.toml',
-    isCustom: false,
+    isCustomCacheDir: false,
+  );
+
+  static final CacheUsageDto defaultCacheUsage = CacheUsageDto(
     sizeBytes: BigInt.zero,
     fileCount: BigInt.zero,
   );
@@ -664,31 +677,10 @@ class MockRustLibApi({
   }
 
   @override
-  Future<CacheInfoDto> crateApiCacheGetCacheInfo() async {
-    getCacheInfoCalls++;
-    if (onGetCacheInfo != null) return onGetCacheInfo!();
-    return defaultCacheInfo;
-  }
-
-  @override
-  Future<CacheInfoDto> crateApiCacheSetCacheDir({required String path}) async {
-    setCacheDirPaths.add(path);
-    if (onSetCacheDir != null) return onSetCacheDir!(path);
-    return CacheInfoDto(
-      cacheDir: path,
-      defaultCacheDir: defaultCacheInfo.defaultCacheDir,
-      configPath: defaultCacheInfo.configPath,
-      isCustom: path != defaultCacheInfo.defaultCacheDir,
-      sizeBytes: defaultCacheInfo.sizeBytes,
-      fileCount: defaultCacheInfo.fileCount,
-    );
-  }
-
-  @override
-  Future<CacheInfoDto> crateApiCacheResetCacheDir() async {
-    resetCacheDirCalls++;
-    if (onResetCacheDir != null) return onResetCacheDir!();
-    return defaultCacheInfo;
+  Future<CacheUsageDto> crateApiCacheGetCacheUsage() async {
+    getCacheUsageCalls++;
+    if (onGetCacheUsage != null) return onGetCacheUsage!();
+    return defaultCacheUsage;
   }
 
   @override
@@ -699,6 +691,56 @@ class MockRustLibApi({
       freedBytes: BigInt.zero,
       removedFiles: BigInt.zero,
     );
+  }
+
+  @override
+  ConfigDto crateApiConfigGetConfig() {
+    if (onGetConfig != null) return onGetConfig!();
+    return _config;
+  }
+
+  @override
+  Future<ConfigDto> crateApiConfigSetThemeMode({
+    required ThemeModeDto mode,
+  }) async {
+    setThemeModeCalls.add(mode);
+    if (onSetThemeMode != null) return onSetThemeMode!(mode);
+    _config = ConfigDto(
+      theme: mode,
+      cacheDir: _config.cacheDir,
+      defaultCacheDir: _config.defaultCacheDir,
+      configPath: _config.configPath,
+      isCustomCacheDir: _config.isCustomCacheDir,
+    );
+    return _config;
+  }
+
+  @override
+  Future<ConfigDto> crateApiConfigSetCacheDir({required String path}) async {
+    setCacheDirPaths.add(path);
+    if (onSetCacheDir != null) return onSetCacheDir!(path);
+    _config = ConfigDto(
+      theme: _config.theme,
+      cacheDir: path,
+      defaultCacheDir: _config.defaultCacheDir,
+      configPath: _config.configPath,
+      isCustomCacheDir: path != _config.defaultCacheDir,
+    );
+    return _config;
+  }
+
+  @override
+  Future<ConfigDto> crateApiConfigResetCacheDir() async {
+    resetCacheDirCalls++;
+    if (onResetCacheDir != null) return onResetCacheDir!();
+    _config = ConfigDto(
+      theme: _config.theme,
+      cacheDir: _config.defaultCacheDir,
+      defaultCacheDir: _config.defaultCacheDir,
+      configPath: _config.configPath,
+      isCustomCacheDir: false,
+    );
+    return _config;
   }
 
   @override
